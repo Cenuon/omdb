@@ -46,7 +46,7 @@ class AcquisitionTests(unittest.TestCase):
 
         def run(command, cwd, env, budget, capture=True):
             self.assertEqual(cwd, self.project)
-            self.assertEqual(len(list((self.home / "init.d").glob("dbx-ci-acquire-*.gradle"))), 1)
+            self.assertEqual(len(list((self.home / "init.d").glob("omdb-ci-acquire-*.gradle"))), 1)
             self.calls.append((command, dict(env), budget, capture))
             result = next(responses)
             if isinstance(result, BaseException):
@@ -58,28 +58,28 @@ class AcquisitionTests(unittest.TestCase):
                 return gradle.acquire_and_run(self.project, "agents", ["original", "test", "shadowJar", "--continue"],
                                               runner=run, sleep=self.sleeps.append)
             finally:
-                self.assertFalse(list((self.home / "init.d").glob("dbx-ci-acquire-*.gradle")))
+                self.assertFalse(list((self.home / "init.d").glob("omdb-ci-acquire-*.gradle")))
 
     def test_success_acquires_before_one_offline_original_command(self):
         self.assertEqual(self.execute([OK, OK, OK]), 0)
         self.assertEqual([call[2] for call in self.calls], [180, 600, None])
-        self.assertEqual(self.calls[1][0][-1], "dbxCiAcquireDependencies")
+        self.assertEqual(self.calls[1][0][-1], "omdbCiAcquireDependencies")
         self.assertEqual(self.calls[2][0], ["original", "test", "shadowJar", "--continue"])
-        self.assertEqual(self.calls[2][1]["DBX_CI_GRADLE_PHASE"], "execute")
-        self.assertEqual(self.calls[2][1]["DBX_CI_GRADLE_SOURCE"], "primary")
+        self.assertEqual(self.calls[2][1]["OMDB_CI_GRADLE_PHASE"], "execute")
+        self.assertEqual(self.calls[2][1]["OMDB_CI_GRADLE_SOURCE"], "primary")
         self.assertFalse(self.calls[2][3])
         self.assertEqual(self.sleeps, [])
 
     def test_public_forbidden_switches_once_without_repeating_original(self):
         self.assertEqual(self.execute([OK, failure(), OK, OK]), 0)
-        self.assertEqual([call[1]["DBX_CI_GRADLE_SOURCE"] for call in self.calls],
+        self.assertEqual([call[1]["OMDB_CI_GRADLE_SOURCE"] for call in self.calls],
                          ["primary", "primary", "backup", "backup"])
         self.assertEqual(self.sleeps, [])
 
     def test_transient_retries_once_before_backup(self):
         self.assertEqual(self.execute([OK, failure(503), failure(503), OK, OK]), 0)
         self.assertEqual(self.sleeps, [2])
-        self.assertEqual([call[1]["DBX_CI_GRADLE_SOURCE"] for call in self.calls[1:]],
+        self.assertEqual([call[1]["OMDB_CI_GRADLE_SOURCE"] for call in self.calls[1:]],
                          ["primary", "primary", "backup", "backup"])
 
     def test_backup_failure_and_execution_failure_are_terminal(self):
@@ -93,7 +93,7 @@ class AcquisitionTests(unittest.TestCase):
     def test_forbidden_preserves_remaining_attempt_for_backup(self):
         backup_error = failure(503, "https://maven-central.storage-download.googleapis.com/maven2/example/a.pom")
         self.assertEqual(self.execute([OK, failure(), backup_error, OK, OK]), 0)
-        self.assertEqual([call[1]["DBX_CI_GRADLE_SOURCE"] for call in self.calls[1:]],
+        self.assertEqual([call[1]["OMDB_CI_GRADLE_SOURCE"] for call in self.calls[1:]],
                          ["primary", "backup", "backup", "backup"])
         self.assertEqual(self.sleeps, [2])
 
@@ -199,7 +199,7 @@ class AcquisitionTests(unittest.TestCase):
                     self.assertNotEqual(process.returncode, 0, output)
                     self.assertNotIn("phase=execute", output)
                     self.assertEqual(len(pids.read_text().splitlines()), 1 if signum else 3)
-                    self.assertFalse(list((case / "init.d").glob("dbx-ci-acquire-*.gradle")))
+                    self.assertFalse(list((case / "init.d").glob("omdb-ci-acquire-*.gradle")))
                     for pid in pids.read_text().split():
                         status = Path(f"/proc/{pid}/stat")
                         deadline = time.monotonic() + 5

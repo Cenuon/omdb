@@ -147,7 +147,7 @@ impl RenderOnce for Badge {
                                     .py_0p5()
                                     .px_0p5()
                                     .min_w_3p5()
-                                    .text_size(px(10.))
+                                    .text_size(px(12.))
                                     .line_height(relative(1.))
                                     .child(count)
                             }

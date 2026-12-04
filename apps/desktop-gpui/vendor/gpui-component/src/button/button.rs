@@ -110,6 +110,12 @@ impl ButtonCustomVariant {
         }
     }
 
+    /// Construct a variant from explicit semantic colors, for application
+    /// helpers that only receive a `ThemeColor` rather than `App`.
+    pub fn from_colors(color: Hsla, foreground: Hsla, hover: Hsla, active: Hsla) -> Self {
+        Self { color, foreground, hover, active, shadow: false }
+    }
+
     /// Set background color, default is transparent.
     pub fn color(mut self, color: Hsla) -> Self {
         self.color = color;
@@ -353,6 +359,14 @@ impl Button {
     /// Set the border edges of the Button.
     pub(crate) fn border_edges(mut self, edges: impl Into<Edges<bool>>) -> Self {
         self.border_edges = edges.into();
+        self
+    }
+
+    /// Remove the default variant's 1px border. Footer pairs use this so a
+    /// default action beside a primary action has the same outline-free
+    /// surface; the primary variant never drew that border.
+    pub fn borderless(mut self) -> Self {
+        self.border_edges = Edges::all(false);
         self
     }
 
@@ -658,9 +672,9 @@ impl RenderOnce for Button {
         let is_focused = focus_handle.is_focused(window);
 
         let rounding = match self.rounded {
-            ButtonRounded::Small => cx.theme().radius * 0.5,
+            ButtonRounded::Small => cx.theme().radius,
             ButtonRounded::Medium => cx.theme().radius,
-            ButtonRounded::Large => cx.theme().radius * 2.0,
+            ButtonRounded::Large => cx.theme().radius,
             ButtonRounded::Size(px) => px,
             ButtonRounded::None => Pixels::ZERO,
         };

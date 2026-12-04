@@ -1800,566 +1800,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "dbx-ai-provider"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "bytes",
- "dbx-platform",
- "futures",
- "httpdate",
- "log",
- "reqwest 0.12.28",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
- "uuid",
-]
-
-[[package]]
-name = "dbx-cli"
-version = "0.4.136"
-dependencies = [
- "async-trait",
- "dbx-core",
- "dbx-mcp",
- "dirs",
- "rustls 0.23.43",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "tempfile",
- "tokio",
-]
-
-[[package]]
-name = "dbx-core"
-version = "0.1.0"
-dependencies = [
- "aes 0.8.4",
- "aes-gcm 0.10.3",
- "arc-swap",
- "argon2",
- "async-trait",
- "base64 0.22.1",
- "bytes",
- "calamine",
- "cbc 0.1.2",
- "chrono",
- "chrono-tz",
- "crc",
- "csv",
- "dbx-ai-provider",
- "dbx-core",
- "dbx-drivers",
- "dbx-formats",
- "dbx-platform",
- "dbx-plugin-runtime",
- "dbx-sql",
- "dbx-types",
- "deadpool-postgres",
- "encoding_rs",
- "flate2",
- "font-kit",
- "fs2",
- "futures",
- "jsonwebtoken",
- "keyring",
- "log",
- "minijinja",
- "mongodb",
- "mysql_async",
- "nix 0.31.3",
- "notify",
- "percent-encoding",
- "portpicker",
- "prometheus-parse",
- "quick-xml",
- "rayon",
- "redis",
- "regex",
- "reqwest 0.12.28",
- "rumqttc",
- "rusqlite",
- "rustls 0.23.43",
- "rustls-pemfile 2.2.0",
- "secret-service",
- "serde",
- "serde_json",
- "serde_yaml_ng",
- "sha1 0.10.7",
- "sha2 0.10.9",
- "sqlparser",
- "ssfmt",
- "sysinfo",
- "tar",
- "tempfile",
- "tokio",
- "tokio-postgres",
- "tokio-util",
- "uuid",
- "webpki-roots 0.26.11",
- "windows-sys 0.61.2",
- "zip",
- "zstd",
-]
-
-[[package]]
-name = "dbx-driver-agent"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "crc",
- "dbx-platform",
- "dbx-sql-core",
- "dbx-types",
- "flate2",
- "futures",
- "log",
- "percent-encoding",
- "reqwest 0.12.28",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "sysinfo",
- "tar",
- "tempfile",
- "tokio",
- "tokio-util",
- "uuid",
- "zip",
- "zstd",
-]
-
-[[package]]
-name = "dbx-driver-elasticsearch"
-version = "0.1.0"
-dependencies = [
- "dbx-driver-support",
- "dbx-types",
- "percent-encoding",
- "regex",
- "reqwest 0.12.28",
- "serde",
- "serde_json",
- "tokio",
- "uuid",
-]
-
-[[package]]
-name = "dbx-driver-mongodb"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "chrono",
- "dbx-driver-support",
- "dbx-types",
- "futures",
- "json5",
- "log",
- "mongodb",
- "percent-encoding",
- "reqwest 0.12.28",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "tokio",
- "uuid",
-]
-
-[[package]]
-name = "dbx-driver-mysql"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "dbx-driver-support",
- "dbx-sql-core",
- "dbx-sql-dialect",
- "dbx-types",
- "encoding_rs",
- "futures",
- "log",
- "mysql_async",
- "mysql_common",
- "percent-encoding",
- "rust_decimal",
- "rustls 0.23.43",
- "serde_json",
- "sqlparser",
- "tokio",
- "tokio-util",
-]
-
-[[package]]
-name = "dbx-driver-postgres"
-version = "0.1.0"
-dependencies = [
- "bytes",
- "chrono",
- "dbx-driver-support",
- "dbx-sql-core",
- "dbx-types",
- "deadpool-postgres",
- "encoding_rs",
- "futures",
- "log",
- "openssl",
- "percent-encoding",
- "postgres-openssl",
- "rustls 0.23.43",
- "rustls-pemfile 2.2.0",
- "serde_json",
- "sqlparser",
- "tempfile",
- "tokio",
- "tokio-openssl",
- "tokio-postgres",
- "tokio-postgres-rustls",
- "tokio-util",
- "uuid",
- "webpki-roots 0.26.11",
-]
-
-[[package]]
-name = "dbx-driver-redis"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "dbx-driver-support",
- "dbx-types",
- "futures-util",
- "redis",
- "rustls 0.23.43",
- "serde",
- "serde_json",
- "tokio",
-]
-
-[[package]]
-name = "dbx-driver-sqlserver"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "dbx-driver-support",
- "dbx-sql-core",
- "dbx-sql-data",
- "dbx-types",
- "futures",
- "log",
- "serde",
- "serde_json",
- "sqlparser",
- "tiberius",
- "tokio",
- "tokio-util",
- "tracing",
- "tracing-subscriber",
- "uuid",
-]
-
-[[package]]
-name = "dbx-driver-support"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "bytes",
- "dbx-platform",
- "dbx-types",
- "glob",
- "log",
- "portpicker",
- "reqwest 0.12.28",
- "russh",
- "serde",
- "serde_json",
- "sqlparser",
- "tempfile",
- "tokio",
- "tokio-util",
- "uuid",
-]
-
-[[package]]
-name = "dbx-drivers"
-version = "0.1.0"
-dependencies = [
- "aws-sdk-dynamodb",
- "axum",
- "base64 0.22.1",
- "bytes",
- "chrono",
- "crc",
- "csv",
- "dbx-driver-agent",
- "dbx-driver-elasticsearch",
- "dbx-driver-mongodb",
- "dbx-driver-mysql",
- "dbx-driver-postgres",
- "dbx-driver-redis",
- "dbx-driver-sqlserver",
- "dbx-driver-support",
- "dbx-platform",
- "dbx-sql-core",
- "dbx-sql-data",
- "dbx-sql-dialect",
- "dbx-sqlite-worker",
- "dbx-types",
- "deadpool-postgres",
- "flate2",
- "futures",
- "json5",
- "libsqlite3-hotbundle",
- "log",
- "mysql_async",
- "mysql_common",
- "nix 0.31.3",
- "openssl",
- "pageant",
- "percent-encoding",
- "portpicker",
- "postgres-openssl",
- "regex",
- "reqwest 0.12.28",
- "rusqlite",
- "russh",
- "rust_decimal",
- "rustls 0.23.43",
- "rustls-pemfile 2.2.0",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "sqlparser",
- "tar",
- "tempfile",
- "tiberius",
- "tokio",
- "tokio-openssl",
- "tokio-postgres",
- "tokio-postgres-rustls",
- "tokio-util",
- "tracing",
- "tracing-subscriber",
- "uuid",
- "webpki-roots 0.26.11",
- "windows-sys 0.61.2",
- "zip",
- "zstd",
-]
-
-[[package]]
-name = "dbx-formats"
-version = "0.1.0"
-dependencies = [
- "calamine",
- "chrono",
- "serde",
- "serde_json",
- "tempfile",
- "uuid",
- "zip",
-]
-
-[[package]]
-name = "dbx-mcp"
-version = "0.4.136"
-dependencies = [
- "async-trait",
- "axum",
- "chrono",
- "dbx-core",
- "dirs",
- "env_logger",
- "futures",
- "log",
- "mysql_async",
- "reqwest 0.12.28",
- "rmcp",
- "rustls 0.23.43",
- "rustls-pemfile 2.2.0",
- "schemars",
- "security-framework 3.7.0",
- "serde",
- "serde_json",
- "sqlparser",
- "tempfile",
- "tokio",
- "tokio-rustls 0.26.4",
- "tokio-util",
- "tower-http",
- "url",
- "uuid",
-]
-
-[[package]]
-name = "dbx-platform"
-version = "0.1.0"
-dependencies = [
- "futures",
- "nix 0.31.3",
- "reqwest 0.12.28",
- "semver",
- "serde",
- "tokio",
- "uuid",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "dbx-plugin-runtime"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "bytes",
- "chrono",
- "dbx-platform",
- "dbx-types",
- "ed25519-dalek 2.2.0",
- "fs2",
- "futures",
- "log",
- "reqwest 0.12.28",
- "semver",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "tempfile",
- "tokio",
- "uuid",
- "zip",
-]
-
-[[package]]
-name = "dbx-sql"
-version = "0.1.0"
-dependencies = [
- "dbx-sql-core",
- "dbx-sql-data",
- "dbx-sql-dialect",
- "dbx-sql-schema",
- "dbx-types",
-]
-
-[[package]]
-name = "dbx-sql-core"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "dbx-types",
- "encoding_rs",
- "log",
- "regex",
- "serde",
- "serde_json",
- "sqlparser",
- "unicode-ident",
- "winnow",
-]
-
-[[package]]
-name = "dbx-sql-data"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "dbx-sql-core",
- "dbx-sql-dialect",
- "dbx-types",
- "serde",
- "serde_json",
- "sqlparser",
- "unicode-width",
- "utoipa",
-]
-
-[[package]]
-name = "dbx-sql-dialect"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "dbx-types",
- "insta",
- "log",
- "notify",
- "percent-encoding",
- "serde",
- "serde_yaml",
- "tempfile",
- "tokio",
-]
-
-[[package]]
-name = "dbx-sql-schema"
-version = "0.1.0"
-dependencies = [
- "dbx-sql-core",
- "dbx-sql-dialect",
- "dbx-types",
- "log",
- "rayon",
- "regex",
- "rusqlite",
- "serde",
- "serde_json",
- "serde_yaml",
- "sqlparser",
-]
-
-[[package]]
-name = "dbx-sqlite-worker"
-version = "0.1.1"
-dependencies = [
- "rusqlite",
- "serde",
- "serde_json",
- "sqlparser",
-]
-
-[[package]]
-name = "dbx-types"
-version = "0.1.0"
-dependencies = [
- "percent-encoding",
- "serde",
- "serde_json",
- "serde_yaml_ng",
- "utoipa",
- "uuid",
-]
-
-[[package]]
-name = "dbx-web"
-version = "0.6.63"
-dependencies = [
- "aes-gcm 0.10.3",
- "argon2",
- "async-stream",
- "axum",
- "base64 0.22.1",
- "chrono",
- "dbx-core",
- "dbx-mcp",
- "futures",
- "log",
- "mime_guess",
- "pbkdf2 0.12.2",
- "redis",
- "reqwest 0.12.28",
- "rust-embed",
- "rustls 0.23.43",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "tempfile",
- "tokio",
- "tokio-util",
- "tower-http",
- "tracing",
- "tracing-subscriber",
- "utoipa",
- "uuid",
-]
-
-[[package]]
 name = "deadpool"
 version = "0.12.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4888,6 +4328,566 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ff76201f031d8863c38aa7f905eca4f53abbfa15f609db4277d44cd8938f33fe"
 dependencies = [
  "memchr",
+]
+
+[[package]]
+name = "omdb-ai-provider"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "bytes",
+ "futures",
+ "httpdate",
+ "log",
+ "omdb-platform",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "omdb-cli"
+version = "0.4.136"
+dependencies = [
+ "async-trait",
+ "dirs",
+ "omdb-core",
+ "omdb-mcp",
+ "rustls 0.23.43",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "omdb-core"
+version = "0.1.0"
+dependencies = [
+ "aes 0.8.4",
+ "aes-gcm 0.10.3",
+ "arc-swap",
+ "argon2",
+ "async-trait",
+ "base64 0.22.1",
+ "bytes",
+ "calamine",
+ "cbc 0.1.2",
+ "chrono",
+ "chrono-tz",
+ "crc",
+ "csv",
+ "deadpool-postgres",
+ "encoding_rs",
+ "flate2",
+ "font-kit",
+ "fs2",
+ "futures",
+ "jsonwebtoken",
+ "keyring",
+ "log",
+ "minijinja",
+ "mongodb",
+ "mysql_async",
+ "nix 0.31.3",
+ "notify",
+ "omdb-ai-provider",
+ "omdb-core",
+ "omdb-drivers",
+ "omdb-formats",
+ "omdb-platform",
+ "omdb-plugin-runtime",
+ "omdb-sql",
+ "omdb-types",
+ "percent-encoding",
+ "portpicker",
+ "prometheus-parse",
+ "quick-xml",
+ "rayon",
+ "redis",
+ "regex",
+ "reqwest 0.12.28",
+ "rumqttc",
+ "rusqlite",
+ "rustls 0.23.43",
+ "rustls-pemfile 2.2.0",
+ "secret-service",
+ "serde",
+ "serde_json",
+ "serde_yaml_ng",
+ "sha1 0.10.7",
+ "sha2 0.10.9",
+ "sqlparser",
+ "ssfmt",
+ "sysinfo",
+ "tar",
+ "tempfile",
+ "tokio",
+ "tokio-postgres",
+ "tokio-util",
+ "uuid",
+ "webpki-roots 0.26.11",
+ "windows-sys 0.61.2",
+ "zip",
+ "zstd",
+]
+
+[[package]]
+name = "omdb-driver-agent"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "crc",
+ "flate2",
+ "futures",
+ "log",
+ "omdb-platform",
+ "omdb-sql-core",
+ "omdb-types",
+ "percent-encoding",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sysinfo",
+ "tar",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "uuid",
+ "zip",
+ "zstd",
+]
+
+[[package]]
+name = "omdb-driver-elasticsearch"
+version = "0.1.0"
+dependencies = [
+ "omdb-driver-support",
+ "omdb-types",
+ "percent-encoding",
+ "regex",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "omdb-driver-mongodb"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "chrono",
+ "futures",
+ "json5",
+ "log",
+ "mongodb",
+ "omdb-driver-support",
+ "omdb-types",
+ "percent-encoding",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "omdb-driver-mysql"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "encoding_rs",
+ "futures",
+ "log",
+ "mysql_async",
+ "mysql_common",
+ "omdb-driver-support",
+ "omdb-sql-core",
+ "omdb-sql-dialect",
+ "omdb-types",
+ "percent-encoding",
+ "rust_decimal",
+ "rustls 0.23.43",
+ "serde_json",
+ "sqlparser",
+ "tokio",
+ "tokio-util",
+]
+
+[[package]]
+name = "omdb-driver-postgres"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "chrono",
+ "deadpool-postgres",
+ "encoding_rs",
+ "futures",
+ "log",
+ "omdb-driver-support",
+ "omdb-sql-core",
+ "omdb-types",
+ "openssl",
+ "percent-encoding",
+ "postgres-openssl",
+ "rustls 0.23.43",
+ "rustls-pemfile 2.2.0",
+ "serde_json",
+ "sqlparser",
+ "tempfile",
+ "tokio",
+ "tokio-openssl",
+ "tokio-postgres",
+ "tokio-postgres-rustls",
+ "tokio-util",
+ "uuid",
+ "webpki-roots 0.26.11",
+]
+
+[[package]]
+name = "omdb-driver-redis"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "futures-util",
+ "omdb-driver-support",
+ "omdb-types",
+ "redis",
+ "rustls 0.23.43",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "omdb-driver-sqlserver"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "futures",
+ "log",
+ "omdb-driver-support",
+ "omdb-sql-core",
+ "omdb-sql-data",
+ "omdb-types",
+ "serde",
+ "serde_json",
+ "sqlparser",
+ "tiberius",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "tracing-subscriber",
+ "uuid",
+]
+
+[[package]]
+name = "omdb-driver-support"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "bytes",
+ "glob",
+ "log",
+ "omdb-platform",
+ "omdb-types",
+ "portpicker",
+ "reqwest 0.12.28",
+ "russh",
+ "serde",
+ "serde_json",
+ "sqlparser",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "uuid",
+]
+
+[[package]]
+name = "omdb-drivers"
+version = "0.1.0"
+dependencies = [
+ "aws-sdk-dynamodb",
+ "axum",
+ "base64 0.22.1",
+ "bytes",
+ "chrono",
+ "crc",
+ "csv",
+ "deadpool-postgres",
+ "flate2",
+ "futures",
+ "json5",
+ "libsqlite3-hotbundle",
+ "log",
+ "mysql_async",
+ "mysql_common",
+ "nix 0.31.3",
+ "omdb-driver-agent",
+ "omdb-driver-elasticsearch",
+ "omdb-driver-mongodb",
+ "omdb-driver-mysql",
+ "omdb-driver-postgres",
+ "omdb-driver-redis",
+ "omdb-driver-sqlserver",
+ "omdb-driver-support",
+ "omdb-platform",
+ "omdb-sql-core",
+ "omdb-sql-data",
+ "omdb-sql-dialect",
+ "omdb-sqlite-worker",
+ "omdb-types",
+ "openssl",
+ "pageant",
+ "percent-encoding",
+ "portpicker",
+ "postgres-openssl",
+ "regex",
+ "reqwest 0.12.28",
+ "rusqlite",
+ "russh",
+ "rust_decimal",
+ "rustls 0.23.43",
+ "rustls-pemfile 2.2.0",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sqlparser",
+ "tar",
+ "tempfile",
+ "tiberius",
+ "tokio",
+ "tokio-openssl",
+ "tokio-postgres",
+ "tokio-postgres-rustls",
+ "tokio-util",
+ "tracing",
+ "tracing-subscriber",
+ "uuid",
+ "webpki-roots 0.26.11",
+ "windows-sys 0.61.2",
+ "zip",
+ "zstd",
+]
+
+[[package]]
+name = "omdb-formats"
+version = "0.1.0"
+dependencies = [
+ "calamine",
+ "chrono",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "uuid",
+ "zip",
+]
+
+[[package]]
+name = "omdb-mcp"
+version = "0.4.136"
+dependencies = [
+ "async-trait",
+ "axum",
+ "chrono",
+ "dirs",
+ "env_logger",
+ "futures",
+ "log",
+ "mysql_async",
+ "omdb-core",
+ "reqwest 0.12.28",
+ "rmcp",
+ "rustls 0.23.43",
+ "rustls-pemfile 2.2.0",
+ "schemars",
+ "security-framework 3.7.0",
+ "serde",
+ "serde_json",
+ "sqlparser",
+ "tempfile",
+ "tokio",
+ "tokio-rustls 0.26.4",
+ "tokio-util",
+ "tower-http",
+ "url",
+ "uuid",
+]
+
+[[package]]
+name = "omdb-platform"
+version = "0.1.0"
+dependencies = [
+ "futures",
+ "nix 0.31.3",
+ "reqwest 0.12.28",
+ "semver",
+ "serde",
+ "tokio",
+ "uuid",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "omdb-plugin-runtime"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "bytes",
+ "chrono",
+ "ed25519-dalek 2.2.0",
+ "fs2",
+ "futures",
+ "log",
+ "omdb-platform",
+ "omdb-types",
+ "reqwest 0.12.28",
+ "semver",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "tokio",
+ "uuid",
+ "zip",
+]
+
+[[package]]
+name = "omdb-sql"
+version = "0.1.0"
+dependencies = [
+ "omdb-sql-core",
+ "omdb-sql-data",
+ "omdb-sql-dialect",
+ "omdb-sql-schema",
+ "omdb-types",
+]
+
+[[package]]
+name = "omdb-sql-core"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "encoding_rs",
+ "log",
+ "omdb-types",
+ "regex",
+ "serde",
+ "serde_json",
+ "sqlparser",
+ "unicode-ident",
+ "winnow",
+]
+
+[[package]]
+name = "omdb-sql-data"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "omdb-sql-core",
+ "omdb-sql-dialect",
+ "omdb-types",
+ "serde",
+ "serde_json",
+ "sqlparser",
+ "unicode-width",
+ "utoipa",
+]
+
+[[package]]
+name = "omdb-sql-dialect"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "insta",
+ "log",
+ "notify",
+ "omdb-types",
+ "percent-encoding",
+ "serde",
+ "serde_yaml",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "omdb-sql-schema"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "omdb-sql-core",
+ "omdb-sql-dialect",
+ "omdb-types",
+ "rayon",
+ "regex",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "sqlparser",
+]
+
+[[package]]
+name = "omdb-sqlite-worker"
+version = "0.1.1"
+dependencies = [
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sqlparser",
+]
+
+[[package]]
+name = "omdb-types"
+version = "0.1.0"
+dependencies = [
+ "percent-encoding",
+ "serde",
+ "serde_json",
+ "serde_yaml_ng",
+ "utoipa",
+ "uuid",
+]
+
+[[package]]
+name = "omdb-web"
+version = "0.6.63"
+dependencies = [
+ "aes-gcm 0.10.3",
+ "argon2",
+ "async-stream",
+ "axum",
+ "base64 0.22.1",
+ "chrono",
+ "futures",
+ "log",
+ "mime_guess",
+ "omdb-core",
+ "omdb-mcp",
+ "pbkdf2 0.12.2",
+ "redis",
+ "reqwest 0.12.28",
+ "rust-embed",
+ "rustls 0.23.43",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "tower-http",
+ "tracing",
+ "tracing-subscriber",
+ "utoipa",
+ "uuid",
 ]
 
 [[package]]

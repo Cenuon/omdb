@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/dbx-core", "crates/dbx-driver-agent", "crates/dbx-driver-support", "crates/dbx-driver-elasticsearch", "crates/dbx-driver-mongodb", "crates/dbx-driver-mysql", "crates/dbx-driver-postgres", "crates/dbx-driver-redis", "crates/dbx-driver-sqlserver", "crates/dbx-drivers", "crates/dbx-sql", "crates/dbx-sql-core", "crates/dbx-sql-data", "crates/dbx-sql-dialect", "crates/dbx-sql-schema", "crates/dbx-plugin-runtime", "crates/dbx-formats", "crates/dbx-types", "crates/dbx-platform", "crates/dbx-ai-provider", "crates/dbx-web", "crates/dbx-mcp", "crates/dbx-cli", "crates/dbx-sqlite-worker"]
+members = ["crates/omdb-core", "crates/omdb-driver-agent", "crates/omdb-driver-support", "crates/omdb-driver-elasticsearch", "crates/omdb-driver-mongodb", "crates/omdb-driver-mysql", "crates/omdb-driver-postgres", "crates/omdb-driver-redis", "crates/omdb-driver-sqlserver", "crates/omdb-drivers", "crates/omdb-sql", "crates/omdb-sql-core", "crates/omdb-sql-data", "crates/omdb-sql-dialect", "crates/omdb-sql-schema", "crates/omdb-plugin-runtime", "crates/omdb-formats", "crates/omdb-types", "crates/omdb-platform", "crates/omdb-ai-provider", "crates/omdb-web", "crates/omdb-mcp", "crates/omdb-cli", "crates/omdb-sqlite-worker"]
 exclude = ["vendor/dirs-sys", "vendor/pageant", "vendor/rumqttc", "vendor/tiberius"]
 
 [patch.crates-io]

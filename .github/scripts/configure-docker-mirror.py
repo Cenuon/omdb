@@ -37,7 +37,7 @@ def configure(path, validate=None):
         if validate:
             validate(candidate)
         if original_stat:
-            backup = path.with_name(path.name + ".before-dbx-mirror")
+            backup = path.with_name(path.name + ".before-omdb-mirror")
             if not backup.exists():
                 descriptor = os.open(backup, os.O_WRONLY | os.O_CREAT | os.O_EXCL,
                                      stat.S_IMODE(original_stat.st_mode))

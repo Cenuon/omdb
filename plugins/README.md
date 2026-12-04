@@ -1,32 +1,32 @@
-# DBX plugin platform
+# Omdb plugin platform
 
-DBX plugins are optional, versioned `.dbxp` packages. They can add native backend behavior, sandboxed workbench UI, saved connection types, and filesystem providers without increasing the base DBX installation size. Declarative extension metadata consumed at build time lives here as well.
+Omdb plugins are optional, versioned `.omdbp` packages. They can add native backend behavior, sandboxed workbench UI, saved connection types, and filesystem providers without increasing the base Omdb installation size. Declarative extension metadata consumed at build time lives here as well.
 
-New plugin developers can read the official [Chinese documentation](https://dbxio.com/cn/docs/plugin-development) or [English documentation](https://dbxio.com/en/docs/plugin-development). The source files are also available as [Chinese MDX](../docs/content/docs/plugin-development.cn.mdx) and [English MDX](../docs/content/docs/plugin-development.mdx); the lower-level Chinese CLI walkthrough remains available in [`GETTING_STARTED.zh-CN.md`](./GETTING_STARTED.zh-CN.md).
+New plugin developers can read the official [Chinese documentation](https://omdbio.com/cn/docs/plugin-development) or [English documentation](https://omdbio.com/en/docs/plugin-development). The source files are also available as [Chinese MDX](../docs/content/docs/plugin-development.cn.mdx) and [English MDX](../docs/content/docs/plugin-development.mdx); the lower-level Chinese CLI walkthrough remains available in [`GETTING_STARTED.zh-CN.md`](./GETTING_STARTED.zh-CN.md).
 
-Install the precompiled development CLI without cloning or compiling DBX:
+Install the precompiled development CLI without cloning or compiling Omdb:
 
 ```bash
-npm install --global @dbx-app/plugin-cli
+npm install --global @omdb-app/plugin-cli
 ```
 
-Marketplace listing pull requests go to `t8y2/dbx-store`. Plugin host, SDK, CLI, schema, documentation, and official-example changes go to `t8y2/dbx`. Ordinary plugin source stays in the plugin author's own repository.
+Marketplace listing pull requests go to the upstream plugin store. Plugin host, SDK, CLI, schema, documentation, and official-example changes go to the upstream repository. Ordinary plugin source stays in the plugin author's own repository.
 
-The platform contract is manifest v1 + Host API 1.x + sidecar protocol v1. The source code for a plugin may live in this repository or in a separate repository; DBX installs only the built package.
+The platform contract is manifest v1 + Host API 1.x + sidecar protocol v1. The source code for a plugin may live in this repository or in a separate repository; Omdb installs only the built package.
 
 ## Repository layout
 
 - `manifest.schema.json` — editor/CI schema for manifest v1.
 - `marketplace.schema.json` — editor/CI schema for marketplace catalog v1.
-- `sdk/rust/dbx-plugin-sdk` — Rust sidecar SDK.
-- `sdk/go/dbx-plugin-sdk` — Go sidecar SDK.
-- `sdk/cli` — Rust source for the `dbx-plugin create/package` CLI published as `@dbx-app/plugin-cli`.
-- `sdk/packager` — deterministic `.dbxp` packager plus repository-side Ed25519 signing.
+- `sdk/rust/omdb-plugin-sdk` — Rust sidecar SDK.
+- `sdk/go/omdb-plugin-sdk` — Go sidecar SDK.
+- `sdk/cli` — Rust source for the `omdb-plugin create/package` CLI published as `@omdb-app/plugin-cli`.
+- `sdk/packager` — deterministic `.omdbp` packager plus repository-side Ed25519 signing.
 - `sdk/templates/github/plugin-release.yml` — caller template for multi-platform unsigned release candidates.
 - `examples/hello-workbench` — complete connection provider + native sidecar + sandboxed workbench example.
 - `RELEASING.md` — source ownership, release assets, official-store submission, and review workflow.
 - `SIGNING.md` — repository-signing trust model, key rotation, and future author-attestation boundary.
-- `connection-types/` — build-time registry for every DBX connection target, including databases, data services, message queues, and service registries.
+- `connection-types/` — build-time registry for every Omdb connection target, including databases, data services, message queues, and service registries.
 - `dialects/` — SQL dialect descriptors, type catalogs, DDL templates, and metadata rules.
 - `mappings/` — cross-dialect type mapping rules.
 - `jdbc/` — legacy JDBC sidecar retained during migration to manifest v1; connects through vendor JDBC drivers and custom JDBC URLs.
@@ -34,22 +34,22 @@ The platform contract is manifest v1 + Host API 1.x + sidecar protocol v1. The s
 Create a frontend-only universal plugin or a complete Rust/Go plugin project:
 
 ```bash
-dbx-plugin create my-ui-plugin --template frontend
-dbx-plugin create my-rust-plugin --template rust
-dbx-plugin create my-go-plugin --template go
+omdb-plugin create my-ui-plugin --template frontend
+omdb-plugin create my-rust-plugin --template rust
+omdb-plugin create my-go-plugin --template go
 ```
 
-All generated projects include sandbox workbench UI, localized manifest metadata, `.dbxp` packaging configuration, and a GitHub Release workflow. Rust and Go templates additionally include a native sidecar and multi-platform build matrix; frontend-only projects publish one `universal` package.
+All generated projects include sandbox workbench UI, localized manifest metadata, `.omdbp` packaging configuration, and a GitHub Release workflow. Rust and Go templates additionally include a native sidecar and multi-platform build matrix; frontend-only projects publish one `universal` package.
 
 ## Source, package, and installation
 
 These are separate artifacts:
 
 1. **Source repository** — plugin authors build and test here or in another repository.
-2. **`.dbxp` artifacts** — plugin CI publishes unsigned review candidates; the repository operator signs approved candidates and publishes the installable assets.
-3. **Installed plugin** — DBX verifies and extracts the package under its plugin store.
+2. **`.omdbp` artifacts** — plugin CI publishes unsigned review candidates; the repository operator signs approved candidates and publishes the installable assets.
+3. **Installed plugin** — Omdb verifies and extracts the package under its plugin store.
 
-Optional plugins are not bundled into the DBX base package. Installing SSH, SFTP, OpenDAL, or another future plugin increases only the local plugin store size.
+Optional plugins are not bundled into the Omdb base package. Installing SSH, SFTP, OpenDAL, or another future plugin increases only the local plugin store size.
 
 ## Marketplace and repository model
 
@@ -57,23 +57,23 @@ The Plugin Center separates three concerns:
 
 - **Marketplace** aggregates enabled repositories, searches and filters catalog metadata, selects the current platform artifact, and installs or updates it.
 - **Installed** manages the local plugin lifecycle and opens connection providers, workbenches, and filesystem providers.
-- **Settings** manages local `.dbxp` installation, custom repositories, development-only unsigned packages, and advanced repository trust.
+- **Settings** manages local `.omdbp` installation, custom repositories, development-only unsigned packages, and advanced repository trust.
 
-Repository configuration is persisted under the plugin store in `.repositories.json`. DBX always exposes one managed `dbx-official` repository backed by the official catalog:
+Repository configuration is persisted under the plugin store in `.repositories.json`. Omdb always exposes one managed `omdb-official` repository backed by the official catalog:
 
 ```text
 https://raw.githubusercontent.com/t8y2/dbx-store/main/catalog/index.json
 ```
 
-The official URL is part of the DBX client contract and cannot be edited in Plugin Center settings. Official repository signing public keys are built into DBX; release builds may append rotation keys with `DBX_PLUGIN_MARKETPLACE_TRUSTED_KEYS_JSON`. Custom repositories use user-managed repository keys. The official repository accepts only DBX-managed keys, so adding a custom key cannot impersonate an official package.
+The official URL is part of the Omdb client contract and cannot be edited in Plugin Center settings. Official repository signing public keys are built into Omdb; release builds may append rotation keys with `OMDB_PLUGIN_MARKETPLACE_TRUSTED_KEYS_JSON`. Custom repositories use user-managed repository keys. The official repository accepts only Omdb-managed keys, so adding a custom key cannot impersonate an official package.
 
-Catalog v1 is defined by `marketplace.schema.json` and includes repository metadata, localized plugin metadata, searchable tags, permissions, versions, release notes, and target artifacts. Each artifact declares `signingKeyId`. DBX first selects the exact current target and then falls back to `universal`. Artifact URLs may be relative to the catalog URL. DBX enforces a 4 MiB catalog limit and a 512 MiB package limit, resolves only HTTP(S) URLs, limits redirects, isolates repository failures, verifies the catalog-declared size and SHA-256, then requires the package Manifest ID, version, publisher, permissions, and Ed25519 key ID to match the reviewed catalog before activation.
+Catalog v1 is defined by `marketplace.schema.json` and includes repository metadata, localized plugin metadata, searchable tags, permissions, versions, release notes, and target artifacts. Each artifact declares `signingKeyId`. Omdb first selects the exact current target and then falls back to `universal`. Artifact URLs may be relative to the catalog URL. Omdb enforces a 4 MiB catalog limit and a 512 MiB package limit, resolves only HTTP(S) URLs, limits redirects, isolates repository failures, verifies the catalog-declared size and SHA-256, then requires the package Manifest ID, version, publisher, permissions, and Ed25519 key ID to match the reviewed catalog before activation.
 
 Run the live official-store smoke test with:
 
 ```bash
-cargo run -p dbx-core --no-default-features --example plugin_marketplace_smoke
-cargo run -p dbx-core --no-default-features --example plugin_marketplace_smoke -- <plugin-id> [version]
+cargo run -p omdb-core --no-default-features --example plugin_marketplace_smoke
+cargo run -p omdb-core --no-default-features --example plugin_marketplace_smoke -- <plugin-id> [version]
 ```
 
 Without a plugin ID the smoke test verifies catalog availability and parsing. With a listed plugin ID it additionally downloads, verifies, installs, and reports the trusted signing key.
@@ -89,7 +89,7 @@ Review alone cannot protect an already approved download URL from later replacem
 
 ### Recommended repository ownership
 
-Keep the host, SDK, schemas, packager, and minimal examples in `t8y2/dbx`. The official catalog and review metadata live in the separate [`t8y2/dbx-store`](https://github.com/t8y2/dbx-store) repository:
+Keep the host, SDK, schemas, packager, and minimal examples in the upstream repository. The official catalog and review metadata live in the separate [upstream plugin store](https://github.com/t8y2/dbx-store) repository:
 
 ```text
 t8y2/dbx-store
@@ -100,14 +100,14 @@ t8y2/dbx-store
 └── .github/workflows/    # schema, review, hash, and publish gates
 ```
 
-Plugin source code may remain in independent author repositories. Author CI builds one unsigned `.dbxp` candidate per target and publishes it to GitHub Releases, a CDN, or object storage. The reusable release workflow emits `release-candidates.json` with Manifest identity plus verified candidate metadata. After review, the repository signing workflow signs the accepted bytes and publishes final artifacts and metadata; the catalog Git repository should not accumulate binary packages.
+Plugin source code may remain in independent author repositories. Author CI builds one unsigned `.omdbp` candidate per target and publishes it to GitHub Releases, a CDN, or object storage. The reusable release workflow emits `release-candidates.json` with Manifest identity plus verified candidate metadata. After review, the repository signing workflow signs the accepted bytes and publishes final artifacts and metadata; the catalog Git repository should not accumulate binary packages.
 
 The same protocol supports future commercial deployment without changing package format: a public official repository, user-added third-party repositories, managed enterprise repositories with organization policy, and fully offline catalog/package mirrors. Credentials for private repositories must enter a secret-store-backed request layer rather than `.repositories.json`.
 
 ## Package layout
 
 ```text
-example-1.0.0-darwin-arm64.dbxp
+example-1.0.0-darwin-arm64.omdbp
 ├── manifest.json
 ├── checksums.json
 ├── signature.json                 # required except explicit development installs
@@ -122,7 +122,7 @@ example-1.0.0-darwin-arm64.dbxp
     └── assets/...
 ```
 
-`.dbxp` is a ZIP container with stricter rules:
+`.omdbp` is a ZIP container with stricter rules:
 
 - every file except `checksums.json` and `signature.json` must be covered exactly once by SHA-256 checksums;
 - absolute paths, parent traversal, duplicate entries, symlinks, oversized entries, and decompression bombs are rejected;
@@ -144,10 +144,10 @@ Add the schema to a manifest for editor validation:
   "name": "Example",
   "icon": "assets/plugin.svg",
   "version": "1.0.0",
-  "source": "https://github.com/example/dbx-plugin",
-  "homepage": "https://example.com/dbx-plugin",
+  "source": "https://github.com/example/omdb-plugin",
+  "homepage": "https://example.com/omdb-plugin",
   "engines": {
-    "dbx": ">=0.5.68",
+    "omdb": ">=0.5.68",
     "host_api": "^1.0"
   }
 }
@@ -177,7 +177,7 @@ Use `stdio-jsonl` for ordinary request/event traffic. Use `stdio-framed` when PT
 
 ### `connection-provider`
 
-A provider owns validation and connect/disconnect lifecycle for a saved non-SQL connection. DBX stores these as:
+A provider owns validation and connect/disconnect lifecycle for a saved non-SQL connection. Omdb stores these as:
 
 ```text
 ConnectionConfig
@@ -191,7 +191,7 @@ ConnectionConfig
 └── transport_layers: SSH jump / SOCKS / HTTP proxy
 ```
 
-The provider-defined type, such as `ssh`, stays in `plugin_connection_type`; it does not extend DBX's exhaustive database enum.
+The provider-defined type, such as `ssh`, stays in `plugin_connection_type`; it does not extend Omdb's exhaustive database enum.
 
 Plugin authors may declare package-relative display metadata:
 
@@ -210,7 +210,7 @@ Plugin authors may declare package-relative display metadata:
 }
 ```
 
-DBX resolves connection display metadata in this order: provider `label` / `icon`, plugin `name` / `icon`, then provider ID and the built-in generic plugin icon. Declared icon files must remain inside the plugin package and use SVG, PNG, JPEG, GIF, WebP, or ICO. SVG is rendered through an image URL rather than injected into the DBX document.
+Omdb resolves connection display metadata in this order: provider `label` / `icon`, plugin `name` / `icon`, then provider ID and the built-in generic plugin icon. Declared icon files must remain inside the plugin package and use SVG, PNG, JPEG, GIF, WebP, or ICO. SVG is rendered through an image URL rather than injected into the Omdb document.
 
 Field bindings:
 
@@ -220,11 +220,11 @@ Field bindings:
 | `config`                                                   | `external_config[field.key]`                                     |
 | `secret`                                                   | `connection_secrets[field.key]`, persisted outside `config_json` |
 
-Password fields default to `secret` when `binding` is omitted. DBX validates required values and value types before calling the plugin. The plugin receives the hydrated connection only in its backend lifecycle request; the workbench UI receives a connection ID and non-secret navigation context.
+Password fields default to `secret` when `binding` is omitted. Omdb validates required values and value types before calling the plugin. The plugin receives the hydrated connection only in its backend lifecycle request; the workbench UI receives a connection ID and non-secret navigation context.
 
-Absent optional fields stay absent: when DBX hands the manifest to its own UI it omits `description`, `placeholder`, `default`, and `binding` for fields that do not declare them, and `"default": null` means "no default" exactly like omitting the key. Treat a missing value as unset — never as an empty string, and never as the literal text `null`, which is not a storable plugin value.
+Absent optional fields stay absent: when Omdb hands the manifest to its own UI it omits `description`, `placeholder`, `default`, and `binding` for fields that do not declare them, and `"default": null` means "no default" exactly like omitting the key. Treat a missing value as unset — never as an empty string, and never as the literal text `null`, which is not a storable plugin value.
 
-Well-known field keys: a `config`-bound field keyed `connect_timeout_secs` declares the plugin's own connect/handshake timeout and is the single source of truth for it. On save, DBX mirrors its resolved value (the declared `default`, or the value a user entered in the connection form) into the typed `ConnectionConfig.connect_timeout_secs` — the dialog's generic global/per-connection timeout radios do not apply to providers declaring this field. The host's `connection/test` and `connection/connect` RPC deadline follows the same resolved value (stored `external_config` first, then the declared `default`), so the deadline never fires before the plugin's own timeout; providers that do not declare the field keep the generic typed-timeout behavior. Declare it when your transport needs more than the generic built-in 10s default (e.g. SSH handshakes on slow links).
+Well-known field keys: a `config`-bound field keyed `connect_timeout_secs` declares the plugin's own connect/handshake timeout and is the single source of truth for it. On save, Omdb mirrors its resolved value (the declared `default`, or the value a user entered in the connection form) into the typed `ConnectionConfig.connect_timeout_secs` — the dialog's generic global/per-connection timeout radios do not apply to providers declaring this field. The host's `connection/test` and `connection/connect` RPC deadline follows the same resolved value (stored `external_config` first, then the declared `default`), so the deadline never fires before the plugin's own timeout; providers that do not declare the field keep the generic typed-timeout behavior. Declare it when your transport needs more than the generic built-in 10s default (e.g. SSH handshakes on slow links).
 
 #### Local file fields
 
@@ -241,11 +241,11 @@ A `text`, `password`, or `textarea` field may declare `picker` when the user sho
 ```
 
 - **Desktop hosts** open a native picker and store the chosen **absolute path** in the declaring field. The plugin backend runs on the same machine, so it can read the file itself.
-- **Browser hosts** cannot resolve a path on the user's machine, so the same action becomes an **upload**: DBX reads the selected file and stores its **content** in `content_field` (which must be a declared `text` / `password` / `textarea` sibling), and clears the declaring field. A picker without `content_field` is therefore desktop-only and stays hidden in the browser.
+- **Browser hosts** cannot resolve a path on the user's machine, so the same action becomes an **upload**: Omdb reads the selected file and stores its **content** in `content_field` (which must be a declared `text` / `password` / `textarea` sibling), and clears the declaring field. A picker without `content_field` is therefore desktop-only and stays hidden in the browser.
 - Switching source clears the other one: choosing a path removes the uploaded content and vice versa. This matters for fields that are alternatives — a plugin that prefers `private_key` content over `private_key_path` must not keep serving a stale upload after the user re-picked a path.
 - `kind` is `file` (default use case) or `directory` (desktop-only: a browser cannot hand a folder to the plugin). `accept` lists up to 16 filters as extensions (`.pem`) or MIME types (`text/plain`) and is passed to the native dialog and the browser file input unchanged. Uploads are capped at 1 MiB.
 
-`picker` is additive; hosts older than the release that ships it reject the manifest, so keep `engines.dbx` at or above that release when the form relies on it.
+`picker` is additive; hosts older than the release that ships it reject the manifest, so keep `engines.omdb` at or above that release when the form relies on it.
 
 #### Conditional fields
 
@@ -270,8 +270,8 @@ A field may declare `visible_when` and `required_when`. A leaf clause matches wh
 
 - `all_of` / `any_of` must contain at least one nested condition, nesting is limited to 8 levels and 64 nodes, and every referenced field must be a sibling declared by the same provider.
 - Conditions cascade: while the field a clause reads is itself hidden, the clause does not count. A hidden container's stored default therefore cannot surface a grandchild field, and a hidden operand of `not` keeps the field dormant instead of lighting it up.
-- DBX evaluates the same conditions for the dialog and for save/test/connect validation, so a manifest can never produce a form DBX itself rejects.
-- Composite conditions were added after the single-clause contract; keep `engines.dbx` at or above the DBX release that ships them if the form relies on them.
+- Omdb evaluates the same conditions for the dialog and for save/test/connect validation, so a manifest can never produce a form Omdb itself rejects.
+- Composite conditions were added after the single-clause contract; keep `engines.omdb` at or above the Omdb release that ships them if the form relies on them.
 
 Lifecycle methods receive:
 
@@ -283,7 +283,7 @@ Lifecycle methods receive:
 }
 ```
 
-`runtime.host` and `runtime.port` are the final endpoint after DBX transport layers. A protocol plugin must connect to this endpoint instead of rebuilding DBX tunnels itself.
+`runtime.host` and `runtime.port` are the final endpoint after Omdb transport layers. A protocol plugin must connect to this endpoint instead of rebuilding Omdb tunnels itself.
 
 ##### Transport proxy route for multi-endpoint targets
 
@@ -298,7 +298,7 @@ A static tunnel forwards exactly one remote endpoint. Protocols whose server adv
 }
 ```
 
-When transport layers are configured, DBX then delivers a SOCKS5 route instead of a static forward:
+When transport layers are configured, Omdb then delivers a SOCKS5 route instead of a static forward:
 
 ```json
 {
@@ -314,11 +314,11 @@ When transport layers are configured, DBX then delivers a SOCKS5 route instead o
 
 - With SSH as the final transport layer the route is the hop's dynamic SOCKS5 endpoint (`ssh -D`); with a SOCKS5 proxy layer the route is that proxy, tunneled through any preceding layers. `username`/`password` are omitted when empty.
 - `runtime.host`/`runtime.port` stay at the connection's logical endpoint, which the plugin should keep using as its seed/metadata source while dialing every endpoint through the SOCKS5 route. Credentials ride the same encrypted lifecycle channel as connection secrets and must never be logged by the plugin.
-- Without the flag, transport layers keep the static-tunnel behavior, which requires the connection to resolve a single remote endpoint (providers should declare `host`/`port` bindings, as the SSH and LDAP plugins do); DBX rejects plugin connections that would tunnel to an empty endpoint instead of timing out silently.
+- Without the flag, transport layers keep the static-tunnel behavior, which requires the connection to resolve a single remote endpoint (providers should declare `host`/`port` bindings, as the SSH and LDAP plugins do); Omdb rejects plugin connections that would tunnel to an empty endpoint instead of timing out silently.
 
 #### Connection dialog actions
 
-Connection providers may add ordered custom actions before DBX-owned lifecycle buttons:
+Connection providers may add ordered custom actions before Omdb-owned lifecycle buttons:
 
 ```json
 {
@@ -333,9 +333,9 @@ Connection providers may add ordered custom actions before DBX-owned lifecycle b
 }
 ```
 
-- `actions` declares only custom button metadata. DBX invokes `connection/action` with the action ID; plugins cannot choose arbitrary RPC method names.
-- `test`, `save`, and `save-and-connect` are host-owned actions. DBX adds them from provider capabilities and dialog mode, validates the form, persists secrets through its secret store, and invokes the fixed lifecycle methods.
-- A custom action may run with an incomplete form only when `requires_valid_form` is `false`; DBX still validates declared field types, secret keys, and transport configuration.
+- `actions` declares only custom button metadata. Omdb invokes `connection/action` with the action ID; plugins cannot choose arbitrary RPC method names.
+- `test`, `save`, and `save-and-connect` are host-owned actions. Omdb adds them from provider capabilities and dialog mode, validates the form, persists secrets through its secret store, and invokes the fixed lifecycle methods.
+- A custom action may run with an incomplete form only when `requires_valid_form` is `false`; Omdb still validates declared field types, secret keys, and transport configuration.
 - `when` accepts `always`, `create`, or `edit`. `variant` accepts `default`, `outline`, `secondary`, `destructive`, or `ghost`. `timeout_ms` is limited to 1-120000 ms.
 - `close_on_success` controls whether the connection dialog closes after a successful custom action.
 
@@ -352,14 +352,14 @@ Connection providers may add ordered custom actions before DBX-owned lifecycle b
 }
 ```
 
-`fieldValues` may contain only fields declared by that provider and must match their declared types. `null` clears a field. The plugin cannot write arbitrary `ConnectionConfig` keys or bypass DBX-owned save, secret persistence, transport, and connection lifecycle logic.
+`fieldValues` may contain only fields declared by that provider and must match their declared types. `null` clears a field. The plugin cannot write arbitrary `ConnectionConfig` keys or bypass Omdb-owned save, secret persistence, transport, and connection lifecycle logic.
 
 ### `workbench`
 
-A workbench opens in a normal persistent DBX tab. The iframe is loaded with `sandbox="allow-scripts"`, a restrictive CSP, no Tauri object, no parent DOM access, and no direct network access. The host injects `window.dbxPlugin`:
+A workbench opens in a normal persistent Omdb tab. The iframe is loaded with `sandbox="allow-scripts"`, a restrictive CSP, no Tauri object, no parent DOM access, and no direct network access. The host injects `window.omdbPlugin`:
 
-- `ready` / `context` / `locale` — `locale` is the current DBX locale such as `en` or `zh-CN`
-- `theme` — `{ appearance: "light" | "dark", tokens }` with the resolved DBX design tokens; theme changes are pushed live through env updates, and the SDK applies them to the plugin document root
+- `ready` / `context` / `locale` — `locale` is the current Omdb locale such as `en` or `zh-CN`
+- `theme` — `{ appearance: "light" | "dark", tokens }` with the resolved Omdb design tokens; theme changes are pushed live through env updates, and the SDK applies them to the plugin document root
 - `onContext(listener)` — context changes are pushed live; the iframe is not reloaded, so plugin UI state survives navigation
 - `invoke(method, params, options)`
 - `notify(method, params)`
@@ -372,12 +372,12 @@ A workbench opens in a normal persistent DBX tab. The iframe is loaded with `san
 - `getPlanCapabilities(connectionId)` / `explainPlan(request)` — reads an estimated execution plan for one connection; requires `host.plans:read`, see [Estimated execution plans](#estimated-execution-plans)
 - `getTableMetadata({ connectionId, database?, schema?, table })` — reads narrow schema metadata for one table on an already-open connection; requires `host.schema:read`, see [Table Schema Metadata](#table-schema-metadata)
 - `queryData({ connectionId, database?, schema?, sql, maxRows?, timeoutMs? })` — runs one read-only SQL statement on a connection the user granted to the plugin; requires `host.data:read`, see [Read-only data queries](#read-only-data-queries)
-- `storage` — `storage.get(key)` / `storage.set(key, value)` / `storage.delete(key)` persist small JSON state per plugin in `plugin-data/<id>`; requires `host.storage`; values cap at 256 KiB and the whole store at 1 MiB, bulk data belongs in the sidecar's `DBX_PLUGIN_DATA_DIR`
-- `ai.openConversation({ title, prompt, context, send?, mode? })` — opens a plugin conversation in the built-in DBX AI panel; requires `host.ai`; `mode` defaults to `ask` for snapshot compatibility, while `mode: "agent"` uses live tools on the context's open plugin connection when available. `title` caps at 200 characters, `prompt` at 32000, and `context` at 2 MiB, and `send` defaults to `false` so pass `true` to start the analysis immediately. The host copies the snapshot into the conversation as history data and never hands model output or model configuration back to the plugin through this conversation API
+- `storage` — `storage.get(key)` / `storage.set(key, value)` / `storage.delete(key)` persist small JSON state per plugin in `plugin-data/<id>`; requires `host.storage`; values cap at 256 KiB and the whole store at 1 MiB, bulk data belongs in the sidecar's `OMDB_PLUGIN_DATA_DIR`
+- `ai.openConversation({ title, prompt, context, send?, mode? })` — opens a plugin conversation in the built-in Omdb AI panel; requires `host.ai`; `mode` defaults to `ask` for snapshot compatibility, while `mode: "agent"` uses live tools on the context's open plugin connection when available. `title` caps at 200 characters, `prompt` at 32000, and `context` at 2 MiB, and `send` defaults to `false` so pass `true` to start the analysis immediately. The host copies the snapshot into the conversation as history data and never hands model output or model configuration back to the plugin through this conversation API
 - `ai.listProviders()` / `ai.discoverModels(configId)` — require `host.ai` and `capabilities.aiModelDiscovery`. List API providers including those without configured models, and fetch models using credentials retained by the host. Manual model IDs are accepted by text generation without changing global defaults.
 - `ai.listModels()` — requires `host.ai` and `capabilities.aiCompletion`. Returns only `{ configId, name, model, isDefault }` for configured API models. No endpoints, keys, headers, or CLI environment are exposed. CLI agents are excluded from text completion.
 - `ai.generateText({ configId, model, prompt })` — requires `host.ai` and `capabilities.aiCompletion`; prompts are nonempty and limited to 100000 characters. The desktop host asks for confirmation naming the plugin and selected model before each send, resolves credentials itself, and returns plain text (up to 16000 characters). No tools or file writes are enabled. One generation per workbench may run at a time. Provider failures return a generic error to avoid leaking secrets. Old hosts may omit these methods/capability.
-- `ai.setRecommendations({ context, items })` / `ai.clearRecommendations()` — updates the context-aware quick-question chips shown by the global DBX AI panel; requires `host.ai`. Each item is `{ id, label, prompt, order? }`, supports `{{path.to.value}}` placeholders resolved against the supplied context, and is capped at five visible items. Recommendations belong to the current workbench instance and are not persisted into conversation history. Use `ai.openConversation()` when a user clicks a recommendation; DBX sends the selected prompt through the same snapshot safety boundary.
+- `ai.setRecommendations({ context, items })` / `ai.clearRecommendations()` — updates the context-aware quick-question chips shown by the global Omdb AI panel; requires `host.ai`. Each item is `{ id, label, prompt, order? }`, supports `{{path.to.value}}` placeholders resolved against the supplied context, and is capped at five visible items. Recommendations belong to the current workbench instance and are not persisted into conversation history. Use `ai.openConversation()` when a user clicks a recommendation; Omdb sends the selected prompt through the same snapshot safety boundary.
 - `capabilities` — `{ downloadFile, planApi, schemaMetadataApi, dataApi, connectionsApi, storage, ai, aiModelDiscovery, aiCompletion, aiRecommendations }` advertised in the init message; a missing or `false` entry means that Host API group is unavailable on this host, so gate the matching call on it instead of probing with a request
 - `onEvent(listener)` — events are forwarded only with `host.events`
 - `onBinary(listener)` — binary frames are forwarded only with `host.binary`; listeners receive `{ channel, data: Uint8Array }`
@@ -388,17 +388,17 @@ All backend calls are rebound to the owning plugin ID by the host. A plugin UI c
 
 ### Official UI kit and theming
 
-Every sandbox document ships with a small official component kit built on the DBX design tokens, so plugin UI follows light/dark mode and custom palettes automatically:
+Every sandbox document ships with a small official component kit built on the Omdb design tokens, so plugin UI follows light/dark mode and custom palettes automatically:
 
 ```html
-<button class="dbx-btn dbx-btn--primary">Connect</button>
-<input class="dbx-input" placeholder="Endpoint" />
-<span class="dbx-badge">Ready</span>
+<button class="omdb-btn omdb-btn--primary">Connect</button>
+<input class="omdb-input" placeholder="Endpoint" />
+<span class="omdb-badge">Ready</span>
 ```
 
-Available classes: `dbx-card`, `dbx-section-title`, `dbx-btn` (`--primary` / `--danger` / `--ghost`), `dbx-label`, `dbx-input`, `dbx-select`, `dbx-textarea`, `dbx-hint`, `dbx-row` (label + field grid), `dbx-table`, `dbx-badge`, `dbx-link`. Custom plugin CSS can use the same `var(--color-*)` tokens; `document.documentElement.dataset.dbxTheme` reflects the current appearance.
+Available classes: `omdb-card`, `omdb-section-title`, `omdb-btn` (`--primary` / `--danger` / `--ghost`), `omdb-label`, `omdb-input`, `omdb-select`, `omdb-textarea`, `omdb-hint`, `omdb-row` (label + field grid), `omdb-table`, `omdb-badge`, `omdb-link`. Custom plugin CSS can use the same `var(--color-*)` tokens; `document.documentElement.dataset.omdbTheme` reflects the current appearance.
 
-Plugin-authored names, descriptions, contribution labels, form-field text, and select-option labels can be localized through `manifest.json > localizations`. DBX selects the exact current locale first, then its base language, and finally falls back to the manifest's default text:
+Plugin-authored names, descriptions, contribution labels, form-field text, and select-option labels can be localized through `manifest.json > localizations`. Omdb selects the exact current locale first, then its base language, and finally falls back to the manifest's default text:
 
 ```json
 {
@@ -421,7 +421,7 @@ Plugin-authored names, descriptions, contribution labels, form-field text, and s
 
 ### `result-view`
 
-A result view contributes a plugin-rendered visualization for query results. DBX shows one toolbar button per installed view next to the result grid; clicking it opens a plugin tab that renders the plugin's UI entrypoint with the current result as context:
+A result view contributes a plugin-rendered visualization for query results. Omdb shows one toolbar button per installed view next to the result grid; clicking it opens a plugin tab that renders the plugin's UI entrypoint with the current result as context:
 
 ```json
 {
@@ -431,13 +431,13 @@ A result view contributes a plugin-rendered visualization for query results. DBX
 }
 ```
 
-A result view declares display metadata only: it carries no UI of its own and never names a workbench. The opened contribution id reaches the plugin UI in the init payload (`dbx-plugin-init` detail `contributionId`), so a plugin that declares several result views selects the matching one inside its single UI entrypoint.
+A result view declares display metadata only: it carries no UI of its own and never names a workbench. The opened contribution id reaches the plugin UI in the init payload (`omdb-plugin-init` detail `contributionId`), so a plugin that declares several result views selects the matching one inside its single UI entrypoint.
 
 The `context.result` snapshot is bounded — `{ columns, rows (<= 500), truncated }` plus `sql`, `connectionId`, `database`, and `schema`. Plugins that need more rows can re-run a read-only statement with [`queryData`](#read-only-data-queries) (requires `host.data:read` and the user's consent for that connection). Requires a UI entrypoint.
 
 ### `context-menu`
 
-A context-menu entry is rendered **natively** by DBX (no sandbox iframe, native theme and keyboard behavior) in the declared menu surface. v1 supports the saved-connection and table menus in the Sidebar Tree. Object Browser integration is not part of the first table contribution surface.
+A context-menu entry is rendered **natively** by Omdb (no sandbox iframe, native theme and keyboard behavior) in the declared menu surface. v1 supports the saved-connection and table menus in the Sidebar Tree. Object Browser integration is not part of the first table contribution surface.
 
 ```json
 {
@@ -476,7 +476,7 @@ A context-menu item can instead declare a host-handled Workbench action:
 
 The `workbench` reference must identify a `workbench` contribution in the same plugin manifest. This declarative action is resolved by the host and does not invoke the plugin backend.
 
-To provide state-dependent items and one level of native submenus, set `"dynamic": true` on a `context-menu` contribution. This requires a backend entrypoint. On each right-click, DBX calls `contextMenu/resolve/<id>` with the same non-secret `{ connection }` or `{ table }` envelope used by legacy actions, plus the current `locale`; connection menus also include `ownerPluginId` when the connection belongs to a plugin. A plugin can return an empty menu for connections it does not own. Return `{ "items": [...] }`; returning an empty array hides the contribution. For example:
+To provide state-dependent items and one level of native submenus, set `"dynamic": true` on a `context-menu` contribution. This requires a backend entrypoint. On each right-click, Omdb calls `contextMenu/resolve/<id>` with the same non-secret `{ connection }` or `{ table }` envelope used by legacy actions, plus the current `locale`; connection menus also include `ownerPluginId` when the connection belongs to a plugin. A plugin can return an empty menu for connections it does not own. Return `{ "items": [...] }`; returning an empty array hides the contribution. For example:
 
 ```json
 {
@@ -492,7 +492,7 @@ To provide state-dependent items and one level of native submenus, set `"dynamic
 }
 ```
 
-Each item accepts `label`, optional `visible`, `enabled`, `checked`, and either `action` or `children`. Children may not contain another submenu. An `invoke` action calls the declared contribution's existing `contextMenu/<id>` backend method with the original envelope plus `itemId`; the host never executes an arbitrary method supplied by the resolver. For connection items, `reopenConnectionOnMissing: true` retries once after DBX restores that plugin connection when the backend reports `Connection is not active`; omit it for actions that do not need an open connection. An `open-workbench` action must target a workbench declared by the same plugin. Dynamic menu items may add `"presentation": "dialog"` to that action to show the workbench in a modal over DBX; without it the workbench opens in a tab. The host limits response size and resolution time; invalid or failed responses contribute no items. Existing static context-menu contributions continue to work unchanged.
+Each item accepts `label`, optional `visible`, `enabled`, `checked`, and either `action` or `children`. Children may not contain another submenu. An `invoke` action calls the declared contribution's existing `contextMenu/<id>` backend method with the original envelope plus `itemId`; the host never executes an arbitrary method supplied by the resolver. For connection items, `reopenConnectionOnMissing: true` retries once after Omdb restores that plugin connection when the backend reports `Connection is not active`; omit it for actions that do not need an open connection. An `open-workbench` action must target a workbench declared by the same plugin. Dynamic menu items may add `"presentation": "dialog"` to that action to show the workbench in a modal over Omdb; without it the workbench opens in a tab. The host limits response size and resolution time; invalid or failed responses contribute no items. Existing static context-menu contributions continue to work unchanged.
 
 For legacy entries without `action`, clicking a connection item dispatches `contextMenu/<id>` with the existing non-secret connection summary (`{ id, dbType, name, database }`) under `connection`. Clicking a table item uses the same backend method and dispatches:
 
@@ -509,7 +509,7 @@ For legacy entries without `action`, clicking a connection item dispatches `cont
 
 `database` and `schema` are optional and are omitted when the selected database does not expose those scopes. The table context contains object identity only; it never contains credentials, connection strings, or raw connection configuration.
 
-For a declarative `open-workbench` action, DBX passes the current connection summary as Workbench context for `menu: "connection"`, and the stable `TableContext` object above directly as Workbench context for `menu: "table"` (without the backend `table` envelope). Connection context includes only `id`, `dbType`, `name`, and `database`; the host may also provide the standard `connectionId` for tab association. Neither path includes `host`, `port`, `username`, `password`, a connection string, or raw connection configuration. Reopening the same Workbench refreshes it with the latest invocation context.
+For a declarative `open-workbench` action, Omdb passes the current connection summary as Workbench context for `menu: "connection"`, and the stable `TableContext` object above directly as Workbench context for `menu: "table"` (without the backend `table` envelope). Connection context includes only `id`, `dbType`, `name`, and `database`; the host may also provide the standard `connectionId` for tab association. Neither path includes `host`, `port`, `username`, `password`, a connection string, or raw connection configuration. Reopening the same Workbench refreshes it with the latest invocation context.
 
 #### Declarative launch options (`options_action`)
 
@@ -538,9 +538,9 @@ A backend entrypoint is required only for legacy context-menu entries without a 
 
 ### `filesystem-provider`
 
-A filesystem provider declares URI schemes, an optional icon, `root_uri`, and capabilities (`read`, `write`, `delete`, `rename`, `mkdir`). It is the reusable boundary for OpenDAL-like storage integrations: DBX owns the generic file-browser tab, while the plugin owns authentication, remote API calls, and provider-specific state. The provider icon is used for the saved connection in the sidebar and for its DBX tab; it falls back to the plugin-level icon when omitted.
+A filesystem provider declares URI schemes, an optional icon, `root_uri`, and capabilities (`read`, `write`, `delete`, `rename`, `mkdir`). It is the reusable boundary for OpenDAL-like storage integrations: Omdb owns the generic file-browser tab, while the plugin owns authentication, remote API calls, and provider-specific state. The provider icon is used for the saved connection in the sidebar and for its Omdb tab; it falls back to the plugin-level icon when omitted.
 
-A connection provider can set `filesystem_provider` instead of `workbench`. Opening that saved connection connects the plugin lifecycle and opens the DBX host file manager. A provider may declare both: DBX opens the custom workbench by default, and the sandboxed UI can call `openFilesystem(providerId, context)` with `host.filesystem` permission.
+A connection provider can set `filesystem_provider` instead of `workbench`. Opening that saved connection connects the plugin lifecycle and opens the Omdb host file manager. A provider may declare both: Omdb opens the custom workbench by default, and the sandboxed UI can call `openFilesystem(providerId, context)` with `host.filesystem` permission.
 
 ```json
 {
@@ -563,7 +563,7 @@ Host API 1.x defines these backend methods:
 - `filesystem/delete` receives `providerId`, optional `connectionId`, `uri`, and `recursive`.
 - `filesystem/rename` receives `providerId`, optional `connectionId`, `sourceUri`, `targetUri`, and `overwrite`.
 
-Every entry has `name`, canonical `uri`, `kind` (`file`, `directory`, `symlink`, or `other`), and optional `size`, `modifiedAt`, and `contentType`. DBX validates schemes, response sizes, base64, cursors, and entry metadata before the frontend sees a result.
+Every entry has `name`, canonical `uri`, `kind` (`file`, `directory`, `symlink`, or `other`), and optional `size`, `modifiedAt`, and `contentType`. Omdb validates schemes, response sizes, base64, cursors, and entry metadata before the frontend sees a result.
 
 Mutation methods return `{ success, message?, entry? }` and are rejected unless the provider declares the matching capability. Inline read/write payloads are capped at 4 MiB. The built-in file manager currently owns directory navigation, pagination, and bounded file preview. Large upload/download and PTY/SFTP streams use `stdio-framed` binary channels with plugin-defined transfer methods, chunk acknowledgements, cancellation, and progress events; they must not be encoded as one large JSON value.
 
@@ -571,7 +571,7 @@ Mutation methods return `{ success, message?, entry? }` and are rejected unless 
 
 **The MCP tools mark.** Declaring this contribution (with a backend entrypoint) is what marks a plugin as *providing MCP tools*. Marked plugins get an "MCP tools" badge in the Plugin Center and the store, can be filtered there, and get a card in Settings → MCP → Capabilities where the user enables and authorizes their tools. A plugin without the contribution has no MCP surface and never appears in the MCP settings. Store catalogs should set `"mcpTools": true` on the plugin entry so the badge shows before install (see `marketplace.schema.json`).
 
-A backend that implements the optional MCP tool bridge (`mcp/tools` + `mcp/call`, see "Tools for the built-in AI assistant" below) does not put its tools in front of anyone by itself: the built-in AI agent only sees a plugin after the user enabled it in the Plugin Center, and the external `dbx` MCP server (`dbx-mcp`) only sees plugins that opt in with `external_tools: true`. This optional contribution declares and tunes those surfaces:
+A backend that implements the optional MCP tool bridge (`mcp/tools` + `mcp/call`, see "Tools for the built-in AI assistant" below) does not put its tools in front of anyone by itself: the built-in AI agent only sees a plugin after the user enabled it in the Plugin Center, and the external `omdb` MCP server (`omdb-mcp`) only sees plugins that opt in with `external_tools: true`. This optional contribution declares and tunes those surfaces:
 
 ```json
 {
@@ -623,9 +623,9 @@ A plugin whose connections contain their own resources (Kubernetes namespaces, d
 
 #### High-risk tools
 
-Tools declared `"access": "full"` require full resource access. In Settings → MCP → Permissions → **Call safety**, users can require human confirmation for authorized high-risk calls, including calls at full access. With this policy, insufficient permissions are rejected before prompting; confirmation never elevates access. If confirmation is required but DBX Desktop is unavailable, the call is refused. Permissions and grants are checked again after confirmation.
+Tools declared `"access": "full"` require full resource access. In Settings → MCP → Permissions → **Call safety**, users can require human confirmation for authorized high-risk calls, including calls at full access. With this policy, insufficient permissions are rejected before prompting; confirmation never elevates access. If confirmation is required but Omdb Desktop is unavailable, the call is refused. Permissions and grants are checked again after confirmation.
 
-Existing **Legacy temporary authorization** settings (`promptHighRiskSql=true` or v2 `confirm="full"`) retain their previous behavior until the user explicitly changes them: read/write access can confirm a high-risk plugin call, while full access does not prompt. New call-safety settings use `callConfirmation="high_risk"` / v2 `confirm="high_risk"` instead of reinterpreting the legacy flag. Use matching DBX and standalone MCP versions so both understand this policy.
+Existing **Legacy temporary authorization** settings (`promptHighRiskSql=true` or v2 `confirm="full"`) retain their previous behavior until the user explicitly changes them: read/write access can confirm a high-risk plugin call, while full access does not prompt. New call-safety settings use `callConfirmation="high_risk"` / v2 `confirm="high_risk"` instead of reinterpreting the legacy flag. Use matching Omdb and standalone MCP versions so both understand this policy.
 
 Nothing is exposed until the user authorizes the plugin and picks a ceiling; tools above the ceiling stay hidden. After a plugin update, a tool that needs more than `read` and is new — or whose declared level rose since the user accepted it — stays hidden until the user confirms it, so an update cannot widen exposure silently.
 
@@ -642,8 +642,8 @@ A plugin can read narrow, read-only schema metadata for one table without owning
 ```
 
 ```js
-if (window.dbxPlugin.capabilities.schemaMetadataApi) {
-  const metadata = await window.dbxPlugin.getTableMetadata({
+if (window.omdbPlugin.capabilities.schemaMetadataApi) {
+  const metadata = await window.omdbPlugin.getTableMetadata({
     connectionId,
     database,
     schema,
@@ -653,7 +653,7 @@ if (window.dbxPlugin.capabilities.schemaMetadataApi) {
 }
 ```
 
-The result is deliberately narrower than DBX's internal `ColumnInfo`:
+The result is deliberately narrower than Omdb's internal `ColumnInfo`:
 
 ```json
 {
@@ -675,7 +675,7 @@ The result is deliberately narrower than DBX's internal `ColumnInfo`:
 }
 ```
 
-`columns` exposes only `name`, `dataType`, `nullable`, and optional `length`, `precision`, `scale`, and `default`. Comments, keys/indexes, credentials, connection strings, driver objects, and arbitrary SQL results never cross the boundary. Optional values remain omitted or `null`; the host never turns missing metadata into `0` or an empty string. `fieldCapabilities` reports `supported`, `unsupported`, or `unknown` for each structured optional field. `unknown` means DBX lacks reliable provider provenance and must not be treated as support.
+`columns` exposes only `name`, `dataType`, `nullable`, and optional `length`, `precision`, `scale`, and `default`. Comments, keys/indexes, credentials, connection strings, driver objects, and arbitrary SQL results never cross the boundary. Optional values remain omitted or `null`; the host never turns missing metadata into `0` or an empty string. `fieldCapabilities` reports `supported`, `unsupported`, or `unknown` for each structured optional field. `unknown` means Omdb lacks reliable provider provenance and must not be treated as support.
 
 `database` and `schema` are optional and omitted when unavailable. `connectionId` and `table` are non-empty, trimmed identity values capped at 256 characters. The host must already hold the matching connection/session: a saved-but-disconnected connection is rejected with `Connection is not open`, and a database without an open matching session is rejected instead of creating a pool or switching connections. The permission grants no arbitrary SQL and no write access.
 
@@ -691,7 +691,7 @@ The `schemaMetadataApi` capability is runtime detection for older hosts; a plugi
 
 ### Read-only data queries
 
-A plugin can run one read-only SQL statement on a DBX connection the user granted to it. It never receives a driver, pool, credential, or connection string:
+A plugin can run one read-only SQL statement on a Omdb connection the user granted to it. It never receives a driver, pool, credential, or connection string:
 
 ```json
 {
@@ -701,8 +701,8 @@ A plugin can run one read-only SQL statement on a DBX connection the user grante
 ```
 
 ```js
-if (window.dbxPlugin.capabilities.dataApi) {
-  const { columns, rows, truncated } = await window.dbxPlugin.queryData({
+if (window.omdbPlugin.capabilities.dataApi) {
+  const { columns, rows, truncated } = await window.omdbPlugin.queryData({
     connectionId,
     database,
     sql: "SELECT status, count(*) AS total FROM orders GROUP BY status",
@@ -718,11 +718,11 @@ The result is `{ dbType, columns: [{ name, dataType? }], rows, truncated, elapse
 - **Open SQL connections only.** A saved-but-closed connection is rejected with `Connection is not open`; non-SQL connections are not served.
 - **Bounds.** `maxRows` defaults to 500 (max 5000), serialized rows are capped at 8 MiB, and `timeoutMs` is clamped to the connection timeout and 60 s.
 
-The backend re-checks the manifest permission and the grant on every call (`crates/dbx-core/src/query/plugin_data.rs`); the bridge only adds the consent prompt and a per-session cache. Hosts without a consent surface deny instead of granting.
+The backend re-checks the manifest permission and the grant on every call (`crates/omdb-core/src/query/plugin_data.rs`); the bridge only adds the consent prompt and a per-session cache. Hosts without a consent surface deny instead of granting.
 
 ### Estimated execution plans
 
-A plugin can read the **estimated** execution plan of a query without touching a database driver, a credential, or a connection string. The host builds the `EXPLAIN` statement with its own `build_explain_sql`, applies the same read-only safety gate DBX uses for its own plan view, and executes it on the connection the plugin names. The plugin receives only the raw plan.
+A plugin can read the **estimated** execution plan of a query without touching a database driver, a credential, or a connection string. The host builds the `EXPLAIN` statement with its own `build_explain_sql`, applies the same read-only safety gate Omdb uses for its own plan view, and executes it on the connection the plugin names. The plugin receives only the raw plan.
 
 ```json
 {
@@ -746,9 +746,9 @@ A plugin can read the **estimated** execution plan of a query without touching a
 }
 ```
 
-- `supports.estimatedPlan` is `false` when this connection's dialect has no estimated plan path in DBX; disable the feature instead of calling `explainPlan`.
+- `supports.estimatedPlan` is `false` when this connection's dialect has no estimated plan path in Omdb; disable the feature instead of calling `explainPlan`.
 - `limits` are the host's ceilings. `maxTimeoutMs` already accounts for the connection's own query timeout, and a requested `timeoutMs` is clamped to it. A connection configured with no query timeout still gets the host ceiling.
-- `dbVersion` is present only when DBX already learned the product version for this connection. The host never probes the server on the plugin's behalf.
+- `dbVersion` is present only when Omdb already learned the product version for this connection. The host never probes the server on the plugin's behalf.
 
 `host.explainPlan` returns:
 
@@ -767,13 +767,13 @@ A plugin can read the **estimated** execution plan of a query without touching a
 - `warnings` carries `plan_not_json` when the server answered with something that is not JSON (the payload is then reported as `text` rather than pretending it is JSON), `plan_truncated` when the host cut the plan to respect `maxPlanBytes`, and `plan_rows_truncated` when the driver stopped collecting plan rows.
 - `truncated` is `true` whenever the host cut the plan for either reason.
 
-The sandboxed UI can call this through `window.dbxPlugin` directly:
+The sandboxed UI can call this through `window.omdbPlugin` directly:
 
 ```js
-if (window.dbxPlugin.capabilities.planApi) {
-  const capabilities = await window.dbxPlugin.getPlanCapabilities(connectionId);
+if (window.omdbPlugin.capabilities.planApi) {
+  const capabilities = await window.omdbPlugin.getPlanCapabilities(connectionId);
   if (capabilities.supports.estimatedPlan) {
-    const plan = await window.dbxPlugin.explainPlan({ connectionId, database, sql, mode: "estimated", timeoutMs: 15000 });
+    const plan = await window.omdbPlugin.explainPlan({ connectionId, database, sql, mode: "estimated", timeoutMs: 15000 });
   }
 }
 ```
@@ -782,13 +782,13 @@ Boundaries:
 
 - **Estimated plans only.** `mode` must be `"estimated"`; any other value is rejected. Actual plans (`EXPLAIN ANALYZE`, `SET STATISTICS XML`) execute the statement and are not part of this API.
 - **The plugin never supplies SQL to execute.** Only the source `sql` is accepted and the host builds the `EXPLAIN` statement itself, so a plugin cannot pass an `EXPLAIN` statement, a driver command, or an execution mode.
-- **Read-only targets only.** The same gate DBX uses for its own plan view rejects multi-statement input, DDL, DML, and dangerous keywords. Oracle is the one dialect where DBX also plans DML, because `EXPLAIN PLAN FOR` does not execute it.
+- **Read-only targets only.** The same gate Omdb uses for its own plan view rejects multi-statement input, DDL, DML, and dangerous keywords. Oracle is the one dialect where Omdb also plans DML, because `EXPLAIN PLAN FOR` does not execute it.
 - **No credentials.** The response carries the plan and metadata only; a password, credential, connection string, or driver internals never cross this boundary, and the plan is not a user result set.
-- **The connection must already be open.** DBX does not connect on a plugin's behalf. A saved connection that is currently disconnected is rejected by both `host.getPlanCapabilities` and `host.explainPlan` with `Connection is not open`; only a connection DBX already holds open can be planned.
+- **The connection must already be open.** Omdb does not connect on a plugin's behalf. A saved connection that is currently disconnected is rejected by both `host.getPlanCapabilities` and `host.explainPlan` with `Connection is not open`; only a connection Omdb already holds open can be planned.
 - **`host.plans:read` is read-only.** It does not permit normal SQL execution, writes, DDL, or actual plans, and it is the only permission this API reads.
 - **Bounded.** `limits.maxPlanBytes` caps the plan payload, `timeoutMs` is clamped by the host, and a plan that cannot be cut safely fails with an explicit error instead of returning a partial document.
 
-Gate on capability rather than probing: read `window.dbxPlugin.capabilities.planApi` from the init message (an older host omits it), then confirm per-connection support with `host.getPlanCapabilities` before calling `host.explainPlan`.
+Gate on capability rather than probing: read `window.omdbPlugin.capabilities.planApi` from the init message (an older host omits it), then confirm per-connection support with `host.getPlanCapabilities` before calling `host.explainPlan`.
 
 The plan API is Host API 1.2, so a plugin that cannot work without it declares the floor in its manifest:
 
@@ -802,9 +802,9 @@ The manifest range is a compatibility floor and `capabilities.planApi` is the ru
 
 ### Host API methods a plugin may call
 
-Plugins normally answer requests, but Host API 1.1 adds one method a plugin backend may call back into DBX. Plugin-initiated requests use **string** ids (`"prompt-1"`), while DBX-owned requests and their responses keep numeric ids, so one stream carries both directions and older hosts that only understand numeric ids ignore the new frames instead of failing.
+Plugins normally answer requests, but Host API 1.1 adds one method a plugin backend may call back into Omdb. Plugin-initiated requests use **string** ids (`"prompt-1"`), while Omdb-owned requests and their responses keep numeric ids, so one stream carries both directions and older hosts that only understand numeric ids ignore the new frames instead of failing.
 
-- `host/requestUserInput` asks the user a question through the DBX UI and returns the answer. It is the channel for anything the host cannot answer on the user's behalf: a bastion's keyboard-interactive MFA code, a one-time approval, a host-key confirmation, or a choice between accounts.
+- `host/requestUserInput` asks the user a question through the Omdb UI and returns the answer. It is the channel for anything the host cannot answer on the user's behalf: a bastion's keyboard-interactive MFA code, a one-time approval, a host-key confirmation, or a choice between accounts.
 
 ```json
 {
@@ -824,15 +824,15 @@ Plugins normally answer requests, but Host API 1.1 adds one method a plugin back
 
 - `prompt` is required (≤2000 characters). `title` (≤200), `default` (≤1000), and `options` (≤8 entries, unique values, ≤200 characters each) are optional; `echo` defaults to `false`, so the dialog masks input unless the plugin says otherwise. `timeoutSecs` is clamped to 5-600 and defaults to 300.
 - The result is `{ "action": "submit", "value": "123456" }`, `{ "action": "cancel" }`, or `{ "action": "timeout" }`. Only `submit` carries a value; treat `cancel` and `timeout` as "no answer" and fail closed — never fall back to a guess.
-- The prompt is delivered through the same blocking dialog the host uses for its own host-key and keyboard-interactive prompts, so it also appears for `connection/test` and `connection/connect`. While a prompt is open DBX pauses the request deadline of the call that is waiting on it, so a user typing a code is never mistaken for a connect timeout.
+- The prompt is delivered through the same blocking dialog the host uses for its own host-key and keyboard-interactive prompts, so it also appears for `connection/test` and `connection/connect`. While a prompt is open Omdb pauses the request deadline of the call that is waiting on it, so a user typing a code is never mistaken for a connect timeout.
 - Errors come back as JSON-RPC errors: `-32001` means no user interface is attached (headless/MCP runs, or the desktop dialog is not mounted), `-32602` means the params are invalid, `-32601` means the host does not implement the method. A plugin must degrade gracefully on all three instead of blocking forever.
-- DBX answers only with what the user typed. It never auto-fills, caches, or logs the value, and it allows at most four open prompts per plugin session.
+- Omdb answers only with what the user typed. It never auto-fills, caches, or logs the value, and it allows at most four open prompts per plugin session.
 - Capability gating: `plugin/initialize` advertises `host.hostApiVersion` (`1.1.0` or later) and `host.features` (containing `host.requestUserInput` when available). Only call the method when it is advertised; an older host reports `1.0.0` and drops the frame.
-- The Rust SDK (`dbx-plugin-sdk`) wraps this: `dbx_plugin_sdk::host_client()`, `HostClient::supports("host/requestUserInput")`, and `HostClient::request_user_input(&UserInputPrompt::secret("Verification code"))`.
+- The Rust SDK (`omdb-plugin-sdk`) wraps this: `omdb_plugin_sdk::host_client()`, `HostClient::supports("host/requestUserInput")`, and `HostClient::request_user_input(&UserInputPrompt::secret("Verification code"))`.
 
 ## Tools for the built-in AI assistant
 
-A backend can expose tools to the built-in DBX AI agent through the MCP-shaped sidecar methods `mcp/tools` and `mcp/call` — the same methods DBX's MCP bridge uses:
+A backend can expose tools to the built-in Omdb AI agent through the MCP-shaped sidecar methods `mcp/tools` and `mcp/call` — the same methods Omdb's MCP bridge uses:
 
 ```json
 {"jsonrpc":"2.0","id":7,"method":"mcp/tools","params":{"connectionId":"<open connection id>"}}
@@ -841,12 +841,12 @@ A backend can expose tools to the built-in DBX AI agent through the MCP-shaped s
 
 `mcp/tools` returns `{ "tools": [{ "name", "description", "inputSchema", "annotations"? }] }`; `mcp/call` returns an MCP `CallToolResult` (`{ "content": [{ "type": "text", "text": "…" }], "isError": false }`). `lifecycle` is the open connection's `connection/connect` payload, with secrets resolved by the host and the runtime endpoint after transport layers.
 
-Host rules (`crates/dbx-core/src/ai/plugin_tools.rs`):
+Host rules (`crates/omdb-core/src/ai/plugin_tools.rs`):
 
 - Tools are opt-in: a plugin contributes AI tools only after the user enabled it in Plugin Center, and a manifest `mcp` contribution with `ai_tools: false` keeps it off the surface even when opted in. The Plugin Center switch turns a plugin off for good. Tools appear only in Agent mode with API model providers, and only for plugin connections that are currently open.
-- The host binds the connection: `connectionId` / `connectionName` are removed from the model-facing schema, and the bound `connectionId` is injected into the forwarded arguments when the plugin schema declares it. With several open connections the model chooses through an added `dbx_connection` argument.
-- A tool runs without asking only when its entry sets `annotations.readOnlyHint: true`. Every other call pauses the run behind an inline approval that shows the exact forwarded arguments; unanswered approvals are denied after five minutes (`crates/dbx-core/src/ai/tool_approval.rs`). The hint is trusted because the plugin's native backend is already trusted code; the approval protects against model mistakes and prompt injection, not against a hostile plugin.
-- Names are exposed as `<prefix>__<tool>` (`io.dbx.ssh` → `ssh__…`). Schemas are reduced to a provider-portable subset (`type`, `description`, `properties`, `required`, `items`, string `enum`, numeric/length/item bounds); argument names must match `[A-Za-z_][A-Za-z0-9_]{0,63}`.
+- The host binds the connection: `connectionId` / `connectionName` are removed from the model-facing schema, and the bound `connectionId` is injected into the forwarded arguments when the plugin schema declares it. With several open connections the model chooses through an added `omdb_connection` argument.
+- A tool runs without asking only when its entry sets `annotations.readOnlyHint: true`. Every other call pauses the run behind an inline approval that shows the exact forwarded arguments; unanswered approvals are denied after five minutes (`crates/omdb-core/src/ai/tool_approval.rs`). The hint is trusted because the plugin's native backend is already trusted code; the approval protects against model mistakes and prompt injection, not against a hostile plugin.
+- Names are exposed as `<prefix>__<tool>` (`io.omdb.ssh` → `ssh__…`). Schemas are reduced to a provider-portable subset (`type`, `description`, `properties`, `required`, `items`, string `enum`, numeric/length/item bounds); argument names must match `[A-Za-z_][A-Za-z0-9_]{0,63}`.
 - Discovery times out after 8 s per connection, calls after 120 s, and results are compacted before reaching the model.
 
 ## Redis value codec capability
@@ -893,23 +893,23 @@ writes data back to Redis. Plugins may expose encode and round-trip tests in
 their own workbench. External-program plugins should use binary stdin/stdout,
 bounded execution/output, and stderr for diagnostics.
 
-This requires a DBX build with the Redis plugin codec view; older hosts may
+This requires a Omdb build with the Redis plugin codec view; older hosts may
 install a plugin but do not offer it in Redis details. Package with the current
 source CLI if an older published CLI rejects `capabilities`: the current
 Manifest schema and runtime accept that field.
 
 ## Backend protocol
 
-The backend is a persistent child process with stdin/stdout reserved for the DBX protocol. Diagnostics must go to stderr.
+The backend is a persistent child process with stdin/stdout reserved for the Omdb protocol. Diagnostics must go to stderr.
 
 ### Initialization
 
-DBX starts every sidecar with `plugin/initialize`:
+Omdb starts every sidecar with `plugin/initialize`:
 
 ```json
 {
   "host": {
-    "dbxVersion": "0.5.68",
+    "omdbVersion": "0.5.68",
     "hostApiVersion": "1.0.0",
     "protocolVersions": [1]
   },
@@ -959,7 +959,7 @@ Binary payloads are limited to 64 MiB per frame. Channel names are validated. Us
 
 ```mermaid
 sequenceDiagram
-  participant UI as DBX UI
+  participant UI as Omdb UI
   participant Host as PluginHost
   participant Sidecar as Plugin sidecar
   UI->>Host: invoke / test / connect / open workbench
@@ -972,22 +972,22 @@ sequenceDiagram
   Host-->>UI: typed result + plugin-scoped events
 ```
 
-Sidecars are shared per plugin process, not spawned per tab. Plugins own their internal session registries. DBX tears down plugin-owned connection pools before replace, rollback, or uninstall. Uninstall is blocked while saved connections still reference the plugin.
+Sidecars are shared per plugin process, not spawned per tab. Plugins own their internal session registries. Omdb tears down plugin-owned connection pools before replace, rollback, or uninstall. Uninstall is blocked while saved connections still reference the plugin.
 
 ## Security model
 
 - **Package authenticity:** checksums + trusted Ed25519 repository keys.
 - **UI isolation:** sandboxed iframe, restrictive CSP, bounded bridge payloads, safe asset paths, plugin identity binding.
-- **Secret persistence:** plugin secrets are removed from connection JSON and stored through DBX's secret-store path. Ordinary cloud-sync snapshots always contain redacted placeholders. Secrets enter sync data only inside the encrypted payload when the user has configured a sync passphrase; without one, plugin secrets remain local and are not synchronized.
+- **Secret persistence:** plugin secrets are removed from connection JSON and stored through Omdb's secret-store path. Ordinary cloud-sync snapshots always contain redacted placeholders. Secrets enter sync data only inside the encrypted payload when the user has configured a sync passphrase; without one, plugin secrets remain local and are not synchronized.
 - **Native backend trust:** a native sidecar runs with the current OS user's privileges. A signature identifies the repository that approved and published the package; it is not an OS sandbox or proof that the author is harmless. Install only plugins whose backend code you trust.
-- **Permission declarations:** privileged host bridge operations require declared permissions. Plugin UI network egress is fully blocked except for explicitly declared `host.network:` origins. Native process filesystem/network access cannot currently be completely mediated by DBX. `host.plans:read` grants reading host-generated estimated execution plans only; it never grants SQL execution, writes, DDL, or actual plans. `host.schema:read` grants only narrow metadata for a table on an already-open host connection; it never grants arbitrary SQL, writes, or reconnects. `host.storage` confines the workbench UI to a small JSON store inside its own `plugin-data/<id>` directory; it grants no other filesystem reach. `host.ai` lets a workbench open a built-in AI conversation seeded with a snapshot the plugin supplies and publish context-aware recommendation chips; the conversation API returns no model output or configuration. The optional text completion API returns sanitized model choices and generated text only after host confirmation; it never exposes credentials or SQL execution. `host.data:read` grants single read-only statements only on connections the user consented to, per plugin and connection, revocable in Plugin Center; it never grants writes, DDL, locking reads, database switches, or reconnects. `host.connections:read` grants read-only, secret-free summary metadata for all configured connections; it never grants passwords, credentials, or connection strings.
-- **AI tool exposure:** plugin MCP tools reach the built-in AI agent only after the user enabled the plugin in Plugin Center, only on open connections and — unless declared read-only — only after a per-call approval; visibility is revocable per plugin (a manifest `ai_tools: false` also opts out). The external `dbx` MCP server exposes a plugin's tools only when its manifest declares `external_tools: true` and the tool's access level, and only after the user authorized the plugin; it then applies the access ceiling, per-tool opt-outs, confirmation of new or escalated tools, and the global MCP policy (tool allowlist, execution mode, connection scope).
+- **Permission declarations:** privileged host bridge operations require declared permissions. Plugin UI network egress is fully blocked except for explicitly declared `host.network:` origins. Native process filesystem/network access cannot currently be completely mediated by Omdb. `host.plans:read` grants reading host-generated estimated execution plans only; it never grants SQL execution, writes, DDL, or actual plans. `host.schema:read` grants only narrow metadata for a table on an already-open host connection; it never grants arbitrary SQL, writes, or reconnects. `host.storage` confines the workbench UI to a small JSON store inside its own `plugin-data/<id>` directory; it grants no other filesystem reach. `host.ai` lets a workbench open a built-in AI conversation seeded with a snapshot the plugin supplies and publish context-aware recommendation chips; the conversation API returns no model output or configuration. The optional text completion API returns sanitized model choices and generated text only after host confirmation; it never exposes credentials or SQL execution. `host.data:read` grants single read-only statements only on connections the user consented to, per plugin and connection, revocable in Plugin Center; it never grants writes, DDL, locking reads, database switches, or reconnects. `host.connections:read` grants read-only, secret-free summary metadata for all configured connections; it never grants passwords, credentials, or connection strings.
+- **AI tool exposure:** plugin MCP tools reach the built-in AI agent only after the user enabled the plugin in Plugin Center, only on open connections and — unless declared read-only — only after a per-call approval; visibility is revocable per plugin (a manifest `ai_tools: false` also opts out). The external `omdb` MCP server exposes a plugin's tools only when its manifest declares `external_tools: true` and the tool's access level, and only after the user authorized the plugin; it then applies the access ceiling, per-tool opt-outs, confirmation of new or escalated tools, and the global MCP policy (tool allowlist, execution mode, connection scope).
 
 Custom repository public keys can be added or removed in Plugin Center. Obtain them through a channel independent from the downloaded package.
 
 ## Build and release
 
-The complete author and official-store flow is documented in [`RELEASING.md`](RELEASING.md). Plugin authors keep source code in their own repository and publish unsigned candidates. DBX Store reviews and signs approved candidates, publishes installable artifacts, and records only catalog metadata in Git.
+The complete author and official-store flow is documented in [`RELEASING.md`](RELEASING.md). Plugin authors keep source code in their own repository and publish unsigned candidates. Omdb Store reviews and signs approved candidates, publishes installable artifacts, and records only catalog metadata in Git.
 
 For a Rust backend:
 
@@ -1000,7 +1000,7 @@ Stage `manifest.json`, declared assets, the current-target binary, and optional 
 ```bash
 cargo run --release \
   --manifest-path plugins/sdk/packager/Cargo.toml \
-  -- path/to/stage path/to/vendor.example-1.0.0-darwin-arm64.dbxp \
+  -- path/to/stage path/to/vendor.example-1.0.0-darwin-arm64.omdbp \
   --artifact-metadata path/to/vendor.example-1.0.0-darwin-arm64.artifact.json \
   --target darwin-arm64
 ```
@@ -1008,10 +1008,10 @@ cargo run --release \
 Repository operators sign an already-built candidate after review:
 
 ```bash
-DBX_PLUGIN_SIGNING_KEY="..." \
+OMDB_PLUGIN_SIGNING_KEY="..." \
 cargo run --release \
   --manifest-path plugins/sdk/packager/Cargo.toml \
-  -- sign path/to/vendor.example-1.0.0-darwin-arm64.unsigned.dbxp path/to/vendor.example-1.0.0-darwin-arm64.dbxp \
+  -- sign path/to/vendor.example-1.0.0-darwin-arm64.unsigned.omdbp path/to/vendor.example-1.0.0-darwin-arm64.omdbp \
   --key-id vendor-release \
   --artifact-metadata path/to/vendor.example-1.0.0-darwin-arm64.artifact.json \
   --target darwin-arm64
@@ -1019,13 +1019,13 @@ cargo run --release \
 
 Plugin authors do not receive the official repository private key. Never commit a repository signing seed. Publish the corresponding 32-byte public key separately and rotate it with a new `signingKeyId`.
 
-For native plugins, copy `sdk/templates/github/plugin-release.yml` into the plugin repository and pin the reusable workflow to a released DBX plugin SDK tag or commit. Frontend-only plugins may replace the build matrix with one `universal` build.
+For native plugins, copy `sdk/templates/github/plugin-release.yml` into the plugin repository and pin the reusable workflow to a released Omdb plugin SDK tag or commit. Frontend-only plugins may replace the build matrix with one `universal` build.
 
 ## Compatibility policy
 
-- Increment `manifest_version` only for manifest shape changes that an older DBX cannot interpret.
+- Increment `manifest_version` only for manifest shape changes that an older Omdb cannot interpret.
 - Increment the sidecar protocol version only for wire-level incompatibilities.
-- Use `engines.host_api` for host API compatibility and `engines.dbx` for product-version constraints.
+- Use `engines.host_api` for host API compatibility and `engines.omdb` for product-version constraints.
 - Additive contribution fields should remain optional within the same host API major version.
 - Saved plugin connections must remain readable across plugin upgrades; migrate provider-owned `external_config` explicitly in the plugin backend when needed.
 
@@ -1034,14 +1034,14 @@ For native plugins, copy `sdk/templates/github/plugin-release.yml` into the plug
 Core checks:
 
 ```bash
-cargo test -p dbx-core --no-default-features plugins::
-cargo check -p dbx-web --no-default-features
+cargo test -p omdb-core --no-default-features plugins::
+cargo check -p omdb-web --no-default-features
 ```
 
 SDK and example checks:
 
 ```bash
-cargo test --manifest-path plugins/sdk/rust/dbx-plugin-sdk/Cargo.toml
+cargo test --manifest-path plugins/sdk/rust/omdb-plugin-sdk/Cargo.toml
 cargo check --manifest-path plugins/sdk/packager/Cargo.toml
 node plugins/examples/hello-workbench/package.mjs
 node plugins/examples/hello-workbench/smoke.mjs

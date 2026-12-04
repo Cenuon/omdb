@@ -9,7 +9,7 @@
   "icon": "assets/plugin.svg",
   "permissions": ["host.ai"],
   "engines": {
-    "dbx": ">=0.5.68",
+    "omdb": ">=0.5.68",
     "host_api": "1"
   },
   "entrypoints": {

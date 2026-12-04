@@ -1,0 +1,18 @@
+[package]
+name = "omdb-sql"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[features]
+default = []
+duckdb-sidecar = ["omdb-sql-schema/duckdb-sidecar"]
+openapi = ["omdb-sql-data/openapi", "omdb-types/openapi"]
+
+[dependencies]
+omdb-sql-core = { path = "../omdb-sql-core" }
+omdb-sql-data = { path = "../omdb-sql-data" }
+omdb-sql-dialect = { path = "../omdb-sql-dialect" }
+omdb-sql-schema = { path = "../omdb-sql-schema" }
+omdb-types = { path = "../omdb-types", default-features = false }

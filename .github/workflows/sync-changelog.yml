@@ -110,7 +110,7 @@ jobs:
             (.platforms[]?.url?) |= (
               sub("\\?.*$"; "")
               | if startswith("https://github.com/t8y2/dbx/releases/download/" + $tag + "/")
-                then sub("https://github\\.com/t8y2/dbx/releases/download/" + $tag + "/"; "https://dl.dbxio.com/releases/" + $channel + "/" + $tag + "/")
+                then sub("https://github\\.com/t8y2/dbx/releases/download/" + $tag + "/"; "https://dl.omdbio.com/releases/" + $channel + "/" + $tag + "/")
                 else .
                 end
               + "?v=" + $tag

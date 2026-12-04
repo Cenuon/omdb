@@ -159,7 +159,7 @@ jobs:
         with:
           name: agent-jars
           path: |
-            agents/drivers/*/build/libs/dbx-agent-*.jar
+            agents/drivers/*/build/libs/omdb-agent-*.jar
 
   build-oracle-native:
     needs: [bump-versions]
@@ -187,7 +187,7 @@ jobs:
           )
           for platform in "${!TARGETS[@]}"; do
             IFS=/ read -r goos goarch <<< "${TARGETS[$platform]}"
-            output="../../../release-native/dbx-agent-oracle-${platform}"
+            output="../../../release-native/omdb-agent-oracle-${platform}"
             if [[ "$goos" == "windows" ]]; then
               output="${output}.exe"
             fi
@@ -205,14 +205,14 @@ jobs:
         shell: bash
         working-directory: agents/drivers/oracle-go
         run: |
-          output="../../../release-native/dbx-agent-oracle-windows-x64.exe"
+          output="../../../release-native/omdb-agent-oracle-windows-x64.exe"
           CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o "$output" .
           go version -m "$output" | tee /tmp/oracle-windows-x64-build-info.txt
           grep -q ': go1\.20\.14$' /tmp/oracle-windows-x64-build-info.txt
       - uses: actions/upload-artifact@v4
         with:
           name: oracle-native
-          path: "release-native/dbx-agent-oracle-*"
+          path: "release-native/omdb-agent-oracle-*"
 
   # Oracle OCI（thick）变体：同一个 oracle-go 模块加上 `oci` 构建标记，用 CGO 链接
   # Oracle 客户端，因此需要 gcc（MinGW-w64）与 Instant Client 的 SDK（头文件 + 导入库）。
@@ -289,7 +289,7 @@ jobs:
         working-directory: agents/drivers/oracle-go
         run: |
           mkdir -p ../../../release-native
-          output="../../../release-native/dbx-agent-oracle-oci-windows-x64.exe"
+          output="../../../release-native/omdb-agent-oracle-oci-windows-x64.exe"
           # go.mod 的 go 指令保持 1.20（thin 的 Windows 7 兼容线）；OCI 变体要求更高，
           # 因此允许就地更新 go.mod —— 只影响本任务的检出目录，不会被提交。
           go build -mod=mod -tags oci -trimpath -ldflags="-s -w" -o "$output" .
@@ -297,7 +297,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: oracle-oci-native
-          path: "release-native/dbx-agent-oracle-oci-*"
+          path: "release-native/omdb-agent-oracle-oci-*"
 
   build-xugu-native:
     needs: [bump-versions]
@@ -326,7 +326,7 @@ jobs:
           )
           for platform in "${!TARGETS[@]}"; do
             IFS=/ read -r goos goarch <<< "${TARGETS[$platform]}"
-            output="../../../release-native/dbx-agent-xugu-${platform}"
+            output="../../../release-native/omdb-agent-xugu-${platform}"
             if [[ "$goos" == "windows" ]]; then
               output="${output}.exe"
             fi
@@ -337,7 +337,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: xugu-native
-          path: "release-native/dbx-agent-xugu-*"
+          path: "release-native/omdb-agent-xugu-*"
 
   build-rabbitmq-native:
     needs: [bump-versions]
@@ -365,7 +365,7 @@ jobs:
           )
           for platform in "${!TARGETS[@]}"; do
             IFS=/ read -r goos goarch <<< "${TARGETS[$platform]}"
-            output="../../../release-native/dbx-agent-rabbitmq-${platform}"
+            output="../../../release-native/omdb-agent-rabbitmq-${platform}"
             if [[ "$goos" == "windows" ]]; then
               output="${output}.exe"
             fi
@@ -383,14 +383,14 @@ jobs:
         shell: bash
         working-directory: agents/drivers/rabbitmq
         run: |
-          output="../../../release-native/dbx-agent-rabbitmq-windows-x64.exe"
+          output="../../../release-native/omdb-agent-rabbitmq-windows-x64.exe"
           CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o "$output" .
           go version -m "$output" | tee /tmp/rabbitmq-windows-x64-build-info.txt
           grep -q ': go1\.20\.14$' /tmp/rabbitmq-windows-x64-build-info.txt
       - uses: actions/upload-artifact@v4
         with:
           name: rabbitmq-native
-          path: "release-native/dbx-agent-rabbitmq-*"
+          path: "release-native/omdb-agent-rabbitmq-*"
 
   build-rocketmq-native:
     needs: [bump-versions]
@@ -419,7 +419,7 @@ jobs:
           )
           for platform in "${!TARGETS[@]}"; do
             IFS=/ read -r goos goarch <<< "${TARGETS[$platform]}"
-            output="../../../release-native/dbx-agent-rocketmq-${platform}"
+            output="../../../release-native/omdb-agent-rocketmq-${platform}"
             if [[ "$goos" == "windows" ]]; then
               output="${output}.exe"
             fi
@@ -430,7 +430,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: rocketmq-native
-          path: "release-native/dbx-agent-rocketmq-*"
+          path: "release-native/omdb-agent-rocketmq-*"
 
   build-etcd-native:
     needs: [bump-versions]
@@ -459,7 +459,7 @@ jobs:
           )
           for platform in "${!TARGETS[@]}"; do
             IFS=/ read -r goos goarch <<< "${TARGETS[$platform]}"
-            output="../../../release-native/dbx-agent-etcd-${platform}"
+            output="../../../release-native/omdb-agent-etcd-${platform}"
             if [[ "$goos" == "windows" ]]; then
               output="${output}.exe"
             fi
@@ -470,7 +470,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: etcd-native
-          path: "release-native/dbx-agent-etcd-*"
+          path: "release-native/omdb-agent-etcd-*"
 
   build-etcd2-native:
     needs: [bump-versions]
@@ -499,7 +499,7 @@ jobs:
           )
           for platform in "${!TARGETS[@]}"; do
             IFS=/ read -r goos goarch <<< "${TARGETS[$platform]}"
-            output="../../../release-native/dbx-agent-etcd2-${platform}"
+            output="../../../release-native/omdb-agent-etcd2-${platform}"
             if [[ "$goos" == "windows" ]]; then
               output="${output}.exe"
             fi
@@ -510,7 +510,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: etcd2-native
-          path: "release-native/dbx-agent-etcd2-*"
+          path: "release-native/omdb-agent-etcd2-*"
 
   build-zookeeper-native:
     needs: [bump-versions]
@@ -539,7 +539,7 @@ jobs:
           )
           for platform in "${!TARGETS[@]}"; do
             IFS=/ read -r goos goarch <<< "${TARGETS[$platform]}"
-            output="../../../release-native/dbx-agent-zookeeper-${platform}"
+            output="../../../release-native/omdb-agent-zookeeper-${platform}"
             if [[ "$goos" == "windows" ]]; then
               output="${output}.exe"
             fi
@@ -550,7 +550,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: zookeeper-native
-          path: "release-native/dbx-agent-zookeeper-*"
+          path: "release-native/omdb-agent-zookeeper-*"
 
   build-cassandra-native:
     needs: [bump-versions]
@@ -579,7 +579,7 @@ jobs:
           )
           for platform in "${!TARGETS[@]}"; do
             IFS=/ read -r goos goarch <<< "${TARGETS[$platform]}"
-            output="../../../release-native/dbx-agent-cassandra-${platform}"
+            output="../../../release-native/omdb-agent-cassandra-${platform}"
             if [[ "$goos" == "windows" ]]; then
               output="${output}.exe"
             fi
@@ -590,7 +590,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: cassandra-native
-          path: "release-native/dbx-agent-cassandra-*"
+          path: "release-native/omdb-agent-cassandra-*"
 
   build-hive-native:
     needs: [bump-versions]
@@ -619,7 +619,7 @@ jobs:
           )
           for platform in "${!TARGETS[@]}"; do
             IFS=/ read -r goos goarch <<< "${TARGETS[$platform]}"
-            output="../../../release-native/dbx-agent-hive-${platform}"
+            output="../../../release-native/omdb-agent-hive-${platform}"
             if [[ "$goos" == "windows" ]]; then
               output="${output}.exe"
             fi
@@ -630,7 +630,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: hive-native
-          path: "release-native/dbx-agent-hive-*"
+          path: "release-native/omdb-agent-hive-*"
 
   build-argo-native:
     needs: [bump-versions]
@@ -659,7 +659,7 @@ jobs:
           )
           for platform in "${!TARGETS[@]}"; do
             IFS=/ read -r goos goarch <<< "${TARGETS[$platform]}"
-            output="../../../release-native/dbx-agent-argo-${platform}"
+            output="../../../release-native/omdb-agent-argo-${platform}"
             if [[ "$goos" == "windows" ]]; then
               output="${output}.exe"
             fi
@@ -670,7 +670,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: argo-native
-          path: "release-native/dbx-agent-argo-*"
+          path: "release-native/omdb-agent-argo-*"
 
   build-kingbase-native:
     needs: [bump-versions]
@@ -699,7 +699,7 @@ jobs:
           )
           for platform in "${!TARGETS[@]}"; do
             IFS=/ read -r goos goarch <<< "${TARGETS[$platform]}"
-            output="../../../release-native/dbx-agent-kingbase-${platform}"
+            output="../../../release-native/omdb-agent-kingbase-${platform}"
             if [[ "$goos" == "windows" ]]; then
               output="${output}.exe"
             fi
@@ -710,7 +710,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: kingbase-native
-          path: "release-native/dbx-agent-kingbase-*"
+          path: "release-native/omdb-agent-kingbase-*"
 
   build-vastbase-native:
     needs: [bump-versions]
@@ -739,7 +739,7 @@ jobs:
           )
           for platform in "${!TARGETS[@]}"; do
             IFS=/ read -r goos goarch <<< "${TARGETS[$platform]}"
-            output="../../../release-native/dbx-agent-vastbase-${platform}"
+            output="../../../release-native/omdb-agent-vastbase-${platform}"
             if [[ "$goos" == "windows" ]]; then
               output="${output}.exe"
             fi
@@ -750,7 +750,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: vastbase-native
-          path: "release-native/dbx-agent-vastbase-*"
+          path: "release-native/omdb-agent-vastbase-*"
 
   build-neo4j-native:
     needs: [bump-versions]
@@ -779,7 +779,7 @@ jobs:
           )
           for platform in "${!TARGETS[@]}"; do
             IFS=/ read -r goos goarch <<< "${TARGETS[$platform]}"
-            output="../../../release-native/dbx-agent-neo4j-${platform}"
+            output="../../../release-native/omdb-agent-neo4j-${platform}"
             if [[ "$goos" == "windows" ]]; then
               output="${output}.exe"
             fi
@@ -790,7 +790,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: neo4j-native
-          path: "release-native/dbx-agent-neo4j-*"
+          path: "release-native/omdb-agent-neo4j-*"
 
   build-nebula-native:
     needs: [bump-versions]
@@ -819,7 +819,7 @@ jobs:
           )
           for platform in "${!TARGETS[@]}"; do
             IFS=/ read -r goos goarch <<< "${TARGETS[$platform]}"
-            output="../../../release-native/dbx-agent-nebula-${platform}"
+            output="../../../release-native/omdb-agent-nebula-${platform}"
             if [[ "$goos" == "windows" ]]; then
               output="${output}.exe"
             fi
@@ -828,7 +828,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: nebula-native
-          path: "release-native/dbx-agent-nebula-*"
+          path: "release-native/omdb-agent-nebula-*"
 
   build-iotdb-native:
     needs: [bump-versions]
@@ -857,7 +857,7 @@ jobs:
           )
           for platform in "${!TARGETS[@]}"; do
             IFS=/ read -r goos goarch <<< "${TARGETS[$platform]}"
-            output="../../../release-native/dbx-agent-iotdb-${platform}"
+            output="../../../release-native/omdb-agent-iotdb-${platform}"
             if [[ "$goos" == "windows" ]]; then
               output="${output}.exe"
             fi
@@ -868,7 +868,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: iotdb-native
-          path: "release-native/dbx-agent-iotdb-*"
+          path: "release-native/omdb-agent-iotdb-*"
 
   build-duckdb-native:
     needs: [bump-versions]
@@ -964,13 +964,13 @@ jobs:
         run: |
           if [ "${{ runner.os }}" = "Windows" ]; then
             # An env RUSTFLAGS replaces .cargo/config.toml target rustflags; keep
-            # the 8 MiB main-thread stack of the DBX app for the Win7 driver too.
+            # the 8 MiB main-thread stack of the Omdb app for the Win7 driver too.
             export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-C target-feature=+crt-static -C link-arg=/STACK:8388608"
           fi
           if [ -n "${{ matrix.manylinux_image }}" ]; then
             docker run --rm \
               --user "$(id -u):$(id -g)" \
-              -e HOME=/tmp/dbx-rust-home \
+              -e HOME=/tmp/omdb-rust-home \
               -e CARGO_INCREMENTAL=0 \
               -e CARGO_TARGET_DIR=/workspace/target/duckdb-driver \
               -e RUSTC_WRAPPER \
@@ -1005,7 +1005,7 @@ jobs:
                   --manifest-path Cargo.toml \
                   --locked \
                   --release \
-                  --bin dbx-duckdb-driver \
+                  --bin omdb-duckdb-driver \
                   --target "${{ matrix.target }}"
                 if [ -n "${SCCACHE_BUCKET:-}" ]; then
                   sccache --show-stats || true
@@ -1021,25 +1021,25 @@ jobs:
               --manifest-path Cargo.toml \
               --locked \
               --release \
-              --bin dbx-duckdb-driver \
+              --bin omdb-duckdb-driver \
               --target "${{ matrix.target }}" \
               "${BUILD_STD[@]}"
             popd
           fi
           mkdir -p release-native
           cp \
-            "target/duckdb-driver/${{ matrix.target }}/release/dbx-duckdb-driver${{ matrix.extension }}" \
-            "release-native/dbx-agent-duckdb-${{ matrix.platform }}${{ matrix.extension }}"
+            "target/duckdb-driver/${{ matrix.target }}/release/omdb-duckdb-driver${{ matrix.extension }}" \
+            "release-native/omdb-agent-duckdb-${{ matrix.platform }}${{ matrix.extension }}"
           if [ "${{ runner.os }}" = "Windows" ]; then
             python agents/scripts/validate_windows_pe_dependencies.py \
-              "release-native/dbx-agent-duckdb-${{ matrix.platform }}${{ matrix.extension }}"
+              "release-native/omdb-agent-duckdb-${{ matrix.platform }}${{ matrix.extension }}"
           fi
           if [ -n "${{ matrix.manylinux_image }}" ]; then
             docker run --rm \
               --user "$(id -u):$(id -g)" \
               -v "${{ github.workspace }}/release-native:/driver:ro" \
               "${{ matrix.manylinux_image }}" \
-              "/driver/dbx-agent-duckdb-${{ matrix.platform }}" < /dev/null
+              "/driver/omdb-agent-duckdb-${{ matrix.platform }}" < /dev/null
           fi
       - name: Show sccache stats
         if: always()
@@ -1049,7 +1049,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: duckdb-native-${{ matrix.platform }}
-          path: "release-native/dbx-agent-duckdb-*"
+          path: "release-native/omdb-agent-duckdb-*"
 
   build-sqlite-worker-native:
     needs: [bump-versions]
@@ -1088,19 +1088,19 @@ jobs:
       - name: Build musl SQLite SSH worker
         env:
           RUSTFLAGS: ${{ matrix.rustflags }}
-        run: cargo zigbuild --release -p dbx-sqlite-worker --target ${{ matrix.target }}
+        run: cargo zigbuild --release -p omdb-sqlite-worker --target ${{ matrix.target }}
 
       - name: Stage SQLite SSH worker
         run: |
           mkdir -p release-native
           cp \
-            "target/${{ matrix.target }}/release/dbx-sqlite-worker" \
-            "release-native/dbx-agent-sqlite-worker-${{ matrix.platform }}"
+            "target/${{ matrix.target }}/release/omdb-sqlite-worker" \
+            "release-native/omdb-agent-sqlite-worker-${{ matrix.platform }}"
 
       - uses: actions/upload-artifact@v4
         with:
           name: sqlite-worker-native-${{ matrix.platform }}
-          path: "release-native/dbx-agent-sqlite-worker-*"
+          path: "release-native/omdb-agent-sqlite-worker-*"
 
   build-tdengine-native:
     needs: [bump-versions]
@@ -1196,7 +1196,7 @@ jobs:
           if [ -n "${{ matrix.manylinux_image }}" ]; then
             docker run --rm \
               --user "$(id -u):$(id -g)" \
-              -e HOME=/tmp/dbx-rust-home \
+              -e HOME=/tmp/omdb-rust-home \
               -e CARGO_INCREMENTAL=0 \
               -e CARGO_TARGET_DIR=/workspace/target/tdengine-driver \
               -e RUSTC_WRAPPER \
@@ -1231,7 +1231,7 @@ jobs:
                   --manifest-path agents/drivers/tdengine/Cargo.toml \
                   --locked \
                   --release \
-                  --bin dbx-tdengine-driver \
+                  --bin omdb-tdengine-driver \
                   --target "${{ matrix.target }}"
                 if [ -n "${SCCACHE_BUCKET:-}" ]; then
                   sccache --show-stats || true
@@ -1246,22 +1246,22 @@ jobs:
               --manifest-path agents/drivers/tdengine/Cargo.toml \
               --locked \
               --release \
-              --bin dbx-tdengine-driver \
+              --bin omdb-tdengine-driver \
               --target "${{ matrix.target }}" \
               "${BUILD_STD[@]}"
           fi
           mkdir -p release-native
           cp \
-            "target/tdengine-driver/${{ matrix.target }}/release/dbx-tdengine-driver${{ matrix.extension }}" \
-            "release-native/dbx-agent-tdengine-${{ matrix.platform }}${{ matrix.extension }}"
+            "target/tdengine-driver/${{ matrix.target }}/release/omdb-tdengine-driver${{ matrix.extension }}" \
+            "release-native/omdb-agent-tdengine-${{ matrix.platform }}${{ matrix.extension }}"
           if [ -n "${{ matrix.manylinux_image }}" ]; then
             docker run --rm \
               --user "$(id -u):$(id -g)" \
               -v "${{ github.workspace }}/release-native:/driver:ro" \
               "${{ matrix.manylinux_image }}" \
-              "/driver/dbx-agent-tdengine-${{ matrix.platform }}" < /dev/null
+              "/driver/omdb-agent-tdengine-${{ matrix.platform }}" < /dev/null
           elif [ "${{ matrix.smoke }}" = "true" ]; then
-            "release-native/dbx-agent-tdengine-${{ matrix.platform }}${{ matrix.extension }}" < /dev/null
+            "release-native/omdb-agent-tdengine-${{ matrix.platform }}${{ matrix.extension }}" < /dev/null
           fi
       - name: Show sccache stats
         if: always()
@@ -1271,7 +1271,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: tdengine-native-${{ matrix.platform }}
-          path: "release-native/dbx-agent-tdengine-*"
+          path: "release-native/omdb-agent-tdengine-*"
 
   build-jre:
     needs: [bump-versions]
@@ -1297,9 +1297,9 @@ jobs:
           JLINK_OPTS="--strip-debug --no-header-files --no-man-pages --compress=zip-6"
           JRE_KEY="${{ matrix.jre-key }}"
 
-          jlink --add-modules $MODULES $JLINK_OPTS --output dbx-jre
-          tar cf - dbx-jre | zstd -q -19 -T0 -o dbx-jre-${JRE_KEY}-linux-x64.tar.zst
-          rm -rf dbx-jre
+          jlink --add-modules $MODULES $JLINK_OPTS --output omdb-jre
+          tar cf - omdb-jre | zstd -q -19 -T0 -o omdb-jre-${JRE_KEY}-linux-x64.tar.zst
+          rm -rf omdb-jre
 
           ADOPTIUM="https://api.adoptium.net/v3/binary/latest/${{ matrix.java-version }}/ga"
           declare -A PLATFORMS=(
@@ -1338,16 +1338,16 @@ jobs:
             else
               CROSS_OPTS="--disable-plugin strip-native-debug-symbols"
             fi
-            jlink --module-path "$JMODS" --add-modules $MODULES $JLINK_OPTS $CROSS_OPTS --output dbx-jre
-            tar cf - dbx-jre | zstd -q -19 -T0 -o dbx-jre-${JRE_KEY}-$platform.tar.zst
-            rm -rf dbx-jre jdk-$platform
+            jlink --module-path "$JMODS" --add-modules $MODULES $JLINK_OPTS $CROSS_OPTS --output omdb-jre
+            tar cf - omdb-jre | zstd -q -19 -T0 -o omdb-jre-${JRE_KEY}-$platform.tar.zst
+            rm -rf omdb-jre jdk-$platform
           done
 
-          ls -lh dbx-jre-*.tar.zst
+          ls -lh omdb-jre-*.tar.zst
       - uses: actions/upload-artifact@v4
         with:
           name: jre-${{ matrix.jre-key }}
-          path: "dbx-jre-*.tar.zst"
+          path: "omdb-jre-*.tar.zst"
 
   reuse-previous-assets:
     name: Reuse unchanged agent artifacts
@@ -1385,14 +1385,14 @@ jobs:
     if: ${{ always() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     runs-on: ubuntu-latest
     steps:
-      - name: Create DBX bot release token
+      - name: Create Omdb bot release token
         id: release-token
         uses: actions/create-github-app-token@v3
         with:
-          app-id: ${{ vars.DBX_BOT_APP_ID }}
-          private-key: ${{ secrets.DBX_BOT_PRIVATE_KEY }}
+          app-id: ${{ vars.OMDB_BOT_APP_ID }}
+          private-key: ${{ secrets.OMDB_BOT_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
-          repositories: dbx
+          repositories: omdb
           permission-contents: write
           # Moving agents-latest across commits that modify workflow files
           # requires the GitHub App's dedicated Workflows permission.
@@ -1418,10 +1418,10 @@ jobs:
       - name: Flatten artifacts
         run: |
           mkdir -p release
-          find artifacts -type f -name 'dbx-agent-*.jar' -exec cp {} release/ \;
-          find artifacts -type f -name 'dbx-agent-*' ! -name '*.jar' ! -name '*.tar.zst' -exec cp {} release/ \;
-          find artifacts -type f -name 'dbx-agent-*.tar.zst' -exec cp {} release/ \;
-          find artifacts -name 'dbx-jre-*.tar.zst' -exec cp {} release/ \;
+          find artifacts -type f -name 'omdb-agent-*.jar' -exec cp {} release/ \;
+          find artifacts -type f -name 'omdb-agent-*' ! -name '*.jar' ! -name '*.tar.zst' -exec cp {} release/ \;
+          find artifacts -type f -name 'omdb-agent-*.tar.zst' -exec cp {} release/ \;
+          find artifacts -name 'omdb-jre-*.tar.zst' -exec cp {} release/ \;
           ls -lh release/
 
       - name: Extract reused raw agent artifacts
@@ -1484,7 +1484,7 @@ jobs:
 
           generate_native_entry() {
             local name="$1" label="$2" jre_key="$3" version="$4" native_json="$5" min_app_version="$6"
-            local legacy_jar_url="https://github.com/${REPO}/releases/download/${TAG}/dbx-agent-${name}-legacy-placeholder.jar"
+            local legacy_jar_url="https://github.com/${REPO}/releases/download/${TAG}/omdb-agent-${name}-legacy-placeholder.jar"
             cat <<ENTRY
               "${name}": {
                 "version": "${version}",
@@ -1531,9 +1531,9 @@ jobs:
           generate_jre_platforms() {
             local jre_key="$1"
             local PLATFORMS=""
-            for f in release/dbx-jre-${jre_key}-*.tar.zst; do
+            for f in release/omdb-jre-${jre_key}-*.tar.zst; do
               [ ! -f "$f" ] && continue
-              p=$(basename "$f" .tar.zst | sed "s/dbx-jre-${jre_key}-//")
+              p=$(basename "$f" .tar.zst | sed "s/omdb-jre-${jre_key}-//")
               sha256=$(sha256sum "$f" | cut -d' ' -f1)
               size=$(stat -c%s "$f")
               url="https://github.com/${REPO}/releases/download/${TAG}/$(basename $f)"
@@ -1549,7 +1549,7 @@ jobs:
             for p in macos-aarch64 macos-x64 linux-aarch64 linux-x64 windows-aarch64 windows-x64; do
               extension=""
               [[ "$p" == windows-* ]] && extension=".exe"
-              f="release/dbx-agent-${name}-${version}-${p}${extension}"
+              f="release/omdb-agent-${name}-${version}-${p}${extension}"
               [ ! -f "$f" ] && continue
               sha256=$(sha256sum "$f" | cut -d' ' -f1)
               size=$(stat -c%s "$f")
@@ -1572,7 +1572,7 @@ jobs:
           DRIVERS=""
           for name in $(module_names); do
             version=$(get_module_version "$name")
-            f="release/dbx-agent-${name}-${version}.jar"
+            f="release/omdb-agent-${name}-${version}.jar"
             [ -f "$f" ] || continue
             label=$(unzip -p "$f" META-INF/MANIFEST.MF | awk -F': ' 'BEGIN{IGNORECASE=1} /^Agent-Label:/ {sub(/\r$/, "", $2); print $2; exit}' || echo "$name")
             [ -z "$label" ] && label="$name"
@@ -1585,7 +1585,7 @@ jobs:
           done
           for name in oracle oracle-oci xugu kingbase vastbase neo4j nebula iotdb duckdb sqlite-worker rabbitmq rocketmq zookeeper cassandra hive argo tdengine etcd etcd2; do
             version=$(get_module_version "$name")
-            [ -f "release/dbx-agent-${name}-${version}.jar" ] && continue
+            [ -f "release/omdb-agent-${name}-${version}.jar" ] && continue
             native_json=$(generate_native_platforms "$name" "$version")
             [ -z "$native_json" ] && continue
             label=$(native_only_label "$name")
@@ -1622,8 +1622,8 @@ jobs:
           JDBC_VERSION="$(sed -nE "s/^version[[:space:]]*=[[:space:]]*'([^']+)'.*/\1/p" plugins/jdbc/build.gradle | head -n 1)"
           node agents/scripts/build_offline_jdbc_payload.mjs \
             release \
-            "plugins/jdbc/dist/dbx-jdbc-plugin-${JDBC_VERSION}.zip" \
-            "plugins/jdbc/dist/dbx-jdbc-plugin-${JDBC_VERSION}/bin/dbx-maven-resolver"
+            "plugins/jdbc/dist/omdb-jdbc-plugin-${JDBC_VERSION}.zip" \
+            "plugins/jdbc/dist/omdb-jdbc-plugin-${JDBC_VERSION}/bin/omdb-maven-resolver"
 
       - name: Build offline ZIP bundles
         run: bash agents/scripts/build_offline_zip.sh release
@@ -1671,7 +1671,7 @@ jobs:
           }
           for name in $(module_names); do
             version=$(echo "$MODULE_VERSIONS" | python3 -c "import sys,json; print(json.load(sys.stdin).get('$name',''))")
-            compgen -G "release/dbx-agent-${name}-${version}*.tar.zst" > /dev/null && DRIVER_NAMES+=("$name")
+            compgen -G "release/omdb-agent-${name}-${version}*.tar.zst" > /dev/null && DRIVER_NAMES+=("$name")
           done
 
           native_only_label() {
@@ -1722,7 +1722,7 @@ jobs:
             new_ver=$(echo "$MODULE_VERSIONS" | python3 -c "import sys,json; print(json.load(sys.stdin).get('$name',''))")
             [ "$old_ver" = "$new_ver" ] && continue
 
-            jar_file="release/dbx-agent-${name}-${new_ver}.jar"
+            jar_file="release/omdb-agent-${name}-${new_ver}.jar"
             if [ -f "$jar_file" ]; then
               label=$(unzip -p "$jar_file" META-INF/MANIFEST.MF | awk -F': ' 'BEGIN{IGNORECASE=1} /^Agent-Label:/ {sub(/\r$/, "", $2); print $2; exit}' || echo "$name")
               [ -z "$label" ] && label="$name"
@@ -1749,7 +1749,7 @@ jobs:
             elif [ "$name" = "iotdb" ]; then
               LOG_PATH="agents/drivers/iotdb/"
             elif [ "$name" = "sqlite-worker" ]; then
-              LOG_PATH="crates/dbx-sqlite-worker/"
+              LOG_PATH="crates/omdb-sqlite-worker/"
             elif [ -d "agents/drivers/$name" ]; then
               LOG_PATH="agents/drivers/$name/"
             else
@@ -1855,13 +1855,13 @@ jobs:
             gh release edit agents-latest \
               --repo "$GITHUB_REPOSITORY" \
               --title "Agents latest" \
-              --notes "Moving entry point for the latest DBX agent registry. Artifacts are stored on the referenced versioned agents release." \
+              --notes "Moving entry point for the latest Omdb agent registry. Artifacts are stored on the referenced versioned agents release." \
               --latest=false
           else
             gh release create agents-latest release/agent-registry.json \
               --repo "$GITHUB_REPOSITORY" \
               --title "Agents latest" \
-              --notes "Moving entry point for the latest DBX agent registry. Artifacts are stored on the referenced versioned agents release." \
+              --notes "Moving entry point for the latest Omdb agent registry. Artifacts are stored on the referenced versioned agents release." \
               --latest=false
           fi
 
@@ -1882,8 +1882,8 @@ jobs:
           aws s3 cp release/ "$R2_BUCKET/agents/drivers/" \
             --recursive \
             --exclude "*" \
-            --include "dbx-agent-*.tar.zst" \
-            --include "dbx-agent-*.tar.zst.delta" \
+            --include "omdb-agent-*.tar.zst" \
+            --include "omdb-agent-*.tar.zst.delta" \
             --endpoint-url "$R2_ENDPOINT"
           echo "Uploaded single-driver packages"
 
@@ -1891,7 +1891,7 @@ jobs:
           aws s3 cp release/ "$R2_BUCKET/agents/jre/" \
             --recursive \
             --exclude "*" \
-            --include "dbx-jre-*.tar.zst" \
+            --include "omdb-jre-*.tar.zst" \
             --endpoint-url "$R2_ENDPOINT"
           echo "Uploaded JRE packages"
 

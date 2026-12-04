@@ -1,5 +1,5 @@
 use gpui::{
-    AnyElement, App, IntoElement, ParentElement, RenderOnce, StyleRefinement, Styled, Window,
+    AnyElement, App, IntoElement, ParentElement, RenderOnce, StyleRefinement, Styled, Window, px,
 };
 
 use crate::{ActiveTheme as _, StyledExt as _, v_flex};
@@ -37,7 +37,7 @@ impl RenderOnce for DialogContent {
         v_flex()
             .w_full()
             .flex_1()
-            .rounded(cx.theme().radius_lg)
+            .rounded(px(10.))
             .refine_style(&self.style)
             .children(self.children)
     }

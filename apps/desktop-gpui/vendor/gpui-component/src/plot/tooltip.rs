@@ -536,7 +536,7 @@ impl RenderOnce for Tooltip {
                                     this.child(
                                         div()
                                             .size_2()
-                                            .rounded(cx.theme().radius.half())
+                                            .rounded(cx.theme().radius)
                                             .when_some(row.color, |this, color| this.bg(color)),
                                     )
                                 })

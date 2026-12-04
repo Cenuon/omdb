@@ -1,4 +1,5 @@
 use crate::*;
+use gpui_kit::component::WindowExt as _;
 
 pub(crate) fn load_sidebar_layout_root() -> serde_json::Value {
     get_json(&format!("{API}/api/layout/sidebar"))
@@ -20,7 +21,7 @@ pub(crate) fn ensure_default_connection_profiles(
                 connection.id.clone(),
                 vec![ConnectionProfile {
                     id: "default".to_string(),
-                    name: "默认配置".to_string(),
+                    name: tr("默认配置").to_string(),
                     config: sanitized_connection_config(connection.full_config()),
                 }],
             );
@@ -46,43 +47,36 @@ pub(crate) fn sanitized_connection_config(mut config: serde_json::Value) -> serd
     config
 }
 
-impl Omdbx {
-    pub(crate) fn persist_sidebar_layout(&self) {
-        let mut root = load_sidebar_layout_root();
-        if !root.is_object() {
-            root = self.sidebar_layout_root.clone();
-        }
-        if !root.is_object() {
-            root = json!({});
-        }
-        let settings = OmdbxSidebarSettings {
+impl Omdb {
+    pub(crate) fn persist_sidebar_layout(&self, cx: &gpui_kit::Context<Self>) {
+        let settings_root = if self.sidebar_layout_root.is_object() {
+            self.sidebar_layout_root.clone()
+        } else {
+            json!({})
+        };
+        let settings = OmdbSidebarSettings {
             folders: self.folders.clone(),
             stars: self.stars.clone(),
             profiles: self.connection_profiles.clone(),
             active_profiles: self.active_profiles.clone(),
             show_empty_databases: self.show_empty_databases,
         };
-        root["omdbx"] = serde_json::to_value(settings).unwrap_or_else(|_| json!({}));
-        let _ = post_json(
-            &format!("{API}/api/layout/sidebar"),
-            &json!({ "layout": root }),
-        );
+        let settings = serde_json::to_value(settings).unwrap_or_else(|_| json!({}));
+        crate::api::spawn(cx, move || {
+            let mut stored = load_sidebar_layout_root();
+            if !stored.is_object() {
+                stored = settings_root;
+            }
+            stored["omdb"] = settings;
+            let _ = post_json(
+                &format!("{API}/api/layout/sidebar"),
+                &json!({ "layout": stored }),
+            );
+        })
+        .detach();
     }
 
     pub(crate) fn open_connection(&mut self, id: &str, cx: &mut Context<Self>) {
-        if !self.databases.contains_key(id) {
-            match fetch_databases(id) {
-                Ok(list) => {
-                    self.databases.insert(id.to_string(), list);
-                    self.error = None;
-                }
-                Err(message) => {
-                    self.error = Some(message.clone());
-                    self.show_notice(&format!("打开连接失败: {message}"), cx);
-                    return;
-                }
-            }
-        }
         self.open_connections.insert(id.to_string());
         if let Some(name) = self
             .connections
@@ -90,9 +84,30 @@ impl Omdbx {
             .find(|connection| connection.id == id)
             .map(|connection| connection.name.clone())
         {
-            self.show_notice(&format!("已打开 {name}"), cx);
+            self.show_notice(&trf("已打开 {name}", &[("name", name.to_string())]), cx);
         }
-        self.refresh_empty_database_status(cx);
+        if self.databases.contains_key(id) {
+            self.refresh_empty_database_status(cx);
+            cx.notify();
+            return;
+        }
+        let fetch_id = id.to_string();
+        let apply_id = fetch_id.clone();
+        let task = crate::api::spawn(cx, move || fetch_databases(&fetch_id));
+        crate::api::after(cx, task, move |this, cx, result| {
+            match result {
+                Ok(list) => {
+                    this.databases.insert(apply_id, list);
+                    this.error = None;
+                }
+                Err(message) => {
+                    this.error = Some(message.clone());
+                    this.show_notice(&trf("打开连接失败: {message}", &[("message", message.to_string())]), cx);
+                }
+            }
+            this.refresh_empty_database_status(cx);
+            cx.notify();
+        });
         cx.notify();
     }
 
@@ -102,9 +117,16 @@ impl Omdbx {
         } else {
             self.stars.push(connection_id.to_string());
         }
-        self.persist_sidebar_layout();
+        self.persist_sidebar_layout(cx);
         let starred = self.stars.iter().any(|id| id == connection_id);
-        self.show_notice(if starred { "已添加星标" } else { "已取消星标" }, cx);
+        self.show_notice(
+            if starred {
+                tr("已添加星标")
+            } else {
+                tr("已取消星标")
+            },
+            cx,
+        );
         cx.notify();
     }
 
@@ -135,9 +157,9 @@ impl Omdbx {
             Ok(()) => {
                 self.active_profiles.remove(connection_id);
                 self.reload(cx);
-                self.show_notice("连接颜色已更新", cx);
+                self.show_notice(tr("连接颜色已更新"), cx);
             }
-            Err(message) => self.show_notice(&format!("设置颜色失败: {message}"), cx),
+            Err(message) => self.show_notice(&trf("设置颜色失败: {message}", &[("message", message.to_string())]), cx),
         }
     }
 
@@ -153,8 +175,8 @@ impl Omdbx {
         };
         self.open_folders.insert(folder.id.clone());
         self.folders.push(folder);
-        self.persist_sidebar_layout();
-        self.show_notice(&format!("已新建组「{name}」"), cx);
+        self.persist_sidebar_layout(cx);
+        self.show_notice(&trf("已新建组「{name}」", &[("name", name.to_string())]), cx);
         cx.notify();
     }
 
@@ -169,8 +191,8 @@ impl Omdbx {
             .find(|folder| folder.id == folder_id)
         {
             folder.name = name.to_string();
-            self.persist_sidebar_layout();
-            self.show_notice(&format!("组已重命名为「{name}」"), cx);
+            self.persist_sidebar_layout(cx);
+            self.show_notice(&trf("组已重命名为「{name}」", &[("name", name.to_string())]), cx);
             cx.notify();
         }
     }
@@ -178,8 +200,8 @@ impl Omdbx {
     pub(crate) fn delete_folder(&mut self, folder_id: &str, cx: &mut Context<Self>) {
         self.folders.retain(|folder| folder.id != folder_id);
         self.open_folders.remove(folder_id);
-        self.persist_sidebar_layout();
-        self.show_notice("已删除组，连接仍保留在列表中", cx);
+        self.persist_sidebar_layout(cx);
+        self.show_notice(tr("已删除组，连接仍保留在列表中"), cx);
         cx.notify();
     }
 
@@ -193,32 +215,32 @@ impl Omdbx {
             folder.connections.retain(|id| id != connection_id);
         }
         if let Some(folder_id) = folder_id {
-            if let Some(folder) = self.folders.iter_mut().find(|folder| folder.id == folder_id) {
+            if let Some(folder) = self
+                .folders
+                .iter_mut()
+                .find(|folder| folder.id == folder_id)
+            {
                 folder.connections.push(connection_id.to_string());
                 self.open_folders.insert(folder_id.to_string());
             }
         }
-        self.persist_sidebar_layout();
+        self.persist_sidebar_layout(cx);
         self.show_notice(
             if folder_id.is_some() {
-                "已移动到组"
+                tr("已移动到组")
             } else {
-                "已移出组"
+                tr("已移出组")
             },
             cx,
         );
         cx.notify();
     }
 
-    pub(crate) fn open_new_folder_prompt(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub(crate) fn open_new_folder_prompt(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.open_text_prompt(
-            "新建组",
-            "输入组名，用来整理侧边栏连接",
-            "组名",
+            tr("新建组"),
+            tr("输入组名，用来整理侧边栏连接"),
+            tr("组名"),
             PromptAction::NewFolder,
             window,
             cx,
@@ -228,6 +250,7 @@ impl Omdbx {
     pub(crate) fn confirm_delete_connection(
         &mut self,
         connection_id: &str,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let name = self
@@ -235,21 +258,21 @@ impl Omdbx {
             .iter()
             .find(|connection| connection.id == connection_id)
             .map(|connection| connection.name.clone())
-            .unwrap_or_else(|| "连接".to_string());
+            .unwrap_or_else(|| tr("连接").to_string());
         self.confirm_dialog = Some(ConfirmDialog {
-            title: "删除连接".to_string(),
-            message: format!(
-                "确定删除连接「{name}」吗？保存的密码、颜色、分组和配置文件也会一并移除。"
-            ),
-            confirm_label: "删除".to_string(),
+            title: trf("删除连接「{name}」？", &[("name", name.to_string())]),
+            message: tr("保存的密码、颜色、分组和配置文件会一并移除。").to_string(),
+            confirm_label: tr("删除").to_string(),
             action: ConfirmAction::DeleteConnection(connection_id.to_string()),
         });
+        self.open_confirm_dialog(window, cx);
         cx.notify();
     }
 
     pub(crate) fn confirm_delete_folder(
         &mut self,
         folder_id: &str,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let name = self
@@ -257,24 +280,65 @@ impl Omdbx {
             .iter()
             .find(|folder| folder.id == folder_id)
             .map(|folder| folder.name.clone())
-            .unwrap_or_else(|| "组".to_string());
+            .unwrap_or_else(|| tr("组").to_string());
         self.confirm_dialog = Some(ConfirmDialog {
-            title: "删除组".to_string(),
-            message: format!("确定删除组「{name}」吗？组内连接不会被删除。"),
-            confirm_label: "删除组".to_string(),
+            title: trf("删除组「{name}」？", &[("name", name.to_string())]),
+            message: tr("组内连接会保留，只移除这个分组。").to_string(),
+            confirm_label: tr("删除组").to_string(),
             action: ConfirmAction::DeleteFolder(folder_id.to_string()),
         });
+        self.open_confirm_dialog(window, cx);
         cx.notify();
     }
 
     pub(crate) fn submit_confirm_dialog(&mut self, cx: &mut Context<Self>) {
-        let Some(dialog) = self.confirm_dialog.take() else {
+        let Some(dialog) = self.confirm_dialog.as_ref() else {
             return;
         };
-        match dialog.action {
+        let action = dialog.action.clone();
+        match action {
             ConfirmAction::DeleteConnection(id) => self.delete_connection(&id, cx),
             ConfirmAction::DeleteFolder(id) => self.delete_folder(&id, cx),
+            ConfirmAction::DeleteDatabase(connection_id, database) => {
+                self.drop_database(&connection_id, &database, cx)
+            }
+            ConfirmAction::DeleteTable(connection_id, database, table) => {
+                self.drop_table(&connection_id, &database, &table, cx)
+            }
         }
+    }
+
+    fn drop_database(&mut self, connection_id: &str, database: &str, cx: &mut Context<Self>) {
+        let Some(connection) = self
+            .connections
+            .iter()
+            .find(|connection| connection.id == connection_id)
+            .cloned()
+        else {
+            self.show_notice(tr("连接不可用"), cx);
+            return;
+        };
+        let schema = self.database_schema(&connection, database);
+        let sql = format!("DROP DATABASE {}", connection.quote(database));
+        let call_id = connection_id.to_string();
+        let call_database = database.to_string();
+        crate::api::run_sql(
+            cx,
+            connection,
+            call_database.clone(),
+            schema,
+            sql,
+            move |this, cx, result| match result {
+                Ok(_) => {
+                    this.close_database(&call_id, &call_database, cx);
+                    this.reload(cx);
+                    this.show_notice(&trf("已删除数据库「{call_database}」", &[("call_database", call_database.to_string())]), cx);
+                }
+                Err(message) => {
+                    this.show_notice(&trf("删除数据库失败: {message}", &[("message", message.to_string())]), cx);
+                }
+            },
+        );
     }
 
     pub(crate) fn open_rename_folder_prompt(
@@ -292,9 +356,9 @@ impl Omdbx {
             return;
         };
         self.open_text_prompt(
-            "重命名组",
-            "修改侧边栏中的组名",
-            "组名",
+            tr("重命名组"),
+            tr("修改侧边栏中的组名"),
+            tr("组名"),
             PromptAction::RenameFolder(folder.id),
             window,
             cx,
@@ -313,9 +377,9 @@ impl Omdbx {
         cx: &mut Context<Self>,
     ) {
         self.open_text_prompt(
-            "保存连接配置文件",
-            "保存当前主机、端口和数据库等非敏感设置，后续可一键切换",
-            "配置文件名称",
+            tr("保存连接配置文件"),
+            tr("保存当前主机、端口和数据库等非敏感设置，后续可一键切换"),
+            tr("配置文件名称"),
             PromptAction::NewProfile(connection_id.to_string()),
             window,
             cx,
@@ -340,17 +404,134 @@ impl Omdbx {
             action,
             error: None,
         });
+        self.open_text_prompt_window(window, cx);
         cx.notify();
     }
 
-    pub(crate) fn submit_text_prompt(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn prompt_new_database(
+        &mut self,
+        connection_id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_text_prompt(
+            tr("新建数据库"),
+            tr("输入要创建的数据库名称"),
+            tr("数据库名"),
+            PromptAction::NewDatabase(connection_id.to_string()),
+            window,
+            cx,
+        );
+    }
+
+    pub(crate) fn confirm_delete_database(
+        &mut self,
+        connection_id: &str,
+        database: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.confirm_dialog = Some(ConfirmDialog {
+            title: trf("删除数据库「{database}」？", &[("database", database.to_string())]),
+            message: tr("该库中的所有表和数据都会被永久删除。").to_string(),
+            confirm_label: tr("删除数据库").to_string(),
+            action: ConfirmAction::DeleteDatabase(connection_id.to_string(), database.to_string()),
+        });
+        self.open_confirm_dialog(window, cx);
+        cx.notify();
+    }
+
+    pub(crate) fn confirm_delete_table(
+        &mut self,
+        connection_id: &str,
+        database: &str,
+        table: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.confirm_dialog = Some(ConfirmDialog {
+            title: trf("删除表「{table}」？", &[("table", table.to_string())]),
+            message: tr("表结构和数据都会被永久删除。").to_string(),
+            confirm_label: tr("删除表").to_string(),
+            action: ConfirmAction::DeleteTable(
+                connection_id.to_string(),
+                database.to_string(),
+                table.to_string(),
+            ),
+        });
+        self.open_confirm_dialog(window, cx);
+        cx.notify();
+    }
+
+    pub(crate) fn prompt_find_in_database(
+        &mut self,
+        connection_id: &str,
+        database: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_text_prompt(
+            tr("在数据库中查找"),
+            tr("输入关键词，匹配的表会显示在侧栏"),
+            tr("查找内容"),
+            PromptAction::FindInDatabase(connection_id.to_string(), database.to_string()),
+            window,
+            cx,
+        );
+    }
+
+    pub(crate) fn prompt_new_table(
+        &mut self,
+        connection_id: &str,
+        database: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_text_prompt(
+            tr("新建表"),
+            tr("输入新表的名称，将创建一个带自增主键的空表"),
+            tr("表名"),
+            PromptAction::NewTable(connection_id.to_string(), database.to_string()),
+            window,
+            cx,
+        );
+    }
+
+    pub(crate) fn prompt_rename_table(
+        &mut self,
+        connection_id: &str,
+        database: &str,
+        table: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_text_prompt(
+            tr("重命名表"),
+            tr("修改表名"),
+            tr("表名"),
+            PromptAction::RenameTable(
+                connection_id.to_string(),
+                database.to_string(),
+                table.to_string(),
+            ),
+            window,
+            cx,
+        );
+        if let Some(prompt) = self.text_prompt.as_mut() {
+            prompt.input.update(cx, |input, cx| {
+                input.set_value(table, window, cx);
+            });
+        }
+    }
+
+    pub(crate) fn submit_text_prompt(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(prompt) = self.text_prompt.as_ref() else {
             return;
         };
         let value = prompt.input.read(cx).value().trim().to_string();
         if value.is_empty() {
             if let Some(prompt) = self.text_prompt.as_mut() {
-                prompt.error = Some("名称不能为空".to_string());
+                prompt.error = Some(tr("名称不能为空").to_string());
             }
             cx.notify();
             return;
@@ -359,13 +540,172 @@ impl Omdbx {
             PromptAction::NewFolder => PromptAction::NewFolder,
             PromptAction::RenameFolder(id) => PromptAction::RenameFolder(id.clone()),
             PromptAction::NewProfile(id) => PromptAction::NewProfile(id.clone()),
+            PromptAction::NewDatabase(id) => PromptAction::NewDatabase(id.clone()),
+            PromptAction::FindInDatabase(id, database) => {
+                PromptAction::FindInDatabase(id.clone(), database.clone())
+            }
+            PromptAction::NewTable(id, database) => {
+                PromptAction::NewTable(id.clone(), database.clone())
+            }
+            PromptAction::RenameTable(id, database, table) => {
+                PromptAction::RenameTable(id.clone(), database.clone(), table.clone())
+            }
         };
         match action {
             PromptAction::NewFolder => self.add_folder(&value, cx),
             PromptAction::RenameFolder(id) => self.rename_folder(&id, &value, cx),
             PromptAction::NewProfile(id) => self.save_connection_profile(&id, &value, cx),
+            PromptAction::NewDatabase(connection_id) => {
+                let Some(connection) = self
+                    .connections
+                    .iter()
+                    .find(|connection| connection.id == connection_id)
+                    .cloned()
+                else {
+                    return;
+                };
+                let database = self
+                    .databases
+                    .get(&connection_id)
+                    .and_then(|databases| databases.first())
+                    .cloned()
+                    .or_else(|| connection.default_schema.clone())
+                    .unwrap_or_default();
+                let schema = self.database_schema(&connection, &database);
+                let sql = format!("CREATE DATABASE {}", connection.quote(&value));
+                let apply_value = value.clone();
+                crate::api::run_sql(
+                    cx,
+                    connection,
+                    database,
+                    schema,
+                    sql,
+                    move |this, cx, result| {
+                        if let Err(message) = result {
+                            this.show_notice(&trf("操作失败: {message}", &[("message", message.to_string())]), cx);
+                            return;
+                        }
+                        this.open_connections.insert(connection_id);
+                        this.reload(cx);
+                        this.show_notice(&trf("已创建数据库「{apply_value}」", &[("apply_value", apply_value.to_string())]), cx);
+                    },
+                );
+            }
+            PromptAction::FindInDatabase(connection_id, database) => {
+                let key = format!("{connection_id}|{database}");
+                if let Some(connection) = self
+                    .connections
+                    .iter()
+                    .find(|connection| connection.id == connection_id)
+                    .cloned()
+                {
+                    if !self.tables.contains_key(&key) {
+                        let schema = self.database_schema(&connection, &database);
+                        let fetch_key = key.clone();
+                        let fetch_id = connection_id.clone();
+                        let fetch_database = database.clone();
+                        let task = crate::api::spawn(cx, move || {
+                            fetch_tables(&fetch_id, &fetch_database, &schema)
+                        });
+                        crate::api::after(cx, task, move |this, cx, result| {
+                            if let Ok(list) = result {
+                                this.tables.insert(fetch_key, list);
+                                cx.notify();
+                            }
+                        });
+                    }
+                    self.open_connections.insert(connection_id.clone());
+                    if let Some(folder) = self
+                        .folders
+                        .iter()
+                        .find(|folder| folder.connections.contains(&connection_id))
+                    {
+                        self.open_folders.insert(folder.id.clone());
+                    }
+                    self.open_databases.insert(key);
+                    self.filter = value.clone();
+                    self.search_open = true;
+                    self.search
+                        .update(cx, |state, cx| state.set_value(value.clone(), window, cx));
+                    cx.notify();
+                }
+            }
+            PromptAction::NewTable(connection_id, database) => {
+                let Some(connection) = self
+                    .connections
+                    .iter()
+                    .find(|connection| connection.id == connection_id)
+                    .cloned()
+                else {
+                    return;
+                };
+                let schema = self.database_schema(&connection, &database);
+                let id_column = connection.quote("id");
+                let sql = format!(
+                    "CREATE TABLE {} ({id_column} BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, \
+                     PRIMARY KEY ({id_column}))",
+                    connection.quote(&value)
+                );
+                let call_id = connection_id.clone();
+                let call_database = database.clone();
+                let call_value = value.clone();
+                crate::api::run_sql(
+                    cx,
+                    connection,
+                    database,
+                    schema,
+                    sql,
+                    move |this, cx, result| {
+                        if let Err(message) = result {
+                            this.show_notice(&trf("操作失败: {message}", &[("message", message.to_string())]), cx);
+                            return;
+                        }
+                        this.open_connections.insert(call_id.clone());
+                        this.open_databases
+                            .insert(format!("{call_id}|{call_database}"));
+                        this.refresh_database(&call_id, &call_database, cx);
+                        this.show_notice(&trf("已创建表「{call_value}」", &[("call_value", call_value.to_string())]), cx);
+                    },
+                );
+            }
+            PromptAction::RenameTable(connection_id, database, table) => {
+                let Some(connection) = self
+                    .connections
+                    .iter()
+                    .find(|connection| connection.id == connection_id)
+                    .cloned()
+                else {
+                    return;
+                };
+                let schema = self.database_schema(&connection, &database);
+                let sql = format!(
+                    "RENAME TABLE {} TO {}",
+                    connection.quote(&table),
+                    connection.quote(&value)
+                );
+                let call_id = connection_id.clone();
+                let call_database = database.clone();
+                let call_table = table.clone();
+                let call_value = value.clone();
+                crate::api::run_sql(
+                    cx,
+                    connection,
+                    database,
+                    schema,
+                    sql,
+                    move |this, cx, result| {
+                        if let Err(message) = result {
+                            this.show_notice(&trf("操作失败: {message}", &[("message", message.to_string())]), cx);
+                            return;
+                        }
+                        this.close_table_tabs(&call_id, &call_database, &call_table, cx);
+                        this.refresh_database(&call_id, &call_database, cx);
+                        this.show_notice(&trf("已将表重命名为「{call_value}」", &[("call_value", call_value.to_string())]), cx);
+                    },
+                );
+            }
         }
-        self.text_prompt = None;
+        window.close_dialog(cx);
         cx.notify();
     }
 
@@ -391,8 +731,8 @@ impl Omdbx {
                 name: name.to_string(),
                 config: sanitized_connection_config(connection.full_config()),
             });
-        self.persist_sidebar_layout();
-        self.show_notice(&format!("已保存配置文件「{name}」"), cx);
+        self.persist_sidebar_layout(cx);
+        self.show_notice(&trf("已保存配置文件「{name}」", &[("name", name.to_string())]), cx);
         cx.notify();
     }
 
@@ -433,27 +773,23 @@ impl Omdbx {
             Ok(()) => {
                 self.active_profiles
                     .insert(connection_id.to_string(), profile_id.to_string());
-                self.persist_sidebar_layout();
+                self.persist_sidebar_layout(cx);
                 self.reload(cx);
-                self.show_notice(&format!("已切换到「{}」", profile.name), cx);
+                self.show_notice(&trf("已切换到「{}」", &[("", profile.name.to_string())]), cx);
             }
-            Err(message) => self.show_notice(&format!("切换配置失败: {message}"), cx),
+            Err(message) => self.show_notice(&trf("切换配置失败: {message}", &[("message", message.to_string())]), cx),
         }
     }
 
-    pub(crate) fn delete_active_profile(
-        &mut self,
-        connection_id: &str,
-        cx: &mut Context<Self>,
-    ) {
+    pub(crate) fn delete_active_profile(&mut self, connection_id: &str, cx: &mut Context<Self>) {
         let Some(profile_id) = self.active_profiles.remove(connection_id) else {
             return;
         };
         if let Some(profiles) = self.connection_profiles.get_mut(connection_id) {
             profiles.retain(|profile| profile.id != profile_id);
         }
-        self.persist_sidebar_layout();
-        self.show_notice("已删除当前配置文件", cx);
+        self.persist_sidebar_layout(cx);
+        self.show_notice(tr("已删除当前配置文件"), cx);
         cx.notify();
     }
 
@@ -468,7 +804,7 @@ impl Omdbx {
         let config = sanitized_connection_config(connection.full_config());
         let text = serde_json::to_string_pretty(&config).unwrap_or_default();
         cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(text));
-        self.show_notice("已复制脱敏连接配置到剪贴板", cx);
+        self.show_notice(tr("已复制脱敏连接配置到剪贴板"), cx);
     }
 
     pub(crate) fn duplicate_connection(&mut self, connection_id: &str, cx: &mut Context<Self>) {
@@ -480,79 +816,89 @@ impl Omdbx {
         else {
             return;
         };
-        let mut copy_name = format!("{} 副本", connection.name);
+        let mut copy_name = trf("{} 副本", &[("", connection.name.to_string())]);
         let mut suffix = 2;
-        while self
-            .connections
-            .iter()
-            .any(|item| item.name == copy_name)
-        {
-            copy_name = format!("{} 副本 {}", connection.name, suffix);
+        while self.connections.iter().any(|item| item.name == copy_name) {
+            copy_name = trf("{} 副本 {}", &[("", connection.name.to_string()), ("", suffix.to_string())]);
             suffix += 1;
         }
         let copy_id = uuid::Uuid::new_v4().to_string();
-        let result = post_json(
-            &format!("{API}/api/connection/mcp/duplicate"),
-            &json!({
-                "sourceId": connection.id,
-                "copyId": copy_id,
-                "copyName": copy_name,
-            }),
-        );
-        match result {
+        let source_id = connection.id.clone();
+        let payload = json!({
+            "sourceId": connection.id,
+            "copyId": copy_id,
+            "copyName": copy_name,
+        });
+        let name = copy_name.clone();
+        let id = copy_id.clone();
+        let task = crate::api::spawn(cx, move || {
+            post_json(&format!("{API}/api/connection/mcp/duplicate"), &payload)
+        });
+        crate::api::after(cx, task, move |this, cx, result| match result {
             Ok(_) => {
-                let folder_id = self
+                let folder_id = this
                     .folders
                     .iter()
-                    .find(|folder| folder.connections.contains(&connection.id))
+                    .find(|folder| folder.connections.contains(&source_id))
                     .map(|folder| folder.id.clone());
                 if let Some(folder_id) = folder_id {
-                    if let Some(folder) = self.folders.iter_mut().find(|folder| folder.id == folder_id)
+                    if let Some(folder) = this
+                        .folders
+                        .iter_mut()
+                        .find(|folder| folder.id == folder_id)
                     {
-                        folder.connections.push(copy_id.clone());
+                        folder.connections.push(id.clone());
                     }
                 }
-                if self.stars.contains(&connection.id) {
-                    self.stars.push(copy_id.clone());
+                if this.stars.contains(&source_id) {
+                    this.stars.push(id.clone());
                 }
-                if let Some(profiles) = self.connection_profiles.get(&connection.id).cloned() {
-                    self.connection_profiles.insert(copy_id.clone(), profiles);
+                if let Some(profiles) = this.connection_profiles.get(&source_id).cloned() {
+                    this.connection_profiles.insert(id.clone(), profiles);
                 }
-                if let Some(active) = self.active_profiles.get(&connection.id).cloned() {
-                    self.active_profiles.insert(copy_id.clone(), active);
+                if let Some(active) = this.active_profiles.get(&source_id).cloned() {
+                    this.active_profiles.insert(id.clone(), active);
                 }
-                self.persist_sidebar_layout();
-                self.reload(cx);
-                self.show_notice(&format!("已复制为「{copy_name}」"), cx);
+                this.persist_sidebar_layout(cx);
+                this.reload(cx);
+                this.show_notice(&trf("已复制为「{name}」", &[("name", name.to_string())]), cx);
             }
-            Err(message) => self.show_notice(&format!("复制连接失败: {message}"), cx),
-        }
+            Err(message) => this.show_notice(&trf("复制连接失败: {message}", &[("message", message.to_string())]), cx),
+        });
     }
 
     pub(crate) fn delete_connection(&mut self, connection_id: &str, cx: &mut Context<Self>) {
-        let result = post_json(
-            &format!("{API}/api/connection/save"),
-            &json!({ "configs": [], "removedIds": [connection_id] }),
-        );
-        if let Err(message) = result {
-            self.show_notice(&format!("删除连接失败: {message}"), cx);
-            return;
-        }
+        let removed_id = connection_id.to_string();
+        let payload = json!({ "configs": [], "removedIds": [connection_id] });
+        let task = crate::api::spawn(cx, move || {
+            post_json(&format!("{API}/api/connection/save"), &payload)
+        });
+        crate::api::after(cx, task, move |this, cx, result| {
+            if let Err(message) = result {
+                this.show_notice(&trf("删除连接失败: {message}", &[("message", message.to_string())]), cx);
+                return;
+            }
+            this.finish_delete_connection(&removed_id, cx);
+        });
+    }
 
+    fn finish_delete_connection(&mut self, connection_id: &str, cx: &mut Context<Self>) {
         let removed_name = self
             .connections
             .iter()
             .find(|connection| connection.id == connection_id)
             .map(|connection| connection.name.clone())
-            .unwrap_or_else(|| "连接".to_string());
-        self.connections.retain(|connection| connection.id != connection_id);
+            .unwrap_or_else(|| tr("连接").to_string());
+        self.connections
+            .retain(|connection| connection.id != connection_id);
         self.open_connections.remove(connection_id);
         self.databases.remove(connection_id);
         let prefix = format!("{connection_id}|");
         self.open_databases.retain(|key| !key.starts_with(&prefix));
         self.tables.retain(|key, _| !key.starts_with(&prefix));
         self.schemas.retain(|key, _| !key.starts_with(&prefix));
-        self.database_has_tables.retain(|key, _| !key.starts_with(&prefix));
+        self.database_has_tables
+            .retain(|key, _| !key.starts_with(&prefix));
         for folder in &mut self.folders {
             folder.connections.retain(|id| id != connection_id);
         }
@@ -575,11 +921,12 @@ impl Omdbx {
             .as_ref()
             .is_some_and(|key| !self.queries.iter().any(|query| &query.key == key));
         self.tabs.retain(|tab| tab.connection_id != connection_id);
-        self.queries.retain(|query| query.connection_id != connection_id);
-        self.active = active_tab_key
-            .and_then(|key| self.tabs.iter().position(|tab| tab.key == key));
-        self.active_query = active_query_key
-            .and_then(|key| self.queries.iter().position(|query| query.key == key));
+        self.queries
+            .retain(|query| query.connection_id != connection_id);
+        self.active =
+            active_tab_key.and_then(|key| self.tabs.iter().position(|tab| tab.key == key));
+        self.active_query =
+            active_query_key.and_then(|key| self.queries.iter().position(|query| query.key == key));
         if self.active.is_none() && !self.tabs.is_empty() {
             self.active = Some(0);
         }
@@ -595,19 +942,19 @@ impl Omdbx {
             self.rows.clear();
         }
 
-        self.persist_sidebar_layout();
+        self.persist_sidebar_layout(cx);
         self.reload(cx);
-        self.show_notice(&format!("已删除连接「{removed_name}」"), cx);
+        self.show_notice(&trf("已删除连接「{removed_name}」", &[("removed_name", removed_name.to_string())]), cx);
     }
 
     pub(crate) fn toggle_show_empty_databases(&mut self, show: bool, cx: &mut Context<Self>) {
         self.show_empty_databases = show;
-        self.persist_sidebar_layout();
+        self.persist_sidebar_layout(cx);
         if !show {
             self.refresh_empty_database_status(cx);
-            self.show_notice("正在检测空数据库", cx);
+            self.show_notice(tr("正在检测空数据库"), cx);
         } else {
-            self.show_notice("已显示空数据库", cx);
+            self.show_notice(tr("已显示空数据库"), cx);
         }
         cx.notify();
     }
@@ -672,9 +1019,9 @@ impl Omdbx {
             .iter()
             .find(|connection| connection.id == connection_id)
             .map(|connection| connection.name.clone())
-            .unwrap_or_else(|| "连接".to_string());
+            .unwrap_or_else(|| tr("连接").to_string());
         self.reload(cx);
         self.refresh_empty_database_status(cx);
-        self.show_notice(&format!("已刷新 {name}"), cx);
+        self.show_notice(&trf("已刷新 {name}", &[("name", name.to_string())]), cx);
     }
 }

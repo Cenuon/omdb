@@ -97,7 +97,7 @@ impl RenderOnce for TimeField {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let focused = self.state.read(cx).focus_handle(cx).is_focused(window);
         let (bg, fg) = input_style(self.disabled, cx);
-        let segment_radius = cx.theme().radius / 2.;
+        let segment_radius = cx.theme().radius;
 
         div()
             .flex()

@@ -283,7 +283,7 @@ impl SettingItem {
                                 this.v_flex()
                             }
                         })
-                        .gap_3()
+                        .gap_2()
                         .child(
                             v_flex()
                                 .map(|this| {
@@ -298,7 +298,7 @@ impl SettingItem {
                                     this.child(
                                         div()
                                             .size_full()
-                                            .text_sm()
+                                            .text_xs()
                                             .text_color(cx.theme().muted_foreground)
                                             .child(description),
                                     )

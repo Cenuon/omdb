@@ -17,7 +17,7 @@ MySQL 8.0
 
 ### 支持信息
 
-DBX 版本: v0.5.62`,
+Omdb 版本: v0.5.62`,
   labels: [{ name: "bug" }, { name: "db/mysql" }],
 };
 
@@ -244,7 +244,7 @@ test("ranks candidates, excludes the current issue and limits output", () => {
 test("formats a cautious localized comment with concise issue references", () => {
   const comment = formatComment(baseIssue, [{ candidate: { number: 82, title: "[Bug] [快捷键](https://example.com)", state: "closed" } }]);
 
-  assert.match(comment, /^<!-- dbx-similar-issues -->/u);
+  assert.match(comment, /^<!-- omdb-similar-issues -->/u);
   assert.match(comment, /\n- #82\n/u);
   assert.match(comment, /尚未确认重复/u);
   assert.doesNotMatch(comment, /快捷键|已关闭|https:/u);
@@ -311,7 +311,7 @@ test("run searches and posts one idempotent comment", async (t) => {
     const parameters = new URL(searchRequest.url, "http://localhost").searchParams;
     assert.equal(parameters.get("search_type"), "hybrid");
     assert.equal(parameters.get("per_page"), "20");
-    assert.match(parameters.get("q"), /^repo:t8y2\/dbx is:issue /u);
+    assert.match(parameters.get("q"), /^repo:t8y2\/omdb is:issue /u);
     assert.ok(parameters.get("q").length < 600);
   }
 });

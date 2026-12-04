@@ -1,10 +1,10 @@
 {
   "id": "jdbc",
-  "name": "DBX JDBC Plugin",
+  "name": "Omdb JDBC Plugin",
   "version": "0.1.51",
   "protocol_version": 1,
-  "description": "Adds optional JDBC driver support to DBX.",
-  "executable": "bin/dbx-jdbc-plugin",
+  "description": "Adds optional JDBC driver support to Omdb.",
+  "executable": "bin/omdb-jdbc-plugin",
   "drivers": [
     {
       "id": "jdbc",

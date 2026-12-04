@@ -220,7 +220,7 @@ impl RenderOnce for Radio {
             .text_color(cx.theme().foreground)
             .items_start()
             .line_height(relative(1.))
-            .rounded(cx.theme().radius * 0.5)
+            .rounded(cx.theme().radius)
             .when(is_focused && self.focus_ring_enabled, |this| {
                 this.focus_ring_style(window, cx)
             })

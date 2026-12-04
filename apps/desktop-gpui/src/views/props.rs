@@ -1,6 +1,10 @@
 use crate::*;
+use gpui_kit::component::description_list::DescriptionList;
+use gpui_kit::component::input::Editor;
+use gpui_kit::component::spinner::Spinner;
+use gpui_kit::component::tag::Tag;
 
-impl Omdbx {
+impl Omdb {
     pub(crate) fn filter_slot(
         &self,
         field: SuggestField,
@@ -23,7 +27,7 @@ impl Omdbx {
                 value,
                 label,
                 color,
-                cx.theme().mono_font_family.clone(),
+                crate::fonts::active(cx).query_family.clone(),
             ))
             .when_some(self.suggest_menu(field, cx), |this, menu| this.child(menu))
     }
@@ -31,66 +35,19 @@ impl Omdbx {
     pub(crate) fn table_props_panel(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = cx.theme().colors;
         let muted = colors.muted_foreground;
-        let mono = cx.theme().mono_font_family.clone();
+        let fonts = crate::fonts::active(cx);
+        let mono = fonts.data_family.clone();
         let badge = |text: &'static str, color: Hsla| {
-            div()
-                .px(px(5.))
-                .h(px(16.))
-                .flex_none()
-                .flex()
-                .items_center()
-                .rounded(px(4.))
-                .bg(color.opacity(0.12))
-                .text_size(px(9.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(color)
-                .child(text)
-        };
-
-        let tab = |tab: PropsTab, label: &'static str, count: Option<usize>| {
-            let active = self.props_tab == tab;
-            let label_color = if active { colors.foreground } else { muted };
-            v_flex()
-                .id(format!("props-tab-{label}"))
-                .w(px(56.))
-                .flex_none()
-                .h_full()
-                .items_center()
-                .justify_center()
-                .border_b_2()
-                .border_color(if active {
-                    colors.foreground
-                } else {
-                    gpui_kit::transparent_black()
-                })
-                .cursor_pointer()
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.props_tab = tab;
-                    cx.notify();
-                }))
+            // A translucent tint alone disappears on the frosted themes: the
+            // ink and border carry the badge, the tint only hints at its kind.
+            Tag::custom(color.opacity(0.18), colors.foreground, color.opacity(0.45))
+                .with_size(gpui_kit::component::Size::XSmall)
+                .rounded(px(ui::tokens::CONTROL_RADIUS))
                 .child(
-                    h_flex()
-                        .gap(px(2.))
-                        .items_center()
-                        .child(
-                            div()
-                                .text_size(px(13.))
-                                .font_weight(if active {
-                                    FontWeight::MEDIUM
-                                } else {
-                                    FontWeight::NORMAL
-                                })
-                                .text_color(label_color)
-                                .child(label),
-                        )
-                        .when_some(count, |this, count| {
-                            this.child(
-                                div()
-                                    .text_size(px(10.5))
-                                    .text_color(muted)
-                                    .child(count.to_string()),
-                            )
-                        }),
+                    div()
+                        .text_xs()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(text),
                 )
         };
 
@@ -99,7 +56,7 @@ impl Omdbx {
                 .flex_1()
                 .items_center()
                 .justify_center()
-                .text_size(px(12.))
+                .text_xs()
                 .text_color(muted)
                 .child(text)
         };
@@ -109,40 +66,78 @@ impl Omdbx {
                 .flex_1()
                 .items_center()
                 .justify_center()
-                .text_size(px(12.))
+                .gap_2()
+                .text_xs()
                 .text_color(muted)
-                .child("加载中…")
+                .child(
+                    Spinner::new()
+                        .with_size(gpui_kit::component::Size::Small)
+                        .color(muted),
+                )
+                .child(tr("正在读取表结构…"))
                 .into_any_element()
         } else if let Some(error) = &self.props_error {
             v_flex()
                 .flex_1()
+                .items_center()
+                .justify_center()
+                .gap_2()
                 .p_3()
-                .text_size(px(12.))
-                .text_color(colors.danger_foreground)
+                .text_xs()
+                .text_color(colors.danger)
                 .child(error.clone())
+                .child(
+                    Button::new("props-retry")
+                        .outline()
+                        .with_size(ui::tokens::CONTROL_SIZE)
+                        .label(tr("重试"))
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.props_target = None;
+                            this.props_error = None;
+                            this.load_props_for_inspector(window, cx);
+                        })),
+                )
                 .into_any_element()
         } else {
             match self.props_tab {
                 PropsTab::Ddl => match &self.props_editor {
-                    Some(editor) => div()
+                    // The library's code editor, read-only. Wrapping is off, so
+                    // the gutter, the rows and the text share one scroll; the
+                    // pane keeps the gutter off its own edge.
+                    Some(editor) => v_flex()
                         .flex_1()
+                        .w_full()
+                        .min_w_0()
                         .min_h_0()
                         .px_1()
                         .pb_1()
+                        // The text column gets the panel's whole width, not the
+                        // width of its longest line: anything narrower leaves a
+                        // strip of nothing down the right-hand side.
                         .child(
-                            Editor::new(editor)
-                                .readonly(true)
-                                .appearance(false)
-                                .bordered(false)
-                                .with_size(gpui_kit::component::Size::XSmall)
-                                .h_full(),
+                            div()
+                                .w_full()
+                                .h_full()
+                                .min_w_0()
+                                .overflow_hidden()
+                                .child(
+                                    Editor::new(editor)
+                                        .appearance(false)
+                                        .bordered(false)
+                                        .readonly(true)
+                                        .h(gpui_kit::relative(1.))
+                                        .font_family(fonts.query_family.clone())
+                                        .text_size(px(fonts.query_text_size()))
+                                        .line_height(px(fonts.query_line_height()))
+                                        .aria_label(tr("表 DDL")),
+                                ),
                         )
                         .into_any_element(),
-                    None => empty("暂无 DDL").into_any_element(),
+                    None => empty(tr("暂无 DDL")).into_any_element(),
                 },
                 PropsTab::Fields => {
                     if self.props.columns.is_empty() {
-                        empty("暂无字段").into_any_element()
+                        empty(tr("暂无字段")).into_any_element()
                     } else {
                         v_flex()
                             .id("props-fields")
@@ -152,70 +147,79 @@ impl Omdbx {
                             .overflow_x_hidden()
                             .overflow_y_scroll()
                             .p_2()
-                            .gap_1()
                             .children(self.props.columns.iter().map(|column| {
+                                let mut header = h_flex()
+                                    .gap_2()
+                                    .items_center()
+                                    .child(
+                                        div()
+                                            .font_family(mono.clone())
+                                            .text_sm()
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .child(column.name.clone()),
+                                    )
+                                    .child(
+                                        div()
+                                            .font_family(mono.clone())
+                                            .text_xs()
+                                            .text_color(muted)
+                                            .child(column.data_type.clone()),
+                                    );
+                                if column.is_primary_key {
+                                    header = header.child(badge("PK", crate::theme::key_ink()));
+                                }
+                                if !column.is_nullable && !column.is_primary_key {
+                                    header = header.child(badge("NOT NULL", muted));
+                                }
+                                let mut details = v_flex().gap(px(2.));
+                                if let Some(value) = column.column_default.clone() {
+                                    details = details.child(
+                                        div()
+                                            .text_xs()
+                                            .text_color(muted)
+                                            .child(trf("默认值: {value}", &[("value", value.to_string())])),
+                                    );
+                                }
+                                if let Some(value) =
+                                    column.extra.clone().filter(|value| !value.is_empty())
+                                {
+                                    details = details.child(
+                                        div()
+                                            .text_xs()
+                                            .text_color(muted)
+                                            .child(value),
+                                    );
+                                }
+                                if !column.comment.is_empty() {
+                                    details = details.child(
+                                        div()
+                                            .text_xs()
+                                            .text_color(muted)
+                                            .child(column.comment.clone()),
+                                    );
+                                }
                                 v_flex()
                                     .py_1()
-                                    .gap(px(2.))
                                     .border_b_1()
                                     .border_color(colors.border.opacity(0.6))
                                     .child(
-                                        h_flex()
-                                            .gap_2()
-                                            .items_center()
-                                            .child(
-                                                div()
-                                                    .font_family(mono.clone())
-                                                    .text_size(px(12.5))
-                                                    .font_weight(FontWeight::SEMIBOLD)
-                                                    .child(column.name.clone()),
-                                            )
-                                            .child(
-                                                div()
-                                                    .font_family(mono.clone())
-                                                    .text_size(px(10.5))
-                                                    .text_color(muted)
-                                                    .child(column.data_type.clone()),
-                                            )
-                                            .when(column.is_primary_key, |this| {
-                                                this.child(badge("PK", colors.primary))
-                                            })
-                                            .when(
-                                                !column.is_nullable && !column.is_primary_key,
-                                                |this| this.child(badge("NOT NULL", muted)),
+                                        DescriptionList::new()
+                                            .layout(gpui_kit::Axis::Vertical)
+                                            .with_size(gpui_kit::component::Size::Small)
+                                            .bordered(false)
+                                            .item(
+                                                header.into_any_element(),
+                                                details.into_any_element(),
+                                                1,
                                             ),
                                     )
-                                    .when_some(column.column_default.clone(), |this, value| {
-                                        this.child(
-                                            div()
-                                                .text_size(px(10.5))
-                                                .text_color(muted)
-                                                .child(format!("默认值: {value}")),
-                                        )
-                                    })
-                                    .when_some(column.extra.clone().filter(|value| !value.is_empty()), |this, value| {
-                                        this.child(
-                                            div()
-                                                .text_size(px(10.5))
-                                            .text_color(muted)
-                                                .child(value),
-                                        )
-                                    })
-                                    .when(!column.comment.is_empty(), |this| {
-                                        this.child(
-                                            div()
-                                                .text_size(px(10.5))
-                                                .text_color(muted)
-                                                .child(column.comment.clone()),
-                                        )
-                                    })
                             }))
                             .into_any_element()
                     }
                 }
                 PropsTab::Indexes => {
                     if self.props.indexes.is_empty() {
-                        empty("暂无索引").into_any_element()
+                        empty(tr("暂无索引")).into_any_element()
                     } else {
                         v_flex()
                             .id("props-indexes")
@@ -225,78 +229,84 @@ impl Omdbx {
                             .overflow_x_hidden()
                             .overflow_y_scroll()
                             .p_2()
-                            .gap_1()
                             .children(self.props.indexes.iter().map(|index| {
+                                let mut header = h_flex()
+                                    .w_full()
+                                    .min_w_0()
+                                    .gap_2()
+                                    .items_center()
+                                    .child(
+                                        div()
+                                            .min_w_0()
+                                            .truncate()
+                                            .font_family(mono.clone())
+                                            .text_sm()
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .child(index.name.clone()),
+                                    );
+                                if index.is_primary {
+                                    header = header.child(badge("PRIMARY", crate::theme::key_ink()));
+                                }
+                                if index.is_unique && !index.is_primary {
+                                    header = header.child(badge("UNIQUE", colors.success));
+                                }
+                                if let Some(value) = index.index_type.clone() {
+                                    header = header.child(
+                                        div()
+                                            .text_xs()
+                                            .text_color(muted)
+                                            .child(value),
+                                    );
+                                }
+                                let mut details = v_flex().gap(px(2.)).child(
+                                    div()
+                                        .font_family(mono.clone())
+                                        .text_xs()
+                                        .text_color(muted)
+                                        .child(index.columns.join(", ")),
+                                );
+                                if let Some(columns) = index
+                                    .included_columns
+                                    .clone()
+                                    .filter(|columns| !columns.is_empty())
+                                {
+                                    details = details.child(
+                                        div()
+                                            .text_xs()
+                                            .text_color(muted)
+                                            .child(trf("包含: {}", &[("", columns.join(", ").to_string())])),
+                                    );
+                                }
+                                if let Some(value) = index.comment.clone() {
+                                    details = details.child(
+                                        div()
+                                            .text_xs()
+                                            .text_color(muted)
+                                            .child(value),
+                                    );
+                                }
                                 v_flex()
                                     .py_1()
-                                    .gap(px(2.))
                                     .border_b_1()
                                     .border_color(colors.border.opacity(0.6))
                                     .child(
-                                        h_flex()
-                                            .gap_2()
-                                            .items_center()
-                                            .child(
-                                                div()
-                                                    .font_family(mono.clone())
-                                                    .text_size(px(12.5))
-                                                    .font_weight(FontWeight::SEMIBOLD)
-                                                    .child(index.name.clone()),
-                                            )
-                                            .when(index.is_primary, |this| {
-                                                this.child(badge("PRIMARY", colors.primary))
-                                            })
-                                            .when(index.is_unique && !index.is_primary, |this| {
-                                                this.child(badge(
-                                                    "UNIQUE",
-                                                    gpui_kit::rgb(0x2F9E44).into(),
-                                                ))
-                                            })
-                                            .when_some(index.index_type.clone(), |this, value| {
-                                                this.child(
-                                                    div()
-                                                        .text_size(px(10.))
-                                                        .text_color(muted)
-                                                        .child(value),
-                                                )
-                                            }),
+                                        DescriptionList::new()
+                                            .layout(gpui_kit::Axis::Vertical)
+                                            .with_size(gpui_kit::component::Size::Small)
+                                            .bordered(false)
+                                            .item(
+                                                header.into_any_element(),
+                                                details.into_any_element(),
+                                                1,
+                                            ),
                                     )
-                                    .child(
-                                        div()
-                                            .font_family(mono.clone())
-                                            .text_size(px(10.5))
-                                            .text_color(muted)
-                                            .child(index.columns.join(", ")),
-                                    )
-                                    .when_some(
-                                        index
-                                            .included_columns
-                                            .clone()
-                                            .filter(|columns| !columns.is_empty()),
-                                        |this, columns| {
-                                            this.child(
-                                                div()
-                                                    .text_size(px(10.))
-                                                    .text_color(muted)
-                                                    .child(format!("包含: {}", columns.join(", "))),
-                                            )
-                                        },
-                                    )
-                                    .when_some(index.comment.clone(), |this, value| {
-                                        this.child(
-                                            div()
-                                                .text_size(px(10.))
-                                                .text_color(muted)
-                                                .child(value),
-                                        )
-                                    })
                             }))
                             .into_any_element()
                     }
                 }
                 PropsTab::ForeignKeys => {
                     if self.props.foreign_keys.is_empty() {
-                        empty("暂无外键").into_any_element()
+                        empty(tr("暂无外键")).into_any_element()
                     } else {
                         v_flex()
                             .id("props-foreign-keys")
@@ -306,59 +316,65 @@ impl Omdbx {
                             .overflow_x_hidden()
                             .overflow_y_scroll()
                             .p_2()
-                            .gap_1()
                             .children(self.props.foreign_keys.iter().map(|key| {
                                 let target = match &key.ref_schema {
-                                    Some(schema) => format!(
-                                        "{}.{}.{}",
-                                        schema, key.ref_table, key.ref_column
-                                    ),
+                                    Some(schema) => {
+                                        format!("{}.{}.{}", schema, key.ref_table, key.ref_column)
+                                    }
                                     None => format!("{}.{}", key.ref_table, key.ref_column),
                                 };
+                                let header = div()
+                                    .font_family(mono.clone())
+                                    .text_sm()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(key.name.clone());
+                                let mut details = v_flex().gap(px(2.)).child(
+                                    h_flex()
+                                        .gap_1()
+                                        .text_xs()
+                                        .text_color(muted)
+                                        .child(key.column.clone())
+                                        .child("→")
+                                        .child(target),
+                                );
+                                if let Some(value) = key.on_update.clone() {
+                                    details = details.child(
+                                        div()
+                                            .text_xs()
+                                            .text_color(muted)
+                                            .child(format!("ON UPDATE {value}")),
+                                    );
+                                }
+                                if let Some(value) = key.on_delete.clone() {
+                                    details = details.child(
+                                        div()
+                                            .text_xs()
+                                            .text_color(muted)
+                                            .child(format!("ON DELETE {value}")),
+                                    );
+                                }
                                 v_flex()
                                     .py_1()
-                                    .gap(px(2.))
                                     .border_b_1()
                                     .border_color(colors.border.opacity(0.6))
                                     .child(
-                                        div()
-                                            .font_family(mono.clone())
-                                            .text_size(px(12.5))
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .child(key.name.clone()),
+                                        DescriptionList::new()
+                                            .layout(gpui_kit::Axis::Vertical)
+                                            .with_size(gpui_kit::component::Size::Small)
+                                            .bordered(false)
+                                            .item(
+                                                header.into_any_element(),
+                                                details.into_any_element(),
+                                                1,
+                                            ),
                                     )
-                                    .child(
-                                        h_flex()
-                                            .gap_1()
-                                            .text_size(px(10.5))
-                                            .text_color(muted)
-                                            .child(key.column.clone())
-                                            .child("→")
-                                            .child(target),
-                                    )
-                                    .when_some(key.on_update.clone(), |this, value| {
-                                        this.child(
-                                            div()
-                                                .text_size(px(10.))
-                                                .text_color(muted)
-                                                .child(format!("ON UPDATE {value}")),
-                                        )
-                                    })
-                                    .when_some(key.on_delete.clone(), |this, value| {
-                                        this.child(
-                                            div()
-                                                .text_size(px(10.))
-                                                .text_color(muted)
-                                                .child(format!("ON DELETE {value}")),
-                                        )
-                                    })
                             }))
                             .into_any_element()
                     }
                 }
                 PropsTab::Triggers => {
                     if self.props.triggers.is_empty() {
-                        empty("暂无触发器").into_any_element()
+                        empty(tr("暂无触发器")).into_any_element()
                     } else {
                         v_flex()
                             .id("props-triggers")
@@ -368,78 +384,83 @@ impl Omdbx {
                             .overflow_x_hidden()
                             .overflow_y_scroll()
                             .p_2()
-                            .gap_1()
                             .children(self.props.triggers.iter().map(|trigger| {
+                                let header = div()
+                                    .font_family(mono.clone())
+                                    .text_sm()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(trigger.name.clone());
+                                let mut details = v_flex().gap(px(2.)).child(
+                                    h_flex()
+                                        .gap_2()
+                                        .text_xs()
+                                        .text_color(muted)
+                                        .child(format!("{} {}", trigger.timing, trigger.event))
+                                        .when_some(trigger.level.clone(), |this, value| {
+                                            this.child(value)
+                                        })
+                                        .when_some(trigger.enabled, |this, enabled| {
+                                            this.child(if enabled { tr("已启用") } else { tr("已停用") })
+                                        })
+                                        .when_some(trigger.language.clone(), |this, value| {
+                                            this.child(format!("LANGUAGE {value}"))
+                                        }),
+                                );
+                                if let Some(value) = trigger.condition.clone() {
+                                    details = details.child(
+                                        div()
+                                            .text_xs()
+                                            .text_color(muted)
+                                            .child(format!("WHEN {value}")),
+                                    );
+                                }
+                                if let Some(statement) = trigger
+                                    .statement
+                                    .clone()
+                                    .filter(|value| !value.trim().is_empty())
+                                {
+                                    details = details.child(
+                                        div()
+                                            .id(SharedString::from(format!(
+                                                "trigger-statement-{}",
+                                                trigger.name
+                                            )))
+                                            .mt_1()
+                                            .w_full()
+                                            .min_w_0()
+                                            .p_1()
+                                            .rounded(px(1.))
+                                            .bg(colors.secondary)
+                                            .overflow_x_scroll()
+                                            .font_family(mono.clone())
+                                            .text_xs()
+                                            .text_color(colors.foreground)
+                                            .child(statement),
+                                    );
+                                }
+                                if !trigger.comment.clone().unwrap_or_default().is_empty() {
+                                    details = details.child(
+                                        div()
+                                            .text_xs()
+                                            .text_color(muted)
+                                            .child(trigger.comment.clone().unwrap_or_default()),
+                                    );
+                                }
                                 v_flex()
                                     .py_1()
-                                    .gap(px(2.))
                                     .border_b_1()
                                     .border_color(colors.border.opacity(0.6))
                                     .child(
-                                        div()
-                                            .font_family(mono.clone())
-                                            .text_size(px(12.5))
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .child(trigger.name.clone()),
+                                        DescriptionList::new()
+                                            .layout(gpui_kit::Axis::Vertical)
+                                            .with_size(gpui_kit::component::Size::Small)
+                                            .bordered(false)
+                                            .item(
+                                                header.into_any_element(),
+                                                details.into_any_element(),
+                                                1,
+                                            ),
                                     )
-                                    .child(
-                                        h_flex()
-                                            .gap_2()
-                                            .text_size(px(10.5))
-                                            .text_color(muted)
-                                            .child(format!(
-                                                "{} {}",
-                                                trigger.timing, trigger.event
-                                            ))
-                                            .when_some(trigger.level.clone(), |this, value| {
-                                                this.child(value)
-                                            })
-                                            .when_some(trigger.enabled, |this, enabled| {
-                                                this.child(if enabled {
-                                                    "已启用"
-                                                } else {
-                                                    "已停用"
-                                                })
-                                            })
-                                            .when_some(trigger.language.clone(), |this, value| {
-                                                this.child(format!("LANGUAGE {value}"))
-                                            }),
-                                    )
-                                    .when_some(trigger.condition.clone(), |this, value| {
-                                        this.child(
-                                            div()
-                                                .text_size(px(10.))
-                                                .text_color(muted)
-                                                .child(format!("WHEN {value}")),
-                                        )
-                                    })
-                                    .when_some(
-                                        trigger
-                                            .statement
-                                            .clone()
-                                            .filter(|value| !value.trim().is_empty()),
-                                        |this, statement| {
-                                            this.child(
-                                                div()
-                                                    .mt_1()
-                                                    .p_1()
-                                                    .rounded(px(4.))
-                                                    .bg(colors.secondary)
-                                                    .font_family(mono.clone())
-                                                    .text_size(px(10.))
-                                                    .text_color(colors.foreground)
-                                                    .child(statement),
-                                            )
-                                        },
-                                    )
-                                    .when(!trigger.comment.clone().unwrap_or_default().is_empty(), |this| {
-                                        this.child(
-                                            div()
-                                                .text_size(px(10.))
-                                                .text_color(muted)
-                                                .child(trigger.comment.clone().unwrap_or_default()),
-                                        )
-                                    })
                             }))
                             .into_any_element()
                     }
@@ -447,65 +468,21 @@ impl Omdbx {
             }
         };
 
-        v_flex()
-            .size_full()
-            .min_w_0()
-            .child({
-                let loaded = !self.props_loading && self.props_error.is_none();
-                h_flex()
-                    .id("props-tab-scroll")
-                    .min_w_0()
-                    .h(px(36.))
-                    .flex_none()
-                    .px_2()
-                    .gap_1()
-                    .items_center()
-                    .overflow_x_scroll()
-                    .track_scroll(&self.props_tab_scroll)
-                    .border_b_1()
-                    .border_color(colors.border)
-                    .child(tab(PropsTab::Ddl, "DDL", None))
-                    .child(tab(
-                        PropsTab::Fields,
-                        "字段",
-                        loaded.then_some(self.props.columns.len()),
-                    ))
-                    .child(tab(
-                        PropsTab::Indexes,
-                        "索引",
-                        loaded.then_some(self.props.indexes.len()),
-                    ))
-                    .child(tab(
-                        PropsTab::ForeignKeys,
-                        "外键",
-                        loaded.then_some(self.props.foreign_keys.len()),
-                    ))
-                    .child(tab(
-                        PropsTab::Triggers,
-                        "触发器",
-                        loaded.then_some(self.props.triggers.len()),
-                    ))
-            })
-            .child(content)
+        v_flex().size_full().min_w_0().child(content)
     }
 
     /// WHERE / ORDER BY input above a table tab, plus copy and refresh.
     pub(crate) fn table_filter_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = cx.theme().colors;
-        let divider = || {
-            div()
-                .w(px(1.))
-                .h(px(16.))
-                .flex_none()
-                .bg(colors.border)
-        };
+        let divider = || div().w(px(1.)).h(px(16.)).flex_none().bg(colors.border);
 
         h_flex()
-            .h(px(36.))
+            .h_9()
             .flex_none()
             .px_2()
             .gap_2()
             .items_center()
+            .bg(crate::theme::raised())
             .border_b_1()
             .border_color(colors.border)
             .on_action(cx.listener(|this, _: &ConfirmTab, window, cx| {
@@ -537,7 +514,7 @@ impl Omdbx {
                     .child(self.filter_slot(
                         SuggestField::Where,
                         "WHERE",
-                        gpui_kit::rgb(0x2F6BFF).into(),
+                        crate::theme::keyword_ink(),
                         split,
                         cx,
                     ))
@@ -557,10 +534,7 @@ impl Omdbx {
                                 cx.new(|_| drag.clone())
                             })
                             .on_drag_move(cx.listener(
-                                |this,
-                                 e: &gpui_kit::DragMoveEvent<FilterDividerDrag>,
-                                 _,
-                                 cx| {
+                                |this, e: &gpui_kit::DragMoveEvent<FilterDividerDrag>, _, cx| {
                                     let bounds = this.filter_bounds.get();
                                     if bounds.size.width > px(0.) {
                                         let ratio = ((e.event.position.x - bounds.origin.x)
@@ -576,73 +550,109 @@ impl Omdbx {
                     .child(self.filter_slot(
                         SuggestField::Order,
                         "ORDER BY",
-                        gpui_kit::rgb(0xE8722C).into(),
+                        colors.warning,
                         1.0 - split,
                         cx,
                     ))
             })
             .child(divider())
-            .child(ui::button::icon_button(
-                "table-copy",
-                Icon::new(AssetIcon::Copy)
-                    .with_size(px(16.))
-                    .text_color(colors.foreground)
-                    .into_any_element(),
-                colors,
-                cx.listener(|this, _, _, cx| {
-                    let mut text = this.columns.join("\t");
-                    for row in &this.rows {
-                        text.push('\n');
-                        text.push_str(&row.join("\t"));
-                    }
-                    cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(text));
-                    this.show_notice("已复制", cx);
-                }),
-            ))
             .child(
-                Button::new("table-export")
-                    .ghost()
-                    .with_size(gpui_kit::component::Size::Small)
-                    .tooltip("导出")
-                    .icon(
-                        Icon::new(AssetIcon::Download)
+                div().id("table-copy").omdb_tooltip(tr("复制表格")).child(
+                    ui::button::icon_button(
+                        "table-copy-button",
+                        Icon::new(AssetIcon::Copy)
                             .with_size(px(16.))
-                            .text_color(colors.foreground),
+                            .text_color(colors.foreground)
+                            .into_any_element(),
+                        colors,
+                        cx.listener(|this, _, _, cx| {
+                            let mut text = this.columns.join("\t");
+                            for row in &this.rows {
+                                text.push('\n');
+                                text.push_str(&row.join("\t"));
+                            }
+                            cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(text));
+                            this.show_notice(tr("已复制"), cx);
+                        }),
+                    ),
+                ),
+            )
+            .child(
+                div().id("table-export").omdb_tooltip(tr("导出到文件")).child(
+                    ui::button::icon_button_control(
+                        Button::new("table-export-button").icon(
+                            ui::icons::name::data_out()
+                                .with_size(px(16.))
+                                .text_color(colors.foreground),
+                        ),
+                        cx,
+                        colors,
                     )
                     .dropdown_menu_with_anchor(gpui_kit::Anchor::TopRight, {
                         let weak = cx.entity().downgrade();
                         move |menu, window, cx| {
-                            let mut menu = app_menu(menu, cx).min_w(px(190.));
+                            let mut menu = app_menu(menu, cx);
                             for format in ExportFormat::ALL {
                                 let weak = weak.clone();
-                                menu = menu.submenu(format.label(), window, cx, move |menu, _, _cx| {
-                                    let current = weak.clone();
-                                    let all = weak.clone();
-                                    menu.item(PopupMenuItem::new("当前页").on_click(move |_, _, cx| {
-                                        let _ = current.update(cx, |this, cx| {
-                                            this.export_table(format, false, cx)
-                                        });
-                                    }))
-                                    .item(PopupMenuItem::new("全部页").on_click(move |_, _, cx| {
-                                        let _ = all.update(cx, |this, cx| {
-                                            this.export_table(format, true, cx)
-                                        });
-                                    }))
-                                });
+                                menu = menu.submenu(
+                                    format.label(),
+                                    window,
+                                    cx,
+                                    move |menu, _, _cx| {
+                                        let current = weak.clone();
+                                        let all = weak.clone();
+                                        menu.item(PopupMenuItem::new(tr("当前页")).on_click(
+                                            move |_, _, cx| {
+                                                let _ = current.update(cx, |this, cx| {
+                                                    this.export_table(format, false, cx)
+                                                });
+                                            },
+                                        ))
+                                        .item(PopupMenuItem::new(tr("全部页")).on_click(
+                                            move |_, _, cx| {
+                                                let _ = all.update(cx, |this, cx| {
+                                                    this.export_table(format, true, cx)
+                                                });
+                                            },
+                                        ))
+                                    },
+                                );
                             }
                             menu
                         }
                     }),
+                ),
             )
-            .child(ui::button::icon_button(
-                "table-props",
-                Icon::new(AssetIcon::TableProperties)
-                    .with_size(px(16.))
-                    .text_color(colors.foreground)
-                    .into_any_element(),
-                colors,
-                cx.listener(|this, _, window, cx| this.toggle_props(window, cx)),
-            ))
+            // Import and export are one pair, so they are one widget at one
+            // size with mirrored arrows: data comes *down* into the table and
+            // goes *up* out of it.
+            .child(
+                div()
+                    .id("table-import")
+                    .omdb_tooltip(tr("从文件导入"))
+                    .child(ui::button::icon_button(
+                        "table-import-button",
+                        ui::icons::name::data_in()
+                            .with_size(px(16.))
+                            .text_color(colors.foreground)
+                            .into_any_element(),
+                        colors,
+                        cx.listener(|this, _, window, cx| this.open_import_wizard(window, cx)),
+                    )),
+            )
+            .child(
+                div().id("table-props").omdb_tooltip(tr("表属性")).child(
+                    ui::button::icon_button(
+                        "table-props-button",
+                        Icon::new(AssetIcon::TableProperties)
+                            .with_size(px(16.))
+                            .text_color(colors.foreground)
+                            .into_any_element(),
+                        colors,
+                        cx.listener(|this, _, window, cx| this.toggle_props(window, cx)),
+                    ),
+                ),
+            )
     }
 
     pub(crate) fn filter_field(
@@ -662,7 +672,7 @@ impl Omdbx {
             .child(
                 div()
                     .flex_none()
-                    .text_size(px(13.))
+                    .text_sm()
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(color)
                     .child(label),
@@ -680,24 +690,28 @@ impl Omdbx {
                             .pl(px(4.))
                             .items_center()
                             .overflow_hidden()
-                            .text_size(px(13.))
+                            .text_sm()
                             .font_family(mono.clone())
                             .children(sql_spans(value)),
                     )
                     .child(
-                        Input::new(state)
-                            .hide_text(true)
-                            .appearance(false)
-                            .bordered(false)
-                            .cleanable(true)
-                            .with_size(gpui_kit::component::Size::XSmall)
-                            .text_size(px(13.))
-                            .text_color(gpui_kit::transparent_black())
-                            .font_family(mono)
-                            .line_height(px(16.))
-                            .pt(px(5.))
-                            .pb(px(0.))
-                            .mt(px(1.)),
+                        // The input owns the caret and nothing else: the text
+                        // is painted by the spans above it, at the same size and
+                        // colour a text area would use. A row that centred the
+                        // input while its line box sat at the top put the caret
+                        // half a line above the text it belongs to.
+                        h_flex().h_full().items_center().child(
+                            Input::new(state)
+                                .hide_text(true)
+                                .appearance(false)
+                                .bordered(false)
+                                .cleanable(true)
+                                .with_size(gpui_kit::component::Size::XSmall)
+                                .text_sm()
+                                .text_color(gpui_kit::transparent_black())
+                                .font_family(mono)
+                                .line_height(px(16.)),
+                        ),
                     ),
             )
     }

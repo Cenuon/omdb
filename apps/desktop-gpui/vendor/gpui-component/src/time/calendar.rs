@@ -111,8 +111,8 @@ impl RenderOnce for Calendar {
                     _ => item,
                 };
                 item.map(|this| match size {
-                    Size::Small => this.size_7().rounded(cx.theme().radius / 2.),
-                    Size::Large => this.size_10().rounded(cx.theme().radius * 2.),
+                    Size::Small => this.size_7().rounded(cx.theme().radius),
+                    Size::Large => this.size_10().rounded(cx.theme().radius),
                     _ => this.size_8().rounded(cx.theme().radius),
                 })
                 .flex()

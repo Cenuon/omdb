@@ -38,7 +38,7 @@ class RepositoryTests(unittest.TestCase):
             ("header-backup", "backup", "mavenCentral { credentials(HttpHeaderCredentials) }", True, True),
             ("private-backup", "backup", "maven { name = 'privateFixture'; url = uri('https://private.invalid/maven/'); credentials(PasswordCredentials) }", True, False),
         ]
-        with tempfile.TemporaryDirectory(prefix="dbx-gradle-repositories-") as directory:
+        with tempfile.TemporaryDirectory(prefix="omdb-gradle-repositories-") as directory:
             root = Path(directory)
             for name, source, repositories, credentials, rejected in cases:
                 with self.subTest(name=name):
@@ -67,8 +67,8 @@ tasks.register('inspectRepository') {{
     }}
 }}
 """, encoding="utf-8")
-                    env = {**os.environ, "DBX_CI_GRADLE_ROOT": str(project.resolve()),
-                           "DBX_CI_GRADLE_SOURCE": source, "DBX_CI_GRADLE_PHASE": "acquire"}
+                    env = {**os.environ, "OMDB_CI_GRADLE_ROOT": str(project.resolve()),
+                           "OMDB_CI_GRADLE_SOURCE": source, "OMDB_CI_GRADLE_PHASE": "acquire"}
                     result = subprocess.run(
                         [str(self.gradle), "--no-daemon", "--console=plain", "--offline",
                          "--gradle-user-home", str(root / "home"), "--project-dir", str(project),
@@ -94,7 +94,7 @@ tasks.register('inspectRepository') {{
             def log_message(self, *_args):
                 pass
 
-        with tempfile.TemporaryDirectory(prefix="dbx-gradle-anonymous-") as directory:
+        with tempfile.TemporaryDirectory(prefix="omdb-gradle-anonymous-") as directory:
             root = Path(directory)
             artifact = root / "maven" / "fixture" / "example" / "1"
             artifact.mkdir(parents=True)
@@ -121,12 +121,12 @@ afterProject {{ project ->
     repository.allowInsecureProtocol = true
 }}
 """, encoding="utf-8")
-                env = {**os.environ, "DBX_CI_GRADLE_ROOT": str(root.resolve()),
-                       "DBX_CI_GRADLE_SOURCE": "backup", "DBX_CI_GRADLE_PHASE": "acquire"}
+                env = {**os.environ, "OMDB_CI_GRADLE_ROOT": str(root.resolve()),
+                       "OMDB_CI_GRADLE_SOURCE": "backup", "OMDB_CI_GRADLE_PHASE": "acquire"}
                 result = subprocess.run(
                     [str(self.gradle), "--no-daemon", "--console=plain", "--gradle-user-home", str(root / "home"),
                      "--project-dir", str(root), "--init-script", str(INIT), "--init-script", str(boundary),
-                     "dbxCiAcquireDependencies"],
+                     "omdbCiAcquireDependencies"],
                     cwd=ROOT, env=env, capture_output=True, text=True, timeout=120)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertIn("1 external artifacts", result.stdout)

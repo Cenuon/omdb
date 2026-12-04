@@ -1,5 +1,5 @@
 export function hostMessage(channel, message) {
-  return JSON.parse(JSON.stringify({ ...message, source: "dbx-host", version: 1, channel }));
+  return JSON.parse(JSON.stringify({ ...message, source: "omdb-host", version: 1, channel }));
 }
 
 export function pluginInitMessage(frame, locale, theme, permissions) {

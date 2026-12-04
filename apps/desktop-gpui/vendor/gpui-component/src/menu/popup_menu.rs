@@ -19,6 +19,15 @@ use std::rc::Rc;
 
 const CONTEXT: &str = "PopupMenu";
 
+/// omdb patch: the window frame's corner (kept in step with
+/// `ui::tokens::WINDOW_RADIUS`; this crate cannot depend on the app). A menu
+/// takes the same curve so a menu, the theme picker and the window frame read
+/// as one material instead of a card pasted over the window.
+const MENU_RADIUS: Pixels = px(13.);
+/// The items strip's padding (`p_1`). The row fills sit one inset inside the
+/// menu edge and stay concentric with [`MENU_RADIUS`].
+const MENU_ITEM_INSET: Pixels = px(4.);
+
 pub fn init(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("enter", Confirm { secondary: false }, Some(CONTEXT)),
@@ -357,7 +366,7 @@ impl PopupMenu {
             scrollable: false,
             scroll_handle: ScrollHandle::default(),
             external_link_icon: true,
-            size: Size::default(),
+            size: Size::Small,
             submenu_anchor: (Anchor::TopLeft, Pixels::ZERO),
             priority: gpui_base::POPUP_PRIORITY,
             _subscriptions: vec![],
@@ -740,6 +749,8 @@ impl PopupMenu {
         let parent_priority = self.priority;
         let parent_text_size = self.text_size;
         let parent_font_family = self.font_family.clone();
+        let parent_min_width = self.min_width;
+        let parent_max_width = self.max_width;
         submenu.update(cx, |view, _| {
             view.parent_menu = Some(parent_menu);
             view.priority = parent_priority + 1;
@@ -748,6 +759,16 @@ impl PopupMenu {
             }
             if view.font_family.is_none() {
                 view.font_family = parent_font_family;
+            }
+            // omdb patch: a submenu inherits the width a menu was given, the
+            // same way it inherits the type. Without this a styled menu opens a
+            // child card at its label's width, so the parent and the child of
+            // one menu are two cards of two different sizes.
+            if view.min_width.is_none() {
+                view.min_width = parent_min_width;
+            }
+            if view.max_width.is_none() {
+                view.max_width = parent_max_width;
             }
         });
 
@@ -1266,10 +1287,16 @@ impl PopupMenu {
             })
             .filter(|width| *width > Pixels::ZERO)
             .unwrap_or(bounds.size.width);
+        // The card's right edge sits this far outside the parent's, so the same
+        // 5px gap the right-hand case gets: 16 is the card's own inset (4) plus
+        // its inner padding (12), and reading flush against that is 5px more.
         let (anchor, left) = if bounds.right() + submenu_width > window.viewport_size().width {
-            (Anchor::TopRight, -px(16.))
+            (Anchor::TopRight, -px(21.))
         } else {
-            (Anchor::TopLeft, bounds.size.width - px(8.))
+            // The anchor sits on the item, which is inset by the card's edge
+            // and inner padding (4 + 12), so the menu's own width has to give
+            // that inset back before the 5px gap the reference shows.
+            (Anchor::TopLeft, bounds.size.width - px(11.))
         };
 
         let is_bottom_pos = bounds.origin.y + bounds.size.height > window.bounds().size.height;
@@ -1298,18 +1325,21 @@ impl PopupMenu {
 
         let selected = self.selected_index == Some(ix);
         const EDGE_PADDING: Pixels = px(4.);
-        const INNER_PADDING: Pixels = px(8.);
+        // omdb patch: the reference insets item text by 16px from the card.
+        const INNER_PADDING: Pixels = px(12.);
 
         let is_submenu = matches!(item, PopupMenuItem::Submenu { .. });
 
+        // omdb patch: the reference menu's rows are 24px at 13px text, and
+        // every menu in the app shares that pitch.
         let (item_height, radius) = match self.size {
-            Size::Small => (px(20.), options.radius.half()),
+            Size::Small => (px(25.), options.radius),
             _ => (px(26.), options.radius),
         };
 
         let this = MenuItemElement::new(ix)
             .relative()
-            .text_sm()
+            .text_size(px(14.))
             .when_some(self.text_size, |this, size| this.text_size(size))
             .when_some(self.font_family.clone(), |this, family| this.font_family(family))
             .py_0()
@@ -1347,13 +1377,15 @@ impl PopupMenu {
             );
 
         match item {
+            // omdb patch: a hairline rule with breathing room, as the
+            // reference draws its menu groups.
             PopupMenuItem::Separator => this
                 .h_auto()
                 .p_0()
-                .my_0p5()
+                .my(px(5.))
                 .mx_neg_1()
-                .border_b(px(2.))
-                .border_color(cx.theme().border)
+                .border_b(px(1.))
+                .border_color(cx.theme().tokens.table_row_border.color)
                 .disabled(true),
             PopupMenuItem::Label(label) => this.disabled(true).cursor_default().child(
                 h_flex()
@@ -1421,7 +1453,7 @@ impl PopupMenu {
                 .child(
                     h_flex()
                         .w_full()
-                        .gap_3()
+                        .gap_2()
                         .items_center()
                         .justify_between()
                         .when(!show_link_icon, |this| this.child(label.clone()))
@@ -1565,7 +1597,7 @@ impl Render for PopupMenu {
         let options = RenderOptions {
             has_left_icon,
             check_side: self.check_side,
-            radius: cx.theme().radius.min(px(8.)),
+            radius: MENU_RADIUS - MENU_ITEM_INSET,
         };
 
         v_flex()
@@ -1582,6 +1614,13 @@ impl Render for PopupMenu {
             .on_action(cx.listener(Self::dismiss))
             .on_mouse_down_out(cx.listener(Self::on_mouse_down_out))
             .popover_style(cx)
+            // omdb patch: a menu is the window's own plane and corner, not the
+            // library's near-white card — one material with the window behind
+            // it (the theme picker follows the same rule). `popover_style`
+            // still supplies the component's default shadow, and the backdrop
+            // frost on glass themes, since `background` is translucent there.
+            .bg(cx.theme().background)
+            .rounded(MENU_RADIUS)
             .text_color(cx.theme().popover_foreground)
             .relative()
             .occlude()

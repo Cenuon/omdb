@@ -1,5 +1,5 @@
 #!/bin/sh
-# Start the dbx-web sidecar for local development. The packaged app embeds and
+# Start the omdb-web sidecar for local development. The packaged app embeds and
 # manages its own sidecar, so this script is only needed for `cargo run`.
 set -eu
 cd "$(dirname "$0")/../.." || exit 1

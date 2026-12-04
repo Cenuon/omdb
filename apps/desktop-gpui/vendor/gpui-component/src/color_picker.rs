@@ -784,7 +784,7 @@ impl ColorPickerButton {
                     .flex_shrink_0()
                     .border_1()
                     .border_color(cx.theme().input)
-                    .rounded(cx.theme().radius / 2.)
+                    .rounded(cx.theme().radius)
                     .map(|this| match self.size {
                         Size::XSmall => this.size_3(),
                         Size::Small => this.size_3p5(),

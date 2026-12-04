@@ -4,7 +4,7 @@ use crate::{ActiveTheme, Sizable, Size};
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, Global, Hsla, IntoElement, Pixels, Radians,
     Render, RenderOnce, SharedString, StyleRefinement, Styled, Svg, Transformation, Window,
-    prelude::FluentBuilder as _, svg,
+    prelude::FluentBuilder as _, px, svg,
 };
 pub use gpui_kit_assets::IconNamed;
 
@@ -211,8 +211,13 @@ impl Icon {
     }
 
     fn into_svg(self, text_size: Pixels, fallback_color: Hsla) -> Svg {
+        self.into_svg_scaled(text_size, fallback_color, 1.)
+    }
+
+    fn into_svg_scaled(self, text_size: Pixels, fallback_color: Hsla, scale: f32) -> Svg {
         let text_color = self.text_color.unwrap_or(fallback_color);
         let has_base_size = self.style.size.width.is_some() || self.style.size.height.is_some();
+        let scaled = |value: f32| px(value * scale);
 
         svg()
             .map(|mut this| {
@@ -221,13 +226,13 @@ impl Icon {
             })
             .flex_shrink_0()
             .text_color(text_color)
-            .when(!has_base_size, |this| this.size(text_size))
+            .when(!has_base_size, |this| this.size(scaled(text_size.as_f32())))
             .when_some(self.size, |this, size| match size {
-                Size::Size(px) => this.size(px),
-                Size::XSmall => this.size_3(),
-                Size::Small => this.size_3p5(),
-                Size::Medium => this.size_4(),
-                Size::Large => this.size_6(),
+                Size::Size(value) => this.size(scaled(value.as_f32())),
+                Size::XSmall => this.size(scaled(12.)),
+                Size::Small => this.size(scaled(14.)),
+                Size::Medium => this.size(scaled(16.)),
+                Size::Large => this.size(scaled(24.)),
             })
             .map(|this| match self.source {
                 IconSource::Path(path) => this.path(path),
@@ -259,9 +264,11 @@ impl Sizable for Icon {
 
 impl RenderOnce for Icon {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let text_size = window.text_style().font_size.to_pixels(window.rem_size());
-        self.resolved(cx)
-            .into_svg(text_size, window.text_style().color)
+        self.resolved(cx).into_svg_scaled(
+            px(16.),
+            window.text_style().color,
+            (window.rem_size().as_f32() / 16.).max(0.1),
+        )
     }
 }
 
@@ -273,10 +280,11 @@ impl From<Icon> for AnyElement {
 
 impl Render for Icon {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let text_size = window.text_style().font_size.to_pixels(window.rem_size());
-        self.clone()
-            .resolved(cx)
-            .into_svg(text_size, cx.theme().foreground)
+        self.clone().resolved(cx).into_svg_scaled(
+            px(16.),
+            cx.theme().foreground,
+            (window.rem_size().as_f32() / 16.).max(0.1),
+        )
     }
 }
 

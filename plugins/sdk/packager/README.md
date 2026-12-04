@@ -1,16 +1,16 @@
-# dbx-plugin-packager
+# omdb-plugin-packager
 
-Builds an unsigned `.dbxp` candidate from a staged plugin directory and signs an already-reviewed candidate as a separate repository operation.
+Builds an unsigned `.omdbp` candidate from a staged plugin directory and signs an already-reviewed candidate as a separate repository operation.
 
 ## Usage
 
 ```bash
 cargo run --release \
   --manifest-path plugins/sdk/packager/Cargo.toml \
-  -- path/to/stage path/to/vendor.example-1.0.0-darwin-arm64.dbxp \
+  -- path/to/stage path/to/vendor.example-1.0.0-darwin-arm64.omdbp \
   --artifact-metadata path/to/vendor.example-1.0.0-darwin-arm64.artifact.json \
   --target darwin-arm64 \
-  --artifact-url vendor.example-1.0.0-darwin-arm64.dbxp
+  --artifact-url vendor.example-1.0.0-darwin-arm64.omdbp
 ```
 
 The stage directory must contain `manifest.json` and the current-platform files referenced by the manifest. The packager:
@@ -24,14 +24,14 @@ The stage directory must contain `manifest.json` and the current-platform files 
 - optionally writes candidate artifact metadata containing the target, URL, package SHA-256, and size;
 - writes through a temporary file so a failed build does not truncate the previous package.
 
-Use `--target universal` only when the same `.dbxp` is valid on every DBX target. This is normally appropriate for frontend-only plugins. When a catalog contains both an exact platform artifact and `universal`, DBX selects the exact artifact first.
+Use `--target universal` only when the same `.omdbp` is valid on every Omdb target. This is normally appropriate for frontend-only plugins. When a catalog contains both an exact platform artifact and `universal`, Omdb selects the exact artifact first.
 
 The generated metadata has the shape expected by marketplace catalog v1:
 
 ```json
 {
   "target": "darwin-arm64",
-  "url": "vendor.example-1.0.0-darwin-arm64.dbxp",
+  "url": "vendor.example-1.0.0-darwin-arm64.omdbp",
   "sha256": "...",
   "size": 123456
 }
@@ -39,23 +39,23 @@ The generated metadata has the shape expected by marketplace catalog v1:
 
 ## Repository signing
 
-Only a repository operator should sign packages. Plugin authors submit unsigned candidates. `DBX_PLUGIN_SIGNING_KEY` is a base64-encoded 32-byte Ed25519 repository private-key seed, and `--key-id` identifies the corresponding repository public key in DBX's trust store.
+Only a repository operator should sign packages. Plugin authors submit unsigned candidates. `OMDB_PLUGIN_SIGNING_KEY` is a base64-encoded 32-byte Ed25519 repository private-key seed, and `--key-id` identifies the corresponding repository public key in Omdb's trust store.
 
 ```bash
-DBX_PLUGIN_SIGNING_KEY="..." \
+OMDB_PLUGIN_SIGNING_KEY="..." \
 cargo run --release \
   --manifest-path plugins/sdk/packager/Cargo.toml \
-  -- sign path/to/vendor.example-1.0.0-darwin-arm64.unsigned.dbxp path/to/vendor.example-1.0.0-darwin-arm64.dbxp \
+  -- sign path/to/vendor.example-1.0.0-darwin-arm64.unsigned.omdbp path/to/vendor.example-1.0.0-darwin-arm64.omdbp \
   --key-id vendor-release \
   --artifact-metadata path/to/vendor.example-1.0.0-darwin-arm64.artifact.json \
   --target darwin-arm64 \
-  --artifact-url https://plugins.example.com/vendor.example-1.0.0-darwin-arm64.dbxp
+  --artifact-url https://plugins.example.com/vendor.example-1.0.0-darwin-arm64.omdbp
 ```
 
 The signing command validates the existing archive, rejects symlinks, duplicate entries, invalid checksums, path traversal, oversized content, and pre-existing `signature.json`, then appends the repository signature and computes metadata for the final signed bytes.
 
-Keep the private seed in protected repository-signing CI. Set `DBX_PLUGIN_SIGNING_PUBLIC_KEY` there as well to make the packager reject a private key that does not derive the configured repository public key. Publish the Base64 32-byte public key through an independent trusted channel. Do not give the official repository key to plugin authors.
+Keep the private seed in protected repository-signing CI. Set `OMDB_PLUGIN_SIGNING_PUBLIC_KEY` there as well to make the packager reject a private key that does not derive the configured repository public key. Publish the Base64 32-byte public key through an independent trusted channel. Do not give the official repository key to plugin authors.
 
 ## GitHub Releases
 
-`../../templates/github/plugin-release.yml` is a caller template for DBX's reusable multi-platform author workflow. It uploads unsigned `.dbxp` candidates and publishes merged `release-candidates.json` metadata for review. Repository signing happens later in protected repository infrastructure.
+`../../templates/github/plugin-release.yml` is a caller template for Omdb's reusable multi-platform author workflow. It uploads unsigned `.omdbp` candidates and publishes merged `release-candidates.json` metadata for review. Repository signing happens later in protected repository infrastructure.

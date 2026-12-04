@@ -10,20 +10,20 @@ const installer = resolve("docs/public/install-mcp.sh");
 const platforms = ["darwin-arm64", "darwin-x64", "linux-arm64-gnu", "linux-x64-gnu"];
 
 function fixture(context, platform = "darwin-arm64") {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "dbx-mcp-test-")));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "omdb-mcp-test-")));
   context.after(() => rmSync(root, { recursive: true, force: true }));
-  const home = join(root, "DBX User's 中文");
+  const home = join(root, "Omdb User's 中文");
   const mocks = join(root, "mocks");
   const source = join(root, "source");
   mkdirSync(home);
   mkdirSync(mocks);
   mkdirSync(join(source, "package/bin"), { recursive: true });
-  const binary = join(source, "package/bin/dbx-mcp");
-  writeFileSync(binary, "#!/bin/sh\nprintf 'dbx-mcp 0.4.96\\n'\n", { mode: 0o755 });
-  copyFileSync(binary, join(source, "dbx-mcp"));
+  const binary = join(source, "package/bin/omdb-mcp");
+  writeFileSync(binary, "#!/bin/sh\nprintf 'omdb-mcp 0.4.96\\n'\n", { mode: 0o755 });
+  copyFileSync(binary, join(source, "omdb-mcp"));
   for (const [archive, member] of [
-    ["npm.tgz", "package/bin/dbx-mcp"],
-    ["github.tar.gz", "dbx-mcp"],
+    ["npm.tgz", "package/bin/omdb-mcp"],
+    ["github.tar.gz", "omdb-mcp"],
   ]) {
     const result = spawnSync("tar", ["-czf", join(root, archive), "-C", source, member]);
     assert.equal(result.status, 0, result.stderr.toString());
@@ -47,16 +47,16 @@ function fixture(context, platform = "darwin-arm64") {
       { ref: "refs/tags/packages-v0.4.10", object: {} },
     ]),
   );
-  writeFileSync(join(root, "SHA256SUMS"), `${checksum}  dbx-mcp-${platform}.tar.gz\n`);
+  writeFileSync(join(root, "SHA256SUMS"), `${checksum}  omdb-mcp-${platform}.tar.gz\n`);
   const routes = {};
   for (const registry of ["https://registry.npmjs.org", "https://registry.npmmirror.com"]) {
-    routes[`${registry}/@dbx-app/mcp-server/latest`] = "latest.json";
-    routes[`${registry}/@dbx-app/mcp-${platform}/0.4.96`] = "metadata.json";
-    routes[`${registry}/@dbx-app/mcp-${platform}/-/mcp-${platform}-0.4.96.tgz`] = "npm.tgz";
+    routes[`${registry}/@omdb-app/mcp-server/latest`] = "latest.json";
+    routes[`${registry}/@omdb-app/mcp-${platform}/0.4.96`] = "metadata.json";
+    routes[`${registry}/@omdb-app/mcp-${platform}/-/mcp-${platform}-0.4.96.tgz`] = "npm.tgz";
   }
   routes["https://api.github.com/repos/t8y2/dbx/git/matching-refs/tags/packages-v"] = "refs.json";
   routes["https://github.com/t8y2/dbx/releases/download/packages-v0.4.96/SHA256SUMS"] = "SHA256SUMS";
-  routes[`https://github.com/t8y2/dbx/releases/download/packages-v0.4.96/dbx-mcp-${platform}.tar.gz`] = "github.tar.gz";
+  routes[`https://github.com/t8y2/dbx/releases/download/packages-v0.4.96/omdb-mcp-${platform}.tar.gz`] = "github.tar.gz";
   writeFileSync(join(root, "routes.json"), JSON.stringify(routes));
   writeFileSync(
     join(mocks, "curl"),
@@ -80,22 +80,22 @@ fs.copyFileSync(path.join(root, routes[url]), args[args.indexOf('-o') + 1]);
     `#!${process.execPath}
 const args = process.argv.slice(2);
 const mode = process.env.SIGNATURE_MODE || 'valid';
-const requirement = 'identifier "com.dbx.app.mcp" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = "TVDM965TDL"';
+const requirement = 'identifier "com.omdb.app.mcp" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = "TVDM965TDL"';
 if (process.env.FIXTURE_PLATFORM.startsWith('linux')) process.exit(99);
 if (args[0] === '--verify') {
   if (!args.includes('--strict') || !args.includes('--all-architectures') || args[args.indexOf('-R') + 1] !== '=' + requirement) process.exit(98);
   process.exit(['unsigned', 'adhoc', 'wrong-team', 'wrong-id', 'tampered'].includes(mode) ? 1 : 0);
 }
 if (args[0] !== '--display') process.exit(97);
-console.error('Identifier=com.dbx.app.mcp');
+console.error('Identifier=com.omdb.app.mcp');
 console.error('TeamIdentifier=TVDM965TDL');
 console.error('Timestamp=' + (mode === 'no-timestamp' ? 'none' : 'Oct 3, 2026'));
 console.error('designated => ' + (mode === 'hash-bound' ? 'cdhash H"' + 'ab'.repeat(20) + '"' : requirement.replaceAll('exists', '/* exists */')));
 `,
     { mode: 0o755 },
   );
-  const installedBinary = join(home, ".dbx/bin/dbx-mcp");
-  const marker = join(home, ".dbx/bin/.dbx-mcp-version");
+  const installedBinary = join(home, ".omdb/bin/omdb-mcp");
+  const marker = join(home, ".omdb/bin/.omdb-mcp-version");
   const run = (extra = {}) =>
     spawnSync("sh", [installer], {
       env: { ...process.env, HOME: home, SHELL: "/bin/zsh", ZDOTDIR: home, PATH: `${mocks}:${process.env.PATH}`, FIXTURE: root, FIXTURE_PLATFORM: platform, ...extra },
@@ -110,16 +110,16 @@ for (const platform of platforms) {
     const setup = fixture(context, platform);
     const result = setup.run();
     assert.equal(result.status, 0, result.stderr);
-    assert.equal(spawnSync(setup.binary, ["--version"], { encoding: "utf8" }).stdout.trim(), "dbx-mcp 0.4.96");
+    assert.equal(spawnSync(setup.binary, ["--version"], { encoding: "utf8" }).stdout.trim(), "omdb-mcp 0.4.96");
     assert.equal(readFileSync(setup.marker, "utf8"), "0.4.96\n");
     const json = JSON.parse(result.stdout.split("\n").find((line) => line.startsWith('{"mcpServers"')));
-    assert.equal(json.mcpServers.dbx.command, setup.binary);
+    assert.equal(json.mcpServers.omdb.command, setup.binary);
     const tomlCommand = result.stdout
       .split("\n")
       .find((line) => line.startsWith("command = "))
       .slice(10);
     assert.equal(JSON.parse(tomlCommand), setup.binary);
-    assert.deepEqual(readdirSync(join(setup.home, ".dbx/bin")).sort(), [".dbx-mcp-version", "dbx-mcp"]);
+    assert.deepEqual(readdirSync(join(setup.home, ".omdb/bin")).sort(), [".omdb-mcp-version", "omdb-mcp"]);
   });
 }
 
@@ -129,16 +129,16 @@ test("rerun is idempotent, binary version precedes marker, legacy marker enables
   writeFileSync(setup.marker, "0.4.95\n");
   const unchanged = setup.run();
   assert.equal(unchanged.status, 0, unchanged.stderr);
-  assert.match(unchanged.stdout, /dbx-mcp 0.4.96 already up to date/);
+  assert.match(unchanged.stdout, /omdb-mcp 0.4.96 already up to date/);
   assert.equal(readFileSync(setup.marker, "utf8"), "0.4.95\n");
-  writeFileSync(setup.binary, "#!/bin/sh\nprintf 'dbx-mcp 0.4.96\\n'\nexit 1\n");
+  writeFileSync(setup.binary, "#!/bin/sh\nprintf 'omdb-mcp 0.4.96\\n'\nexit 1\n");
   const updated = setup.run();
   assert.equal(updated.status, 0, updated.stderr);
-  assert.match(updated.stdout, /Installed dbx-mcp 0.4.96/);
+  assert.match(updated.stdout, /Installed omdb-mcp 0.4.96/);
   assert.equal(readFileSync(setup.marker, "utf8"), "0.4.96\n");
   writeFileSync(setup.binary, "#!/bin/sh\nexit 1\n");
   assert.match(setup.run().stdout, /already up to date/);
-  assert.equal(readFileSync(join(setup.home, ".zshrc"), "utf8").match(/# added by dbx installer/g).length, 1);
+  assert.equal(readFileSync(join(setup.home, ".zshrc"), "utf8").match(/# added by omdb installer/g).length, 1);
 });
 
 for (const [name, failUrl, expected] of [
@@ -163,7 +163,7 @@ test("download fallback retains the version selected by npmjs", (context) => {
 test("an older mirror version cannot downgrade an existing native installation", (context) => {
   const setup = fixture(context);
   assert.equal(setup.run().status, 0);
-  const newer = "#!/bin/sh\nprintf 'dbx-mcp 0.4.97\\n'\n";
+  const newer = "#!/bin/sh\nprintf 'omdb-mcp 0.4.97\\n'\n";
   writeFileSync(setup.binary, newer);
   writeFileSync(setup.marker, "0.4.97\n");
   const result = setup.run({ FAIL_URL: "registry\\.npmjs\\.org" });
@@ -188,7 +188,7 @@ test("offline exits with one concise error and preserves the existing installati
 for (const source of ["npm", "github"]) {
   test(`rejects ${source} checksum mismatch without replacing anything`, (context) => {
     const setup = fixture(context);
-    mkdirSync(join(setup.home, ".dbx/bin"), { recursive: true });
+    mkdirSync(join(setup.home, ".omdb/bin"), { recursive: true });
     writeFileSync(setup.binary, "#!/bin/sh\nexit 1\n", { mode: 0o755 });
     writeFileSync(setup.marker, "0.4.95\n");
     const original = readFileSync(setup.binary);
@@ -206,8 +206,8 @@ for (const platform of ["darwin-arm64", "darwin-x64"]) {
   for (const mode of ["unsigned", "adhoc", "wrong-team", "wrong-id", "tampered", "hash-bound", "no-timestamp"]) {
     test(`rejects ${mode} macOS signature before replacing an installation: ${platform}`, (context) => {
       const setup = fixture(context, platform);
-      mkdirSync(join(setup.home, ".dbx/bin"), { recursive: true });
-      const original = "#!/bin/sh\nprintf 'dbx-mcp 0.4.95\\n'\n";
+      mkdirSync(join(setup.home, ".omdb/bin"), { recursive: true });
+      const original = "#!/bin/sh\nprintf 'omdb-mcp 0.4.95\\n'\n";
       writeFileSync(setup.binary, original, { mode: 0o755 });
       writeFileSync(setup.marker, "0.4.95\n");
       const result = setup.run({ SIGNATURE_MODE: mode });
@@ -216,32 +216,32 @@ for (const platform of ["darwin-arm64", "darwin-x64"]) {
       assert.equal(readFileSync(setup.binary, "utf8"), original);
       assert.equal(readFileSync(setup.marker, "utf8"), "0.4.95\n");
       assert.ok(!existsSync(join(setup.home, ".zshrc")));
-      assert.ok(!readdirSync(join(setup.home, ".dbx/bin")).some((name) => name.startsWith(".dbx-mcp-install.")));
+      assert.ok(!readdirSync(join(setup.home, ".omdb/bin")).some((name) => name.startsWith(".omdb-mcp-install.")));
     });
   }
 }
 
 test("stale marker without binary reinstalls, and bash users get migration guidance", (context) => {
   const setup = fixture(context);
-  mkdirSync(join(setup.home, ".dbx/bin"), { recursive: true });
+  mkdirSync(join(setup.home, ".omdb/bin"), { recursive: true });
   writeFileSync(setup.marker, "0.4.96\n");
-  writeFileSync(join(setup.mocks, "dbx-mcp-server"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  writeFileSync(join(setup.mocks, "omdb-mcp-server"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
   const result = setup.run({ SHELL: "/bin/bash" });
   assert.equal(result.status, 0, result.stderr);
   assert.ok(existsSync(setup.binary));
   assert.ok(existsSync(join(setup.home, ".bash_profile")));
-  assert.match(result.stdout, /npm rm -g @dbx-app\/mcp-server/);
+  assert.match(result.stdout, /npm rm -g @omdb-app\/mcp-server/);
 });
 
 test("formula generator validates all hashes and both publishing workflows invoke it", (context) => {
   const setup = fixture(context);
   const sums = join(setup.root, "formula-sums");
-  const output = join(setup.root, "dbx-mcp.rb");
-  writeFileSync(sums, platforms.map((platform) => `${"a".repeat(64)}  dbx-mcp-${platform}.tar.gz`).join("\n"));
+  const output = join(setup.root, "omdb-mcp.rb");
+  writeFileSync(sums, platforms.map((platform) => `${"a".repeat(64)}  omdb-mcp-${platform}.tar.gz`).join("\n"));
   const generate = () => spawnSync(process.execPath, [".github/scripts/render-mcp-formula.mjs", "0.4.96", sums, output], { encoding: "utf8" });
   assert.equal(generate().status, 0);
   const formula = readFileSync(output, "utf8");
-  assert.match(formula, /bin.install "dbx-mcp"/);
+  assert.match(formula, /bin.install "omdb-mcp"/);
   assert.doesNotMatch(formula, /__[A-Z_]+__/);
   assert.equal((formula.match(/sha256 /g) ?? []).length, 4);
   writeFileSync(sums, "invalid");
@@ -255,6 +255,6 @@ test("formula generator validates all hashes and both publishing workflows invok
     assert.notEqual(renderIndex, -1);
     assert.ok(checkoutIndex < renderIndex);
     assert.match(text, /render-mcp-formula.mjs/);
-    assert.match(text, /git add .*Formula\/dbx-mcp.rb/);
+    assert.match(text, /git add .*Formula\/omdb-mcp.rb/);
   }
 });

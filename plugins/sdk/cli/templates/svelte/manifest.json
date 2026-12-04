@@ -8,7 +8,7 @@
   "description": "{{DESCRIPTION_JSON}}",
   "icon": "assets/plugin.svg",
   "permissions": ["host.ai"],
-  "engines": { "dbx": ">=0.5.68", "host_api": "1" },
+  "engines": { "omdb": ">=0.5.68", "host_api": "1" },
   "entrypoints": { "ui": { "root": "ui", "entry": "ui/index.html" } },
   "contributions": [
     {

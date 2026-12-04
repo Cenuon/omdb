@@ -185,10 +185,26 @@ impl<T: Styled + Sized> ThemeStyled for T {
 
     fn popover_style(self, cx: &App) -> Self {
         let theme = cx.theme();
-        // No border: the edge is the ring inside `popover_shadow`, which is how
-        // shadcn draws it and the only way the shadow can show through it.
+        // omdb patch: a translucent popover tint means the glass theme is on.
+        // Frost what is beneath it and use a hairline instead of a drop
+        // shadow, which would otherwise darken the frost through the tint.
+        if theme.popover.a < 1.0 {
+            return self
+                .bg(theme.popover)
+                .text_color(theme.popover_foreground)
+                .border_1()
+                .border_color(theme.border)
+                .backdrop_blur(px(16.))
+                .rounded(theme.radius);
+        }
+        // omdb patch: the reference draws a hairline edge on every card
+        // instead of relying on the shadow ring alone.
         self.bg(theme.popover)
             .text_color(theme.popover_foreground)
+            // No border: the edge is the ring inside `popover_shadow`. Drawing
+            // both would put two hairlines side by side, which reads as one
+            // thick frame — the ring composites over the shadow, a border
+            // cannot.
             .shadow(popover_shadow(popover_ring(cx), 1.))
             .rounded(theme.radius)
     }

@@ -14,14 +14,14 @@ export FOLLOW
 export CONFIRM
 
 help:
-	@printf '%s\n' 'DBX development targets:'
+	@printf '%s\n' 'Omdb development targets:'
 	@printf '%s\n' ''
 	@printf '%s\n' 'App:'
-	@printf '  %-23s %s\n' 'make' 'Start the dbx-web backend and the GPUI desktop app'
-	@printf '  %-23s %s\n' 'make dev' 'Start the dbx-web backend and the GPUI desktop app'
-	@printf '  %-23s %s\n' 'make dev-backend' 'Start the dbx-web backend only (127.0.0.1:4225)'
-	@printf '  %-23s %s\n' 'make build-backend' 'Build the dbx-web release binary'
-	@printf '  %-23s %s\n' 'make build' 'Build the dbx-web backend and the GPUI app'
+	@printf '  %-23s %s\n' 'make' 'Start the omdb-web backend and the GPUI desktop app'
+	@printf '  %-23s %s\n' 'make dev' 'Start the omdb-web backend and the GPUI desktop app'
+	@printf '  %-23s %s\n' 'make dev-backend' 'Start the omdb-web backend only (127.0.0.1:4225)'
+	@printf '  %-23s %s\n' 'make build-backend' 'Build the omdb-web release binary'
+	@printf '  %-23s %s\n' 'make build' 'Build the omdb-web backend and the GPUI app'
 	@printf '  %-23s %s\n' 'make package-macos' 'Build a macOS .app, .dmg, and zip'
 	@printf '  %-23s %s\n' 'make clean' 'Remove local Rust build artifacts and caches'
 	@printf '%s\n' ''
@@ -31,7 +31,7 @@ help:
 	@printf '%s\n' ''
 	@printf '%s\n' 'Database test environments:'
 	@printf '  %-23s %s\n' 'make db-list' 'List available database versions'
-	@printf '  %-23s %s\n' 'make db DB=mysql@8.4' 'Start and print DBX connection fields'
+	@printf '  %-23s %s\n' 'make db DB=mysql@8.4' 'Start and print Omdb connection fields'
 	@printf '  %-23s %s\n' 'make db-verify DB=mysql@8.4' 'Start and run smoke checks'
 	@printf '  %-23s %s\n' 'make db-down DB=mysql@8.4' 'Stop an environment'
 	@printf '  %-23s %s\n' 'make db-reset DB=mysql@8.4 CONFIRM=1' 'Delete containers and data'
@@ -40,7 +40,7 @@ help:
 	@printf '%s\n' ''
 
 build-backend:
-	cargo build --release -p dbx-web --no-default-features --features duckdb-sidecar,dynamodb,mq-admin,dbx-core/sqlite-bundled
+	cargo build --release -p omdb-web --no-default-features --features duckdb-sidecar,dynamodb,mq-admin,omdb-core/sqlite-bundled
 
 dev: build-backend
 	sh $(GPUI_DIR)/dev.sh

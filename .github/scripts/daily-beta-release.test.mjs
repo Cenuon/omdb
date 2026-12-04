@@ -9,7 +9,7 @@ const workflow = readFileSync(new URL("../workflows/daily-beta-release.yml", imp
 const script = workflow.match(/        run: \|\n((?:          [^\n]*\n|\n)*)/)[1].replace(/^ {10}/gm, "");
 
 function runDaily(options = {}) {
-  const root = mkdtempSync(join(tmpdir(), "dbx-daily-beta-test-"));
+  const root = mkdtempSync(join(tmpdir(), "omdb-daily-beta-test-"));
   const statePath = join(root, "state.json");
   const gh = join(root, "gh");
   writeFileSync(statePath, JSON.stringify({ calls: [] }));
@@ -51,7 +51,7 @@ process.exit(1);
       ...process.env,
       PATH: `${root}:${process.env.PATH}`,
       MOCK_GH_STATE: statePath,
-      GITHUB_REPOSITORY: "example/dbx",
+      GITHUB_REPOSITORY: "example/omdb",
       GITHUB_SHA: "a".repeat(40),
       REQUESTED_BASE_VERSION: "0.6.60",
       FORCE_BUILD: "",

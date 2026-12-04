@@ -1,53 +1,90 @@
 use super::*;
+use gpui_kit::component::WindowExt as _;
 
-impl Omdbx {
+impl Omdb {
     pub(crate) fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let language = load_language();
+        let initial_settings = crate::load_settings();
+        let language_choice = initial_settings.language.clone();
+        let language = crate::resolved_language(&language_choice);
         gpui_kit::component::set_locale(&language);
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder("搜索连接或表"));
-        let table_where = cx.new(|cx| InputState::new(window, cx));
-        let table_order = cx.new(|cx| InputState::new(window, cx));
-        cx.subscribe(&table_where, |this, state, event: &InputEvent, cx| match event {
-            InputEvent::Change => {
-                this.where_value = state.read(cx).value().to_string();
-                this.where_selected = 0;
-                if !this.where_suppress_open {
-                    this.where_open = true;
-                }
-                cx.notify();
+        cx.observe_window_appearance(window, |this, window, cx| {
+            if this.theme == crate::theme::ThemeChoice::System && this.theme_name.is_none() {
+                let system_is_light = matches!(
+                    window.appearance(),
+                    gpui_kit::WindowAppearance::Light | gpui_kit::WindowAppearance::VibrantLight
+                );
+                crate::theme::apply(crate::theme::ThemeChoice::System, system_is_light, cx);
+                crate::theme::apply_to_window(
+                    crate::theme::ThemeChoice::System,
+                    system_is_light,
+                    window,
+                );
+                let applied = crate::theme::ThemeChoice::System.theme(system_is_light);
+                cx.defer(move |cx| crate::theme::apply_background_to_all(&applied, cx));
+                window.refresh();
+                cx.refresh_windows();
             }
-            InputEvent::Focus => {
-                this.where_open = true;
-                this.where_selected = 0;
-                cx.notify();
-            }
-            InputEvent::Blur => {
-                this.where_open = false;
-                cx.notify();
-            }
-            _ => {}
         })
         .detach();
-        cx.subscribe(&table_order, |this, state, event: &InputEvent, cx| match event {
-            InputEvent::Change => {
-                this.order_value = state.read(cx).value().to_string();
-                this.order_selected = 0;
-                if !this.order_suppress_open {
-                    this.order_open = true;
-                }
+        let search =
+            cx.new(|cx| InputState::new(window, cx).placeholder(tr("筛选查询和对象...")));
+        let theme_search =
+            cx.new(|cx| InputState::new(window, cx).placeholder(tr("选择主题…")));
+        cx.subscribe(&theme_search, |_, _, event: &InputEvent, cx| {
+            if matches!(event, InputEvent::Change) {
                 cx.notify();
             }
-            InputEvent::Focus => {
-                this.order_open = true;
-                this.order_selected = 0;
-                cx.notify();
-            }
-            InputEvent::Blur => {
-                this.order_open = false;
-                cx.notify();
-            }
-            _ => {}
         })
+        .detach();
+        let table_where = cx.new(|cx| InputState::new(window, cx));
+        let table_order = cx.new(|cx| InputState::new(window, cx));
+        cx.subscribe(
+            &table_where,
+            |this, state, event: &InputEvent, cx| match event {
+                InputEvent::Change => {
+                    this.where_value = state.read(cx).value().to_string();
+                    this.where_selected = 0;
+                    if !this.where_suppress_open {
+                        this.where_open = true;
+                    }
+                    cx.notify();
+                }
+                InputEvent::Focus => {
+                    this.where_open = true;
+                    this.where_selected = 0;
+                    cx.notify();
+                }
+                InputEvent::Blur => {
+                    this.where_open = false;
+                    cx.notify();
+                }
+                _ => {}
+            },
+        )
+        .detach();
+        cx.subscribe(
+            &table_order,
+            |this, state, event: &InputEvent, cx| match event {
+                InputEvent::Change => {
+                    this.order_value = state.read(cx).value().to_string();
+                    this.order_selected = 0;
+                    if !this.order_suppress_open {
+                        this.order_open = true;
+                    }
+                    cx.notify();
+                }
+                InputEvent::Focus => {
+                    this.order_open = true;
+                    this.order_selected = 0;
+                    cx.notify();
+                }
+                InputEvent::Blur => {
+                    this.order_open = false;
+                    cx.notify();
+                }
+                _ => {}
+            },
+        )
         .detach();
         cx.subscribe(&search, |this, state, event: &InputEvent, cx| match event {
             InputEvent::Change => {
@@ -64,34 +101,12 @@ impl Omdbx {
             _ => {}
         })
         .detach();
-        let (connections, error) = match fetch_connections() {
-            Ok(list) => (list, None),
-            Err(message) => (Vec::new(), Some(message)),
-        };
-        let sidebar_layout_root = crate::connections::load_sidebar_layout_root();
-        let sidebar: OmdbxSidebarSettings = sidebar_layout_root
-            .get("omdbx")
-            .cloned()
-            .and_then(|value| serde_json::from_value(value).ok())
-            .unwrap_or_default();
-        let mut connection_profiles = sidebar.profiles;
-        let profiles_seeded = crate::connections::ensure_default_connection_profiles(
-            &connections,
-            &mut connection_profiles,
-        );
-        // open the first connection straight away, like the Electron build does
-        let mut open_connections = HashSet::new();
-        let mut databases = HashMap::new();
-        if let Some(first) = connections.first() {
-            if let Ok(list) = fetch_databases(&first.id) {
-                databases.insert(first.id.clone(), list);
-                open_connections.insert(first.id.clone());
-            }
-        } else if error.is_none() {
-            // no connections saved yet
-        }
+        // The layout lives in omdb-core storage. Load it with the connection list
+        // below rather than holding the first frame up on another request.
+        let sidebar_layout_root = serde_json::json!({});
+        let sidebar = OmdbSidebarSettings::default();
         let mut this = Self {
-            connections,
+            connections: Vec::new(),
             open_folders: sidebar
                 .folders
                 .iter()
@@ -99,28 +114,37 @@ impl Omdbx {
                 .collect(),
             folders: sidebar.folders,
             stars: sidebar.stars,
-            connection_profiles,
+            connection_profiles: sidebar.profiles,
             active_profiles: sidebar.active_profiles,
             sidebar_layout_root,
             show_empty_databases: sidebar.show_empty_databases,
             database_has_tables: HashMap::new(),
-            error,
-            open_connections,
-            databases,
+            table_sizes: HashMap::new(),
+            error: None,
+            open_connections: HashSet::new(),
+            databases: HashMap::new(),
             open_databases: HashSet::new(),
             tables: HashMap::new(),
+            database_objects: HashMap::new(),
+            selected: None,
             tabs: Vec::new(),
             active: None,
             columns: Vec::new(),
             rows: Vec::new(),
             loading: false,
+            load_epoch: 0,
             running_query: None,
             cancel_requested: None,
             grid: None,
+            table_results: HashMap::new(),
             queries: Vec::new(),
             active_query: None,
             next_query: 0,
             show_query: false,
+            import_wizard: None,
+            import_window: None,
+            pending_initial: None,
+            detached: false,
             schemas: HashMap::new(),
             result_tab: ResultTab::Results,
             query_info: None,
@@ -129,8 +153,11 @@ impl Omdbx {
             query_bounds: Rc::new(Cell::new(Default::default())),
             query_connection_open: false,
             query_database_open: false,
-            query_schema_open: false,
+            query_table_open: false,
             search,
+            theme_search,
+            theme_picker_open: false,
+            pending_approvals: Vec::new(),
             filter: String::new(),
             sidebar_open: true,
             notice: None,
@@ -138,14 +165,28 @@ impl Omdbx {
             tools_open: false,
             query_ms: None,
             column_meta: Vec::new(),
-            show_comments: true,
-            grid_show_types: true,
-            grid_zoom: 1.0,
-            grid_row_height: ui::tokens::ROW_HEIGHT,
+            show_comments: initial_settings.show_comments,
+            grid_show_types: initial_settings.grid_show_types,
+            grid_zoom: initial_settings.grid_zoom.clamp(0.25, 4.0),
+            grid_row_height: crate::fonts::active(cx).data_row_height(),
+            grid_header_height: crate::fonts::active(cx).data_row_height(),
             grid_viewport: Rc::new(Cell::new(0.)),
-            column_vis_open: false,
+            sql_suggestions: Default::default(),
+            table_columns: HashMap::new(),
+            table_columns_loading: HashSet::new(),
+            sql_suggestions_signature: std::cell::Cell::new((usize::MAX, usize::MAX, usize::MAX, 0)),
+            query_limit: ROW_LIMIT,
+            table_page_size: TABLE_PAGE_SIZE,
+            main_window: Some(window.window_handle()),
+            settings_window: None,
+            connection_window: None,
             width_dialog: None,
+            connection_color_dialog: None,
             connection_dialog: None,
+            production_database_picker: None,
+            user_admin_tabs: HashMap::new(),
+            keymap_tabs: HashMap::new(),
+            new_connection_folder: None,
             text_prompt: None,
             confirm_dialog: None,
             pending_edits: HashMap::new(),
@@ -158,9 +199,9 @@ impl Omdbx {
             filter_split: 2.0 / 3.0,
             filter_bounds: Rc::new(Cell::new(Default::default())),
             props_open: false,
-            props_anim: 0.0,
-            props_anim_epoch: 0,
-            props_split: 0.34,
+            props_instant_epoch: 0,
+            props_split: 0.20,
+            props_split_custom: false,
             content_bounds: Rc::new(Cell::new(Default::default())),
             props_tab: PropsTab::Ddl,
             props_loading: false,
@@ -168,16 +209,21 @@ impl Omdbx {
             props: TableProps::default(),
             props_editor: None,
             props_target: None,
+            language_choice,
             language,
+            theme: initial_settings.theme,
+            theme_name: initial_settings.theme_name,
+            pending_theme: None,
             focus_handle: cx.focus_handle(),
             tree_scroll: ScrollHandle::new(),
             tab_scroll: ScrollHandle::new(),
-            props_tab_scroll: ScrollHandle::new(),
             tree_row_count: std::cell::Cell::new(0),
             table_where,
             table_order,
             table_page: 1,
             table_has_more: false,
+            selected_row: 0,
+            selected_column: 0,
             where_value: String::new(),
             where_open: false,
             where_suppress_open: false,
@@ -187,25 +233,399 @@ impl Omdbx {
             order_suppress_open: false,
             order_selected: 0,
         };
-        if profiles_seeded {
-            this.persist_sidebar_layout();
-        }
-        if !this.show_empty_databases {
-            this.refresh_empty_database_status(cx);
-        }
+        this.startup(cx);
         this.check_for_update(cx);
         this
     }
 
-    pub(crate) fn set_language(&mut self, language: &str, cx: &mut Context<Self>) {
-        if self.language == language {
+    /// Load the connection list without holding up the first frame.
+    fn startup(&mut self, cx: &mut Context<Self>) {
+        let layout_task = crate::api::spawn(cx, crate::connections::load_sidebar_layout_root);
+        crate::api::after(cx, layout_task, |this, cx, root| {
+            this.sidebar_layout_root = root.clone();
+            let sidebar: OmdbSidebarSettings = root
+                .get("omdb")
+                .cloned()
+                .and_then(|value| serde_json::from_value(value).ok())
+                .unwrap_or_default();
+            this.folders = sidebar.folders;
+            this.open_folders = this
+                .folders
+                .iter()
+                .map(|folder| folder.id.clone())
+                .collect();
+            this.stars = sidebar.stars;
+            this.connection_profiles = sidebar.profiles;
+            this.active_profiles = sidebar.active_profiles;
+            this.show_empty_databases = sidebar.show_empty_databases;
+            if crate::connections::ensure_default_connection_profiles(
+                &this.connections,
+                &mut this.connection_profiles,
+            ) {
+                this.persist_sidebar_layout(cx);
+            }
+            cx.notify();
+        });
+        let task = crate::api::spawn(cx, fetch_connections);
+        crate::api::after(cx, task, |this, cx, result| {
+            let (connections, error) = match result {
+                Ok(list) => (list, None),
+                Err(message) => (Vec::new(), Some(message)),
+            };
+            this.connections = connections;
+            this.error = error;
+            if crate::connections::ensure_default_connection_profiles(
+                &this.connections,
+                &mut this.connection_profiles,
+            ) {
+                this.persist_sidebar_layout(cx);
+            }
+            // Open the first connection straight away, like the Electron build.
+            let Some(first) = this.connections.first().cloned() else {
+                if !this.show_empty_databases {
+                    this.refresh_empty_database_status(cx);
+                }
+                cx.notify();
+                return;
+            };
+            let id = first.id.clone();
+            let fetch_id = id.clone();
+            let task = crate::api::spawn(cx, move || fetch_databases(&fetch_id));
+            crate::api::after(cx, task, move |this, cx, result| {
+                if let Ok(list) = result {
+                    this.databases.insert(id.clone(), list);
+                    // Left collapsed: a connection that opens itself spends the
+                    // first frame of the session listing every database on the
+                    // server, which is not what was asked for by connecting.
+                }
+                if !this.show_empty_databases {
+                    this.refresh_empty_database_status(cx);
+                }
+                cx.notify();
+            });
+            cx.notify();
+        });
+    }
+
+    pub(crate) fn set_language(
+        &mut self,
+        language: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.language_choice == language {
             return;
         }
-        self.language = language.to_string();
-        gpui_kit::component::set_locale(language);
-        save_language(language);
+        // The generic tab titles were written in the old locale when the tab
+        // was opened. Keep their two known spellings so switching languages
+        // updates open query tabs too; file-backed titles are left alone.
+        let old_query_title = tr("查询").to_string();
+        let old_command_title = tr("命令行").to_string();
+        self.language_choice = language.to_string();
+        self.language = crate::resolved_language(language);
+        gpui_kit::component::set_locale(&self.language);
+        for query in &mut self.queries {
+            if query.title == old_query_title {
+                query.title = tr("查询").to_string();
+            } else if query.title == old_command_title {
+                query.title = tr("命令行").to_string();
+            }
+        }
+        crate::save_settings(
+            &self.language_choice,
+            self.theme,
+            self.theme_name.as_deref(),
+            &crate::fonts::active(cx),
+            self.grid_show_types,
+            self.show_comments,
+            self.grid_zoom,
+        );
+        // Placeholders are stored in the input, not looked up at render time.
+        // Rebuild the ones a language switch can reach so the sidebar and an
+        // open connection dialog change with the rest of the window.
+        self.search.update(cx, |state, cx| {
+            state.set_placeholder(tr("筛选查询和对象..."), window, cx)
+        });
+        for query in &self.queries {
+            query
+                .editor
+                .update(cx, |state, cx| state.set_placeholder(tr("写 SQL…"), window, cx));
+        }
+        if let Some(dialog) = &self.connection_dialog {
+            let edit = dialog.editing_config.is_some();
+            let local = dialog.selected.local_file;
+            let placeholders = [
+                (&dialog.search, tr("搜索数据库类型")),
+                (&dialog.name, if edit { tr("连接名称") } else { tr("连接名称，留空则自动生成") }),
+                (&dialog.host, if local { tr("数据库文件路径") } else { tr("主机地址") }),
+                (&dialog.port, tr("端口")),
+                (&dialog.username, tr("用户名")),
+                (&dialog.database, tr("可选")),
+                (&dialog.password, if edit { tr("留空则保留原密码") } else { tr("连接密码") }),
+            ];
+            for (input, text) in placeholders {
+                input.update(cx, |state, cx| state.set_placeholder(tr(text), window, cx));
+            }
+        }
         cx.refresh_windows();
         cx.notify();
+    }
+
+    /// Change only the interface zoom, keeping the typed font sizes and the
+    /// rest of the font settings untouched.
+    pub(crate) fn set_ui_zoom(&mut self, zoom: f32, cx: &mut Context<Self>) {
+        let mut fonts = crate::fonts::active(cx);
+        fonts.ui_zoom = zoom;
+        self.set_fonts(fonts, cx);
+    }
+
+    pub(crate) fn set_fonts(&mut self, fonts: crate::fonts::Fonts, cx: &mut Context<Self>) {
+        let fonts = fonts.sanitized();
+        crate::fonts::set(cx, fonts.clone());
+        crate::theme::apply_fonts(&fonts, cx);
+        self.grid_row_height = fonts.data_row_height();
+        self.grid_header_height = fonts.data_row_height();
+        if let Some(grid) = self.grid.clone() {
+            grid.update(cx, |state, cx| state.refresh(cx));
+        }
+        crate::save_settings(
+            &self.language_choice,
+            self.theme,
+            self.theme_name.as_deref(),
+            &fonts,
+            self.grid_show_types,
+            self.show_comments,
+            self.grid_zoom,
+        );
+        cx.refresh_windows();
+        cx.notify();
+    }
+
+    /// Persist the grid's display settings. The header menu toggles them on
+    /// the live view first; this writes the whole settings document with the
+    /// new values so the next launch starts with the same table look.
+    pub(crate) fn persist_grid_settings(&self, cx: &mut Context<Self>) {
+        crate::save_settings(
+            &self.language_choice,
+            self.theme,
+            self.theme_name.as_deref(),
+            &crate::fonts::active(cx),
+            self.grid_show_types,
+            self.show_comments,
+            self.grid_zoom,
+        );
+    }
+
+    pub(crate) fn set_theme(
+        &mut self,
+        choice: crate::theme::ThemeChoice,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.theme == choice && choice != crate::theme::ThemeChoice::System {
+            return;
+        }
+        if std::env::var_os("OMDB_THEME_TRACE").is_some() {
+            eprintln!("theme choice picked: {choice:?}");
+        }
+        self.theme = choice;
+        self.theme_name = None;
+        let system_is_light = matches!(
+            window.appearance(),
+            gpui_kit::WindowAppearance::Light | gpui_kit::WindowAppearance::VibrantLight
+        );
+        crate::theme::apply(choice, system_is_light, cx);
+        crate::theme::apply_to_window(choice, system_is_light, window);
+        let applied = choice.theme(system_is_light);
+        cx.defer(move |cx| crate::theme::apply_background_to_all(&applied, cx));
+        crate::save_settings(
+            &self.language_choice,
+            choice,
+            None,
+            &crate::fonts::active(cx),
+            self.grid_show_types,
+            self.show_comments,
+            self.grid_zoom,
+        );
+        // `refresh_windows` marks every window dirty, but the mark lands on the
+        // effect queue and is drained at the end of this update: the window the
+        // menu belongs to is only scheduled, not repainted. Refreshing it here
+        // is what makes the switch show up while the menu is still open.
+        window.refresh();
+        cx.refresh_windows();
+        cx.notify();
+    }
+
+    /// Record a theme pick from the menu, for the window that owns this view to
+    /// apply. See [`crate::PendingTheme`] for why it cannot be applied where it
+    /// is made.
+    pub(crate) fn request_theme(
+        &mut self,
+        choice: Option<crate::theme::ThemeChoice>,
+        name: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        self.pending_theme = Some(crate::PendingTheme { choice, name });
+        // The next frame of the window that draws this view applies it; asking
+        // for every window to repaint is what makes that frame happen.
+        cx.refresh_windows();
+        cx.notify();
+    }
+
+    /// Apply a theme file the user picked, by the name the picker listed it
+    /// under. The choice is kept beside it rather than replaced, so switching
+    /// back to a built-in one does not forget which file was in use.
+    pub(crate) fn set_theme_named(
+        &mut self,
+        name: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(named) = crate::theme::find(name) else {
+            return;
+        };
+        if std::env::var_os("OMDB_THEME_TRACE").is_some() {
+            eprintln!("theme file picked: {}", named.name);
+        }
+        self.theme_name = Some(named.name.clone());
+        crate::theme::apply_theme(named.clone(), cx);
+        crate::theme::glass_to_window(&named, window);
+        let applied = named.clone();
+        cx.defer(move |cx| crate::theme::apply_background_to_all(&applied, cx));
+        crate::save_settings(
+            &self.language_choice,
+            self.theme,
+            Some(&named.name),
+            &crate::fonts::active(cx),
+            self.grid_show_types,
+            self.show_comments,
+            self.grid_zoom,
+        );
+        window.refresh();
+        cx.refresh_windows();
+        cx.notify();
+    }
+
+    /// Show the user's theme folder in the file manager, creating it first: a
+    /// folder that does not exist yet is the one thing a "paste your theme
+    /// here" instruction cannot survive.
+    pub(crate) fn open_theme_folder(&mut self, cx: &mut Context<Self>) {
+        let Some(directory) = crate::theme::user::themes_dir() else {
+            self.show_notice(tr("找不到用户目录"), cx);
+            return;
+        };
+        if let Err(error) = std::fs::create_dir_all(&directory) {
+            self.show_notice(&trf("无法创建主题目录：{error}", &[("error", error.to_string())]), cx);
+            return;
+        }
+        #[cfg(target_os = "macos")]
+        let _ = std::process::Command::new("open").arg(&directory).spawn();
+        #[cfg(not(target_os = "macos"))]
+        let _ = std::process::Command::new("xdg-open")
+            .arg(&directory)
+            .spawn();
+        self.show_notice(
+            tr("把 VS Code / Zed 的主题 .json 放进这个文件夹，重新打开菜单即可选用"),
+            cx,
+        );
+    }
+
+    /// Show the theme picker popover from the gear menu or ⌘K⌘T.
+    pub(crate) fn open_theme_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.theme_search
+            .update(cx, |state, cx| state.set_value("", window, cx));
+        self.theme_picker_open = true;
+        cx.notify();
+    }
+
+    /// Copy a theme JSON picked by the user into the user theme folder. The
+    /// registry is read from disk on every render, so the picker's list
+    /// refreshes as soon as the copy lands.
+    pub(crate) fn install_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let receiver = cx.prompt_for_paths(gpui_kit::PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some(tr("安装主题").into()),
+        });
+        cx.spawn_in(window, async move |weak, cx| {
+            let paths = match receiver.await {
+                Ok(Ok(Some(paths))) => paths,
+                Ok(_) | Err(_) => return,
+            };
+            let Some(path) = paths.first().cloned() else {
+                return;
+            };
+            let Some(directory) = crate::theme::user::themes_dir() else {
+                let _ = weak.update(cx, |this, cx| this.show_notice(tr("找不到用户目录"), cx));
+                return;
+            };
+            let result = (|| -> Result<String, String> {
+                std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
+                let file_name = path
+                    .file_name()
+                    .ok_or_else(|| "invalid theme file name".to_string())?;
+                std::fs::copy(&path, directory.join(file_name))
+                    .map_err(|error| error.to_string())?;
+                Ok(path
+                    .file_stem()
+                    .and_then(|stem| stem.to_str())
+                    .unwrap_or_default()
+                    .to_string())
+            })();
+            let _ = weak.update_in(cx, |this, _window, cx| {
+                match result {
+                    Ok(name) => {
+                        this.show_notice(&trf("主题已安装：{name}", &[("name", name)]), cx)
+                    }
+                    Err(error) => {
+                        this.show_notice(&trf("安装主题失败：{error}", &[("error", error)]), cx)
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Fetch table sizes for one database and keep them keyed by table so the
+    /// sidebar can right-align a real number beside every row.
+    pub(crate) fn load_table_sizes(
+        &mut self,
+        connection_id: &str,
+        database: &str,
+        cx: &mut Context<Self>,
+    ) {
+        let id = connection_id.to_string();
+        let db = database.to_string();
+        let apply_id = id.clone();
+        let apply_db = db.clone();
+        let task = crate::api::spawn(cx, move || {
+            let payload = json!({ "connectionId": id, "databases": [db] });
+            let value = post_json(&format!("{API}/api/schema/database-storage"), &payload)?;
+            let mut sizes = HashMap::new();
+            if let Some(items) = value.as_array() {
+                for item in items {
+                    let Some(name) = item.get("name").and_then(|v| v.as_str()) else {
+                        continue;
+                    };
+                    let Some(bytes) = item.get("size_bytes").and_then(|v| v.as_i64()) else {
+                        continue;
+                    };
+                    sizes.insert(name.to_string(), format_storage_size(bytes));
+                }
+            }
+            Ok::<_, String>(sizes)
+        });
+        crate::api::after(cx, task, move |this, cx, result| {
+            if let Ok(sizes) = result {
+                for (name, size) in sizes {
+                    this.table_sizes
+                        .insert(format!("{apply_id}|{apply_db}|{name}"), size);
+                }
+                cx.notify();
+            }
+        });
     }
 
     pub(crate) fn toggle_connection(&mut self, id: &str, cx: &mut Context<Self>) {
@@ -213,38 +633,49 @@ impl Omdbx {
             cx.notify();
             return;
         }
-        if !self.databases.contains_key(id) {
-            match fetch_databases(id) {
-                Ok(list) => {
-                    self.databases.insert(id.to_string(), list);
-                    self.error = None;
-                }
-                Err(message) => {
-                    self.error = Some(message);
-                    cx.notify();
-                    return;
-                }
-            }
-        }
         self.open_connections.insert(id.to_string());
+        if self.databases.contains_key(id) {
+            cx.notify();
+            return;
+        }
+        let fetch_id = id.to_string();
+        let apply_id = fetch_id.clone();
+        let task = crate::api::spawn(cx, move || fetch_databases(&fetch_id));
+        crate::api::after(cx, task, move |this, cx, result| {
+            match result {
+                Ok(list) => {
+                    this.databases.insert(apply_id, list);
+                    this.error = None;
+                }
+                Err(message) => this.error = Some(message),
+            }
+            cx.notify();
+        });
         cx.notify();
     }
 
+    pub(crate) fn open_connection_dialog_in_folder(
+        &mut self,
+        folder_id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_connection_dialog(window, cx);
+        self.new_connection_folder = Some(folder_id.to_string());
+    }
+
     pub(crate) fn open_connection_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.new_connection_folder = None;
         self.close_query_menus();
         let selected = database_type("mysql");
-        let search = cx.new(|cx| {
-            InputState::new(window, cx).placeholder("搜索数据库类型")
-        });
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder(tr("搜索数据库类型")));
         cx.subscribe(&search, |_, _, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
                 cx.notify();
             }
         })
         .detach();
-        let name = cx.new(|cx| {
-            InputState::new(window, cx).placeholder("连接名称，留空则自动生成")
-        });
+        let name = cx.new(|cx| InputState::new(window, cx).placeholder(tr("连接名称，留空则自动生成")));
         let host = cx.new(|cx| InputState::new(window, cx).placeholder("127.0.0.1"));
         let port = cx.new(|cx| {
             let mut state = InputState::new(window, cx);
@@ -259,14 +690,80 @@ impl Omdbx {
         let password = cx.new(|cx| {
             InputState::new(window, cx)
                 .masked(true)
-                .placeholder("连接密码")
+                .placeholder(tr("连接密码"))
         });
-        let database = cx.new(|cx| InputState::new(window, cx).placeholder("可选"));
+        let database = cx.new(|cx| InputState::new(window, cx).placeholder(tr("可选")));
         search.update(cx, |state, cx| state.focus(window, cx));
+        let nacos_server = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder("http://127.0.0.1:8848/nacos")
+        });
+        let nacos_username = cx.new(|cx| InputState::new(window, cx).placeholder(tr("用户名")));
+        let nacos_password = cx.new(|cx| {
+            InputState::new(window, cx)
+                .masked(true)
+                .placeholder(tr("密码"))
+        });
+        let nacos_context_path = cx.new(|cx| {
+            InputState::new(window, cx).placeholder(tr("留空或填写 /nacos"))
+        });
+        let nacos_page_size = cx.new(|cx| {
+            let mut state = InputState::new(window, cx);
+            state.set_value("20", window, cx);
+            state
+        });
+        let nacos_metrics_url = cx.new(|cx| {
+            InputState::new(window, cx).placeholder("http://127.0.0.1:8818/nacos/actuator/prometheus")
+        });
+        let nacos_console_addr =
+            cx.new(|cx| InputState::new(window, cx).placeholder("http://127.0.0.1:10848"));
+        let nacos_console_username =
+            cx.new(|cx| InputState::new(window, cx).placeholder(tr("控制台用户名")));
+        let nacos_console_password = cx.new(|cx| {
+            InputState::new(window, cx)
+                .masked(true)
+                .placeholder(tr("控制台密码"))
+        });
+        let fields = connection_form::build_fields(selected, window, cx, None);
+        let original = ConnectionFormSnapshot {
+            type_key: selected.key.to_string(),
+            name: String::new(),
+            host: String::new(),
+            port: selected.default_port.to_string(),
+            username: selected.default_user.to_string(),
+            password: String::new(),
+            database: String::new(),
+            ssl: false,
+            save_password: true,
+            nacos_implementation: "nacos".to_string(),
+            nacos_version: "v2".to_string(),
+            nacos_api_plane: "admin".to_string(),
+            nacos_server: String::new(),
+            nacos_auth: "none".to_string(),
+            nacos_username: String::new(),
+            nacos_password: String::new(),
+            nacos_context_path: String::new(),
+            nacos_page_size: "20".to_string(),
+            nacos_metrics_mode: "auto".to_string(),
+            nacos_metrics_url: String::new(),
+            nacos_tls_skip_verify: false,
+            nacos_history_enabled: false,
+            nacos_console_addr: String::new(),
+            nacos_console_auth: "inherit".to_string(),
+            nacos_console_username: String::new(),
+            nacos_console_password: String::new(),
+            fields: fields
+                .iter()
+                .map(|field| (field.spec.key.to_string(), field.current_value(cx)))
+                .collect(),
+            salesforce_access_token: String::new(),
+            salesforce_refresh_token: String::new(),
+        };
         self.connection_dialog = Some(NewConnectionDialog {
             id: uuid::Uuid::new_v4().to_string(),
             editing_config: None,
             step: ConnectionDialogStep::Pick,
+            form_tab: ConnectionFormTab::Basic,
             category: selected.category,
             selected,
             search,
@@ -278,9 +775,36 @@ impl Omdbx {
             database,
             ssl: false,
             save_password: true,
+            nacos_implementation: "nacos".to_string(),
+            nacos_version: "v2".to_string(),
+            nacos_api_plane: "admin".to_string(),
+            nacos_server,
+            nacos_auth: "none".to_string(),
+            nacos_username,
+            nacos_password,
+            nacos_context_path,
+            nacos_page_size,
+            nacos_metrics_mode: "auto".to_string(),
+            nacos_metrics_url,
+            nacos_tls_skip_verify: false,
+            nacos_history_enabled: false,
+            nacos_console_addr,
+            nacos_console_auth: "inherit".to_string(),
+            nacos_console_username,
+            nacos_console_password,
+            fields,
+            salesforce_access_token: String::new(),
+            salesforce_refresh_token: String::new(),
+            salesforce_device_code: None,
+            salesforce_user_code: None,
+            salesforce_verification_uri: None,
+            salesforce_status: None,
+            salesforce_busy: false,
+            original,
             busy: None,
             result: None,
         });
+        self.open_connection_window(window.window_handle().window_id(), cx);
         cx.notify();
     }
 
@@ -320,46 +844,221 @@ impl Omdbx {
             .get("save_password")
             .and_then(serde_json::Value::as_bool)
             .unwrap_or(true);
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder("搜索数据库类型"));
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder(tr("搜索数据库类型")));
         let name = cx.new(|cx| {
-            let mut state = InputState::new(window, cx).placeholder("连接名称");
+            let mut state = InputState::new(window, cx).placeholder(tr("连接名称"));
             state.set_value(value("name"), window, cx);
             state
         });
         let host = cx.new(|cx| {
-            let mut state = InputState::new(window, cx).placeholder(if selected.local_file {
-                "数据库文件路径"
+            let mut state = InputState::new(window, cx).placeholder(if selected.db_type == "jdbc" {
+                tr("JDBC URL")
+            } else if selected.local_file {
+                tr("数据库文件路径")
             } else {
-                "主机地址"
+                tr("主机地址")
             });
-            state.set_value(value("host"), window, cx);
+            let current = if selected.db_type == "jdbc" && !value("connection_string").is_empty() {
+                value("connection_string")
+            } else {
+                value("host")
+            };
+            state.set_value(current, window, cx);
             state
         });
         let port = cx.new(|cx| {
-            let mut state = InputState::new(window, cx).placeholder("端口");
+            let mut state = InputState::new(window, cx).placeholder(tr("端口"));
             state.set_value(port.to_string(), window, cx);
             state
         });
         let username = cx.new(|cx| {
-            let mut state = InputState::new(window, cx).placeholder("用户名");
+            let mut state = InputState::new(window, cx).placeholder(tr("用户名"));
             state.set_value(value("username"), window, cx);
             state
         });
         let password = cx.new(|cx| {
             InputState::new(window, cx)
                 .masked(true)
-                .placeholder("留空则保留原密码")
+                .placeholder(tr("留空则保留原密码"))
         });
         let database = cx.new(|cx| {
-            let mut state = InputState::new(window, cx).placeholder("可选");
+            let mut state = InputState::new(window, cx).placeholder(tr("可选"));
             state.set_value(value("database"), window, cx);
             state
         });
         host.update(cx, |state, cx| state.focus(window, cx));
+        let external = config.get("external_config").cloned().unwrap_or_else(|| json!({}));
+        let external_value = |key: &str| {
+            external
+                .get(key)
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or_default()
+                .to_string()
+        };
+        let nacos_auth = external.get("auth").cloned().unwrap_or_else(|| json!({}));
+        let nacos_auth_kind = nacos_auth
+            .get("kind")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("none")
+            .to_string();
+        let nacos_auth_user = nacos_auth
+            .get("username")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default()
+            .to_string();
+        let nacos_implementation = external_value("implementation");
+        let nacos_implementation = if nacos_implementation.is_empty() {
+            "nacos".to_string()
+        } else {
+            nacos_implementation
+        };
+        let nacos_version = external_value("versionMode");
+        let nacos_version = if nacos_version.is_empty() {
+            "v2".to_string()
+        } else {
+            nacos_version
+        };
+        let nacos_server = cx.new(|cx| {
+            let mut state = InputState::new(window, cx)
+                .placeholder("http://127.0.0.1:8848/nacos");
+            state.set_value(external_value("serverAddr"), window, cx);
+            state
+        });
+        let nacos_username = cx.new(|cx| {
+            let mut state = InputState::new(window, cx).placeholder(tr("用户名"));
+            state.set_value(nacos_auth_user.clone(), window, cx);
+            state
+        });
+        let nacos_password = cx.new(|cx| {
+            InputState::new(window, cx)
+                .masked(true)
+                .placeholder(tr("留空则保留原密码"))
+        });
+        let nacos_context_path = cx.new(|cx| {
+            let mut state = InputState::new(window, cx).placeholder(tr("留空或填写 /nacos"));
+            state.set_value(external_value("contextPath"), window, cx);
+            state
+        });
+        let nacos_page_size = cx.new(|cx| {
+            let mut state = InputState::new(window, cx);
+            let page = external
+                .get("pageSize")
+                .and_then(serde_json::Value::as_u64)
+                .unwrap_or(20);
+            state.set_value(page.to_string(), window, cx);
+            state
+        });
+        let nacos_metrics_mode = external_value("metricsMode");
+        let nacos_metrics_mode = if nacos_metrics_mode.is_empty() {
+            "auto".to_string()
+        } else {
+            nacos_metrics_mode
+        };
+        let nacos_metrics_url = cx.new(|cx| {
+            let mut state = InputState::new(window, cx)
+                .placeholder("http://127.0.0.1:8818/nacos/actuator/prometheus");
+            state.set_value(external_value("metricsUrl"), window, cx);
+            state
+        });
+        let nacos_history_enabled = external
+            .get("rnacosHistoryEnabled")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false);
+        let nacos_console_addr = cx.new(|cx| {
+            let mut state = InputState::new(window, cx).placeholder("http://127.0.0.1:10848");
+            state.set_value(external_value("rnacosConsoleAddr"), window, cx);
+            state
+        });
+        let console_auth = external
+            .get("rnacosConsoleAuth")
+            .cloned()
+            .unwrap_or_else(|| json!({}));
+        let nacos_console_auth = console_auth
+            .get("kind")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("inherit")
+            .to_string();
+        let console_user = console_auth
+            .get("username")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default()
+            .to_string();
+        let nacos_console_username = cx.new(|cx| {
+            let mut state = InputState::new(window, cx).placeholder(tr("控制台用户名"));
+            state.set_value(console_user.clone(), window, cx);
+            state
+        });
+        let nacos_console_password = cx.new(|cx| {
+            InputState::new(window, cx)
+                .masked(true)
+                .placeholder(tr("留空则保留原密码"))
+        });
+        let nacos_tls_skip_verify = external
+            .get("tlsSkipVerify")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false);
+        let nacos_api_plane = external_value("apiPlane");
+        let nacos_api_plane = if nacos_api_plane.is_empty() {
+            "admin".to_string()
+        } else {
+            nacos_api_plane
+        };
+        let fields = connection_form::build_fields(selected, window, cx, Some(&config));
+        let salesforce_access_token = if selected.db_type == "salesforce" {
+            value("password")
+        } else {
+            String::new()
+        };
+        let salesforce_refresh_token = if selected.db_type == "salesforce" {
+            external
+                .get("auth")
+                .and_then(|auth| auth.get("refreshToken"))
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or_default()
+                .to_string()
+        } else {
+            String::new()
+        };
+        let nacos_server_value = external_value("serverAddr");
+        let original = ConnectionFormSnapshot {
+            type_key: selected.key.to_string(),
+            name: value("name"),
+            host: value("host"),
+            port: port.read(cx).value().to_string(),
+            username: value("username"),
+            password: String::new(),
+            database: value("database"),
+            ssl,
+            save_password,
+            nacos_implementation: nacos_implementation.clone(),
+            nacos_version: nacos_version.clone(),
+            nacos_api_plane: nacos_api_plane.clone(),
+            nacos_server: nacos_server_value,
+            nacos_auth: nacos_auth_kind.clone(),
+            nacos_username: nacos_auth_user,
+            nacos_password: String::new(),
+            nacos_context_path: nacos_context_path.read(cx).value().to_string(),
+            nacos_page_size: nacos_page_size.read(cx).value().to_string(),
+            nacos_metrics_mode: nacos_metrics_mode.clone(),
+            nacos_metrics_url: nacos_metrics_url.read(cx).value().to_string(),
+            nacos_tls_skip_verify,
+            nacos_history_enabled,
+            nacos_console_addr: nacos_console_addr.read(cx).value().to_string(),
+            nacos_console_auth: nacos_console_auth.clone(),
+            nacos_console_username: nacos_console_username.read(cx).value().to_string(),
+            nacos_console_password: String::new(),
+            fields: fields
+                .iter()
+                .map(|field| (field.spec.key.to_string(), field.current_value(cx)))
+                .collect(),
+            salesforce_access_token: salesforce_access_token.clone(),
+            salesforce_refresh_token: salesforce_refresh_token.clone(),
+        };
         self.connection_dialog = Some(NewConnectionDialog {
             id: connection.id,
             editing_config: Some(config),
             step: ConnectionDialogStep::Form,
+            form_tab: ConnectionFormTab::Basic,
             category: selected.category,
             selected,
             search,
@@ -371,15 +1070,492 @@ impl Omdbx {
             database,
             ssl,
             save_password,
+            nacos_implementation,
+            nacos_version,
+            nacos_api_plane,
+            nacos_server,
+            nacos_auth: nacos_auth_kind,
+            nacos_username,
+            nacos_password,
+            nacos_context_path,
+            nacos_page_size,
+            nacos_metrics_mode,
+            nacos_metrics_url,
+            nacos_tls_skip_verify,
+            nacos_history_enabled,
+            nacos_console_addr,
+            nacos_console_auth,
+            nacos_console_username,
+            nacos_console_password,
+            fields,
+            salesforce_access_token,
+            salesforce_refresh_token,
+            salesforce_device_code: None,
+            salesforce_user_code: None,
+            salesforce_verification_uri: None,
+            salesforce_status: None,
+            salesforce_busy: false,
+            original,
             busy: None,
             result: None,
         });
+        self.open_connection_form_dialog(window, cx);
         cx.notify();
     }
 
     pub(crate) fn close_connection_dialog(&mut self, cx: &mut Context<Self>) {
         self.connection_dialog = None;
+        if let Some(handle) = self.connection_window.take() {
+            cx.defer(move |cx| {
+                let _ = handle.update(cx, |_, window, _| window.remove_window());
+            });
+        }
+        if let Some(main) = self.main_window {
+            cx.defer(move |cx| {
+                let _ = main.update(cx, |_, window, cx| window.close_all_dialogs(cx));
+            });
+        }
         cx.notify();
+    }
+
+    fn connection_form_snapshot(&self, dialog: &NewConnectionDialog, cx: &App) -> ConnectionFormSnapshot {
+        ConnectionFormSnapshot {
+            type_key: dialog.selected.key.to_string(),
+            name: dialog.name.read(cx).value().to_string(),
+            host: dialog.host.read(cx).value().to_string(),
+            port: dialog.port.read(cx).value().to_string(),
+            username: dialog.username.read(cx).value().to_string(),
+            password: dialog.password.read(cx).value().to_string(),
+            database: dialog.database.read(cx).value().to_string(),
+            ssl: dialog.ssl,
+            save_password: dialog.save_password,
+            nacos_implementation: dialog.nacos_implementation.clone(),
+            nacos_version: dialog.nacos_version.clone(),
+            nacos_api_plane: dialog.nacos_api_plane.clone(),
+            nacos_server: dialog.nacos_server.read(cx).value().to_string(),
+            nacos_auth: dialog.nacos_auth.clone(),
+            nacos_username: dialog.nacos_username.read(cx).value().to_string(),
+            nacos_password: dialog.nacos_password.read(cx).value().to_string(),
+            nacos_context_path: dialog.nacos_context_path.read(cx).value().to_string(),
+            nacos_page_size: dialog.nacos_page_size.read(cx).value().to_string(),
+            nacos_metrics_mode: dialog.nacos_metrics_mode.clone(),
+            nacos_metrics_url: dialog.nacos_metrics_url.read(cx).value().to_string(),
+            nacos_tls_skip_verify: dialog.nacos_tls_skip_verify,
+            nacos_history_enabled: dialog.nacos_history_enabled,
+            nacos_console_addr: dialog.nacos_console_addr.read(cx).value().to_string(),
+            nacos_console_auth: dialog.nacos_console_auth.clone(),
+            nacos_console_username: dialog.nacos_console_username.read(cx).value().to_string(),
+            nacos_console_password: dialog.nacos_console_password.read(cx).value().to_string(),
+            fields: dialog
+                .fields
+                .iter()
+                .map(|field| (field.spec.key.to_string(), field.current_value(cx)))
+                .collect(),
+            salesforce_access_token: dialog.salesforce_access_token.clone(),
+            salesforce_refresh_token: dialog.salesforce_refresh_token.clone(),
+        }
+    }
+
+    pub(crate) fn has_unsaved_connection_changes(&self, cx: &App) -> bool {
+        let Some(dialog) = self.connection_dialog.as_ref() else {
+            return false;
+        };
+        self.connection_form_snapshot(dialog, cx) != dialog.original
+    }
+
+    pub(crate) fn set_connection_tls_option(
+        &mut self,
+        key: &str,
+        checked: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.set_connection_tls_value(key, if checked { "true" } else { "false" }, window, cx);
+    }
+
+    pub(crate) fn set_connection_tls_mode(
+        &mut self,
+        key: &str,
+        value: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.set_connection_tls_value(key, value, window, cx);
+    }
+
+    fn set_connection_tls_value(
+        &mut self,
+        key: &str,
+        value: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(dialog) = self.connection_dialog.as_mut() else {
+            return;
+        };
+        let params = connection_form::live_url_params(dialog, cx);
+        let next = connection_form::apply_tls_option(&params, key, value);
+        if key == "tls.mysqlMode" {
+            dialog.ssl = matches!(value, "required" | "verify_ca" | "verify_identity");
+        } else if key == "tls.postgresMode" {
+            dialog.ssl = value != "disable";
+        }
+        connection_form::set_live_url_params(dialog, next, window, cx);
+        if let Some(field) = dialog.fields.iter_mut().find(|field| field.spec.key == key) {
+            field.value = value.to_string();
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn browse_connection_field(
+        &mut self,
+        key: &'static str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let receiver = cx.prompt_for_paths(gpui_kit::PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some(tr("选择证书或私钥文件").into()),
+        });
+        let key = key.to_string();
+        cx.spawn_in(window, async move |weak, cx| {
+            let paths = match receiver.await {
+                Ok(Ok(Some(paths))) => paths,
+                Ok(_) | Err(_) => return,
+            };
+            let Some(path) = paths.first().cloned() else {
+                return;
+            };
+            let value = path.to_string_lossy().to_string();
+            let _ = weak.update_in(cx, |this, window, cx| {
+                if let Some(dialog) = this.connection_dialog.as_mut() {
+                    if let Some(field) =
+                        dialog.fields.iter_mut().find(|field| field.spec.key == key.as_str())
+                    {
+                        if let Some(input) = &field.input {
+                            input.update(cx, |state, cx| {
+                                state.set_value(value.clone(), window, cx)
+                            });
+                        } else {
+                            field.value = value.clone();
+                        }
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn open_production_database_picker(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((connection_id, editing, current)) =
+            self.connection_dialog.as_ref().map(|dialog| {
+                (
+                    dialog.id.clone(),
+                    dialog.editing_config.is_some(),
+                    dialog
+                        .fields
+                        .iter()
+                        .find(|field| field.spec.key == "advanced.productionDatabases")
+                        .map(|field| field.current_value(cx))
+                        .unwrap_or_default(),
+                )
+            })
+        else {
+            return;
+        };
+        let cached = if editing {
+            self.databases
+                .get(&connection_id)
+                .cloned()
+                .unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        let mut selected: HashSet<String> = current
+            .split(',')
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+            .map(str::to_string)
+            .collect();
+        if !cached.is_empty() && selected.is_empty() {
+            selected = cached.iter().cloned().collect();
+        }
+        // Unsaved connections have no backend id yet: probe the form's current
+        // config just like a connection test, then list databases from it.
+        let draft = if editing {
+            Ok(None)
+        } else {
+            self.connection_dialog_config(cx)
+                .map(|(config, _)| Some(config))
+        };
+        let (draft_config, draft_error) = match draft {
+            Ok(config) => (config, None),
+            Err(message) => (None, Some(message)),
+        };
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder(tr("搜索数据库")));
+        cx.subscribe(&search, |_, _, event: &InputEvent, cx| {
+            if matches!(event, InputEvent::Change) {
+                cx.notify();
+            }
+        })
+        .detach();
+        self.production_database_picker = Some(ProductionDatabasePicker {
+            databases: cached,
+            selected,
+            loading: false,
+            error: draft_error,
+            search,
+        });
+        if editing
+            && self
+                .production_database_picker
+                .as_ref()
+                .is_some_and(|picker| picker.databases.is_empty())
+        {
+            if let Some(picker) = self.production_database_picker.as_mut() {
+                picker.loading = true;
+            }
+            let fetch_id = connection_id.clone();
+            let task = crate::api::spawn(cx, move || fetch_databases(&fetch_id));
+            crate::api::after(cx, task, move |this, cx, result| {
+                this.apply_production_database_list(result);
+                cx.notify();
+            });
+        }
+        if let Some(config) = draft_config {
+            if let Some(picker) = self.production_database_picker.as_mut() {
+                picker.loading = true;
+            }
+            let task = crate::api::spawn(cx, move || fetch_draft_databases(config));
+            crate::api::after(cx, task, move |this, cx, result| {
+                this.apply_production_database_list(result);
+                cx.notify();
+            });
+        }
+        let main = cx.entity();
+        let view = cx.new(|cx| {
+            crate::views::connection_dialog::ProductionDatabasePickerView::new(main, cx)
+        });
+        window.open_dialog(cx, move |dialog, _, _| {
+            dialog
+                .w(px(460.))
+                .pl(px(0.))
+                .pr(px(0.))
+                .pb(px(0.))
+                .overlay_closable(false)
+                .close_button(false)
+                .child(view.clone())
+        });
+    }
+
+    fn apply_production_database_list(&mut self, result: Result<Vec<String>, String>) {
+        if let Some(picker) = self.production_database_picker.as_mut() {
+            picker.loading = false;
+            match result {
+                Ok(list) => {
+                    if picker.selected.is_empty() {
+                        picker.selected = list.iter().cloned().collect();
+                    }
+                    picker.databases = list;
+                }
+                Err(message) => picker.error = Some(message),
+            }
+        }
+    }
+
+    pub(crate) fn toggle_production_database(
+        &mut self,
+        name: &str,
+        checked: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(picker) = self.production_database_picker.as_mut() {
+            if checked {
+                picker.selected.insert(name.to_string());
+            } else {
+                picker.selected.remove(name);
+            }
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn set_all_production_databases(
+        &mut self,
+        selected: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(picker) = self.production_database_picker.as_mut() {
+            picker.selected = if selected {
+                picker.databases.iter().cloned().collect()
+            } else {
+                HashSet::new()
+            };
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn confirm_production_database_picker(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(picker) = self.production_database_picker.take() else {
+            return;
+        };
+        let mut names: Vec<String> = picker.selected.into_iter().collect();
+        names.sort();
+        let value = names.join(", ");
+        if let Some(dialog) = self.connection_dialog.as_mut() {
+            if let Some(field) = dialog
+                .fields
+                .iter_mut()
+                .find(|field| field.spec.key == "advanced.productionDatabases")
+            {
+                if let Some(input) = &field.input {
+                    input.update(cx, |state, cx| {
+                        state.set_value(value.clone(), window, cx)
+                    });
+                }
+                field.value = value;
+            }
+        }
+        window.close_dialog(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn cancel_production_database_picker(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.production_database_picker = None;
+        window.close_dialog(cx);
+        cx.notify();
+    }
+
+    /// Close from the window button or Cancel. The window's own close button is
+    /// intercepted by `on_window_should_close` and reaches this method too.
+    pub(crate) fn request_close_connection_dialog(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.has_unsaved_connection_changes(cx) {
+            self.close_connection_dialog(cx);
+            return;
+        }
+        let weak = cx.entity().downgrade();
+        window.open_alert_dialog(cx, move |alert, _, _| {
+            let weak = weak.clone();
+            alert
+                .confirm()
+                .title(tr("放弃未保存的连接？"))
+                .description(tr("当前输入尚未保存，关闭后需要重新填写。"))
+                .ok_text(tr("放弃"))
+                .ok_variant(gpui_kit::component::button::ButtonVariant::Danger)
+                .cancel_text(tr("继续编辑"))
+                .on_ok(move |_, _, cx| {
+                    let _ = weak.update(cx, |this, cx| this.close_connection_dialog(cx));
+                    true
+                })
+        });
+    }
+
+    pub(crate) fn request_cancel_connection_form(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self
+            .connection_dialog
+            .as_ref()
+            .is_some_and(|dialog| dialog.editing_config.is_some())
+        {
+            self.request_close_connection_dialog(window, cx);
+            return;
+        }
+        if !self.has_unsaved_connection_changes(cx) {
+            window.close_all_dialogs(cx);
+            self.return_to_connection_picker(window, cx);
+            return;
+        }
+        let weak = cx.entity().downgrade();
+        window.open_alert_dialog(cx, move |alert, _, _| {
+            let weak = weak.clone();
+            alert
+                .confirm()
+                .title(tr("放弃未保存的连接？"))
+                .description(tr("当前输入尚未保存，关闭后需要重新填写。"))
+                .ok_text(tr("放弃"))
+                .ok_variant(gpui_kit::component::button::ButtonVariant::Danger)
+                .cancel_text(tr("继续编辑"))
+                .on_ok(move |_, window, cx| {
+                    window.close_all_dialogs(cx);
+                    let _ = weak.update(cx, |this, cx| {
+                        this.return_to_connection_picker(window, cx)
+                    });
+                    true
+                })
+        });
+    }
+
+    fn return_to_connection_picker(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let main_window_id = self
+            .main_window
+            .map(|handle| handle.window_id())
+            .unwrap_or_else(|| window.window_handle().window_id());
+        {
+            let Some(dialog) = self.connection_dialog.as_mut() else {
+                return;
+            };
+            dialog.step = ConnectionDialogStep::Pick;
+            dialog.result = None;
+            dialog.busy = None;
+            dialog.fields.clear();
+            dialog.ssl = false;
+            dialog.save_password = true;
+            dialog
+                .name
+                .update(cx, |state, cx| state.set_value("", window, cx));
+            dialog
+                .host
+                .update(cx, |state, cx| state.set_value("", window, cx));
+            dialog.port.update(cx, |state, cx| {
+                state.set_value(dialog.selected.default_port.to_string(), window, cx)
+            });
+            dialog.username.update(cx, |state, cx| {
+                state.set_value(dialog.selected.default_user, window, cx)
+            });
+            dialog
+                .database
+                .update(cx, |state, cx| state.set_value("", window, cx));
+            dialog
+                .password
+                .update(cx, |state, cx| state.set_value("", window, cx));
+        }
+        // The discarded draft is clean again: closing the picker window or
+        // entering the form from it must not resurrect the old prompt.
+        if let Some(snapshot) = self
+            .connection_dialog
+            .as_ref()
+            .map(|dialog| self.connection_form_snapshot(dialog, cx))
+        {
+            if let Some(dialog) = self.connection_dialog.as_mut() {
+                dialog.original = snapshot;
+            }
+        }
+        self.open_connection_window(main_window_id, cx);
     }
 
     pub(crate) fn set_connection_category(
@@ -392,17 +1568,28 @@ impl Omdbx {
             return;
         };
         dialog.category = category;
+        dialog.step = ConnectionDialogStep::Pick;
+        dialog.result = None;
         dialog
             .search
             .update(cx, |state, cx| state.set_value("", window, cx));
         cx.notify();
     }
 
-    pub(crate) fn select_connection_type(&mut self, key: &str, cx: &mut Context<Self>) {
+    pub(crate) fn select_connection_type(
+        &mut self,
+        key: &str,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(dialog) = self.connection_dialog.as_mut() else {
             return;
         };
-        dialog.selected = database_type(key);
+        let selected = database_type(key);
+        if dialog.selected.key != selected.key {
+            dialog.fields.clear();
+        }
+        dialog.selected = selected;
         dialog.result = None;
         cx.notify();
     }
@@ -413,28 +1600,60 @@ impl Omdbx {
         };
         dialog.step = ConnectionDialogStep::Form;
         dialog.result = None;
-        if dialog.editing_config.is_some() {
-            dialog.host.update(cx, |state, cx| state.focus(window, cx));
-            cx.notify();
-            return;
+        dialog.form_tab = ConnectionFormTab::Basic;
+        let type_changed = dialog.original.type_key != dialog.selected.key;
+        if type_changed {
+            dialog.ssl = false;
+            dialog.save_password = true;
+            dialog.form_tab = ConnectionFormTab::Basic;
         }
-        dialog.host.update(cx, |state, cx| state.set_value("", window, cx));
-        dialog
-            .port
-            .update(cx, |state, cx| {
+        if type_changed || dialog.fields.is_empty() {
+            let config = if type_changed {
+                None
+            } else {
+                dialog.editing_config.as_ref()
+            };
+            dialog.fields = connection_form::build_fields(dialog.selected, window, cx, config);
+        }
+        connection_form::update_common_placeholders(dialog, window, cx);
+        if !(dialog.editing_config.is_some() && !type_changed) {
+            dialog
+                .host
+                .update(cx, |state, cx| state.set_value("", window, cx));
+            dialog.port.update(cx, |state, cx| {
                 state.set_value(dialog.selected.default_port.to_string(), window, cx)
             });
-        dialog.username.update(cx, |state, cx| {
-            state.set_value(dialog.selected.default_user, window, cx)
-        });
-        dialog
-            .database
-            .update(cx, |state, cx| state.set_value("", window, cx));
-        dialog
-            .password
-            .update(cx, |state, cx| state.set_value("", window, cx));
+            dialog.username.update(cx, |state, cx| {
+                state.set_value(dialog.selected.default_user, window, cx)
+            });
+            dialog
+                .database
+                .update(cx, |state, cx| state.set_value("", window, cx));
+            dialog
+                .password
+                .update(cx, |state, cx| state.set_value("", window, cx));
+        }
         dialog.host.update(cx, |state, cx| state.focus(window, cx));
         cx.notify();
+        self.open_connection_form_dialog(window, cx);
+        // A freshly prefilled new-connection form is not an edit yet. Without
+        // this, returning from the picker and closing the untouched form would
+        // immediately count its default fields as unsaved changes.
+        if self
+            .connection_dialog
+            .as_ref()
+            .is_some_and(|dialog| dialog.editing_config.is_none())
+        {
+            if let Some(snapshot) = self
+                .connection_dialog
+                .as_ref()
+                .map(|dialog| self.connection_form_snapshot(dialog, cx))
+            {
+                if let Some(dialog) = self.connection_dialog.as_mut() {
+                    dialog.original = snapshot;
+                }
+            }
+        }
     }
 
     pub(crate) fn show_connection_types(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -454,17 +1673,40 @@ impl Omdbx {
         cx: &mut Context<Self>,
     ) -> Result<(serde_json::Value, String), String> {
         let Some(dialog) = self.connection_dialog.as_ref() else {
-            return Err("连接对话框已关闭".to_string());
+            return Err(tr("连接对话框已关闭").to_string());
         };
+        let schema = connection_form::schema_for(dialog.selected);
+        match dialog.selected.db_type {
+            "nacos" => Self::connection_dialog_config_nacos(dialog, cx),
+            "mq" => Self::connection_dialog_config_mq(dialog, cx),
+            "mqtt" => Self::connection_dialog_config_mqtt(dialog, cx),
+            "consul" => Self::connection_dialog_config_consul(dialog, cx),
+            "mongodb" => Self::connection_dialog_config_mongodb(dialog, cx),
+            "redis" => Self::connection_dialog_config_redis(dialog, cx),
+            _ => Self::connection_dialog_config_generic(dialog, &schema, cx),
+        }
+    }
+
+    fn connection_dialog_config_generic(
+        dialog: &NewConnectionDialog,
+        schema: &connection_form::ConnectionFormSchema,
+        cx: &App,
+    ) -> Result<(serde_json::Value, String), String> {
+        let jdbc = dialog.selected.db_type == "jdbc";
+        let file = dialog.selected.local_file;
+        let host_visible = connection_form::is_visible(schema.host, dialog, cx);
+        let port_visible = connection_form::is_visible(schema.port, dialog, cx);
         let host = dialog.host.read(cx).value().trim().to_string();
-        if host.is_empty() {
-            return Err(if dialog.selected.local_file {
-                "请填写数据库文件路径".to_string()
+        if host_visible && schema.host_required && host.is_empty() {
+            return Err(if jdbc {
+                tr("请填写 JDBC URL").to_string()
+            } else if file {
+                tr("请填写数据库文件路径").to_string()
             } else {
-                "请填写主机地址".to_string()
+                tr("请填写主机地址").to_string()
             });
         }
-        let port = if dialog.selected.local_file {
+        let port = if !port_visible || file || jdbc {
             0
         } else {
             dialog
@@ -473,34 +1715,40 @@ impl Omdbx {
                 .value()
                 .trim()
                 .parse::<u16>()
-                .map_err(|_| "端口必须是 0-65535 的数字".to_string())?
+                .map_err(|_| tr("端口必须是 0-65535 的数字").to_string())?
         };
-        if !dialog.selected.local_file && port == 0 {
-            return Err("端口不能为 0".to_string());
+        if port_visible && schema.port_required && !file && !jdbc && port == 0 {
+            return Err(tr("端口不能为 0").to_string());
         }
         let name = dialog.name.read(cx).value().trim().to_string();
         let name = if name.is_empty() {
-            format!("{} 连接", dialog.selected.label)
+            trf("{} 连接", &[("", dialog.selected.label.to_string())])
         } else {
             name
         };
-        let username = if dialog.selected.local_file {
-            String::new()
-        } else {
+        let username = if connection_form::is_visible(schema.username, dialog, cx) {
             dialog.username.read(cx).value().trim().to_string()
+        } else {
+            String::new()
         };
-        let database = dialog.database.read(cx).value().trim().to_string();
+        let database = if connection_form::is_visible(schema.database, dialog, cx) {
+            dialog.database.read(cx).value().trim().to_string()
+        } else {
+            String::new()
+        };
         let password = dialog.password.read(cx).value().to_string();
-        let mut config = dialog
-            .editing_config
-            .clone()
-            .filter(serde_json::Value::is_object)
-            .unwrap_or_else(|| json!({}));
+        let mut config = connection_base_config(dialog);
         config["id"] = json!(dialog.id);
         config["name"] = json!(name);
         config["db_type"] = json!(dialog.selected.db_type);
         config["host"] = json!(host);
         config["port"] = json!(port);
+        if jdbc {
+            config["connection_string"] = json!(host);
+        }
+        if dialog.selected.db_type == "oracle" && config.get("oracle_connection_type").is_none() {
+            config["oracle_connection_type"] = json!("service_name");
+        }
         config["username"] = json!(username);
         config["save_password"] = json!(dialog.save_password);
         config["ssl"] = json!(dialog.ssl);
@@ -518,7 +1766,1069 @@ impl Omdbx {
         } else if let Some(object) = config.as_object_mut() {
             object.remove("database");
         }
+        let editing = dialog.editing_config.is_some();
+        for field in &dialog.fields {
+            if !connection_form::field_is_visible(field, dialog, cx) {
+                continue;
+            }
+            let value = field.current_value(cx);
+            if field.spec.required && value.trim().is_empty() {
+                return Err(trf("请填写{}", &[("", field.spec.label.to_string())]));
+            }
+            apply_generic_connection_field(&mut config, field, &value, editing);
+        }
+        apply_tunnel_fields(&mut config, dialog, cx);
+        if dialog.selected.db_type == "salesforce" {
+            apply_salesforce_auth(&mut config, dialog, cx)?;
+        }
         Ok((config, dialog.id.clone()))
+    }
+
+    fn connection_dialog_config_mq(
+        dialog: &NewConnectionDialog,
+        cx: &App,
+    ) -> Result<(serde_json::Value, String), String> {
+        let field = |key: &str| connection_field_value(dialog, key, cx);
+        let system = match dialog.selected.key {
+            "rocketmq" => "rocketmq",
+            "rabbitmq" => "rabbitmq",
+            _ => "kafka",
+        };
+        let auth_kind = field("mq.auth");
+        let username = field("mq.username");
+        let password = field("mq.password");
+        let previous_password = dialog
+            .editing_config
+            .as_ref()
+            .and_then(|config| config.get("external_config"))
+            .and_then(|external| external.get("auth"))
+            .and_then(|auth| auth.get("password"))
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default()
+            .to_string();
+        let password = if password.is_empty() && dialog.editing_config.is_some() {
+            previous_password
+        } else {
+            password
+        };
+        let auth = match auth_kind.as_str() {
+            "basic" => json!({"kind": "basic", "username": username, "password": password}),
+            "token" => json!({"kind": "token", "token": field("mq.token")}),
+            "apiKey" => json!({"kind": "apiKey", "header": field("mq.apiKeyHeader"), "value": field("mq.apiKeyValue")}),
+            _ => json!({"kind": "none"}),
+        };
+        let mut extra = dialog
+            .editing_config
+            .as_ref()
+            .and_then(|config| config.get("external_config"))
+            .and_then(|external| external.get("extra"))
+            .cloned()
+            .filter(serde_json::Value::is_object)
+            .unwrap_or_else(|| json!({}));
+        let mut admin_url = String::new();
+        let mut endpoint = String::new();
+        match system {
+            "kafka" => {
+                let source = field("mq.kafka.source");
+                if source == "zookeeper" {
+                    let servers = field("mq.kafka.zookeeper");
+                    if servers.trim().is_empty() {
+                        return Err(tr("请填写 ZooKeeper 服务器").to_string());
+                    }
+                    extra["connectionSource"] = json!("zookeeper");
+                    extra["zookeeperServers"] = json!(servers);
+                    if let Some(object) = extra.as_object_mut() {
+                        object.remove("bootstrapServers");
+                    }
+                    endpoint = servers;
+                } else {
+                    let servers = field("mq.kafka.bootstrap");
+                    if servers.trim().is_empty() {
+                        return Err(tr("请填写 Bootstrap 服务器").to_string());
+                    }
+                    extra["bootstrapServers"] = json!(servers);
+                    if let Some(object) = extra.as_object_mut() {
+                        object.remove("zookeeperServers");
+                    }
+                    endpoint = servers;
+                }
+                let security = field("mq.kafka.security");
+                extra["securityProtocol"] = json!(if security.is_empty() {
+                    "PLAINTEXT".to_string()
+                } else {
+                    security
+                });
+                for (field_key, extra_key) in [
+                    ("mq.kafka.tlsCa", "tlsCaCertPath"),
+                    ("mq.kafka.tlsClientCert", "tlsClientCertPath"),
+                    ("mq.kafka.tlsClientKey", "tlsClientKeyPath"),
+                ] {
+                    let value = field(field_key);
+                    if !value.is_empty() {
+                        extra[extra_key] = json!(value);
+                    }
+                }
+                if auth_kind == "basic" {
+                    extra["saslMechanism"] = json!(field("mq.kafka.sasl"));
+                } else if auth_kind == "kerberos" {
+                    extra["saslMechanism"] = json!("GSSAPI");
+                    let principal = field("mq.kerberos.principal");
+                    let keytab = field("mq.kerberos.keytab");
+                    let service = field("mq.kerberos.service");
+                    let krb5 = field("mq.kerberos.krb5");
+                    let mut properties = serde_json::Map::new();
+                    if !principal.is_empty() || !keytab.is_empty() {
+                        properties.insert(
+                            "sasl.jaas.config".to_string(),
+                            json!(format!(
+                                "com.sun.security.auth.module.Krb5LoginModule required useKeyTab=true storeKey=true keyTab=\"{}\" principal=\"{}\" ;",
+                                keytab, principal
+                            )),
+                        );
+                    }
+                    if !service.is_empty() {
+                        properties.insert("sasl.kerberos.service.name".to_string(), json!(service));
+                    }
+                    if !krb5.is_empty() {
+                        properties.insert("java.security.krb5.conf".to_string(), json!(krb5));
+                    }
+                    if !properties.is_empty() {
+                        extra["properties"] = serde_json::Value::Object(properties);
+                    }
+                }
+                if auth_kind == "basic" && username.is_empty() {
+                    return Err(tr("请填写用户名").to_string());
+                }
+            }
+            "rocketmq" => {
+                let mode = field("mq.rocketmq.mode");
+                extra["connectionMode"] = json!(if mode.is_empty() {
+                    "remoting".to_string()
+                } else {
+                    mode.clone()
+                });
+                if mode == "proxy" {
+                    let proxy = field("mq.rocketmq.proxyEndpoint");
+                    if proxy.trim().is_empty() {
+                        return Err(tr("请填写 Proxy 地址").to_string());
+                    }
+                    extra["proxyEndpoint"] = json!(proxy);
+                    extra["proxyTls"] = json!(field("mq.rocketmq.proxyTls") == "true");
+                    extra["managementEnabled"] = json!(field("mq.rocketmq.management") == "true");
+                    if field("mq.rocketmq.management") != "true" {
+                        if let Some(object) = extra.as_object_mut() {
+                            object.remove("namesrvAddr");
+                            object.remove("clusterName");
+                        }
+                    }
+                    endpoint = proxy;
+                }
+                if mode != "proxy" || field("mq.rocketmq.management") == "true" {
+                    let namesrv = field("mq.rocketmq.namesrv");
+                    if namesrv.trim().is_empty() {
+                        return Err(tr("请填写 NameServer 地址").to_string());
+                    }
+                    extra["namesrvAddr"] = json!(namesrv);
+                    extra["clusterName"] = json!(field("mq.rocketmq.cluster"));
+                    if let Some(object) = extra.as_object_mut() {
+                        object.remove("proxyEndpoint");
+                        object.remove("proxyTls");
+                        object.remove("managementEnabled");
+                    }
+                    if endpoint.is_empty() {
+                        endpoint = namesrv;
+                    }
+                }
+            }
+            "rabbitmq" => {
+                let addresses = field("mq.rabbitmq.addresses");
+                if addresses.trim().is_empty() {
+                    return Err(tr("请填写 AMQP 地址").to_string());
+                }
+                extra["addresses"] = json!(addresses);
+                extra["virtualHost"] = json!(field("mq.rabbitmq.vhost"));
+                admin_url = field("mq.rabbitmq.adminUrl");
+                endpoint = addresses;
+            }
+            _ => {}
+        }
+        let (host, port) = parse_first_endpoint(&endpoint, dialog.selected.default_port);
+        let name = dialog_name(dialog, cx);
+        let mut config = connection_base_config(dialog);
+        config["id"] = json!(dialog.id);
+        config["name"] = json!(name);
+        config["db_type"] = json!("mq");
+        config["host"] = json!(host);
+        config["port"] = json!(port);
+        config["username"] = json!("");
+        config["save_password"] = json!(false);
+        config["ssl"] = json!(false);
+        config["external_config"] = json!({
+            "systemKind": system,
+            "adminUrl": admin_url,
+            "auth": auth,
+            "tlsSkipVerify": field("mq.tlsSkipVerify") == "true",
+            "extra": extra,
+        });
+        if let Some(object) = config.as_object_mut() {
+            object.remove("driver_profile");
+            object.remove("database");
+            object.remove("password");
+        }
+        if let Some(profile) = dialog.selected.driver_profile {
+            config["driver_profile"] = json!(profile);
+        }
+        apply_tunnel_fields(&mut config, dialog, cx);
+        Ok((config, dialog.id.clone()))
+    }
+
+    fn connection_dialog_config_mqtt(
+        dialog: &NewConnectionDialog,
+        cx: &App,
+    ) -> Result<(serde_json::Value, String), String> {
+        let field = |key: &str| connection_field_value(dialog, key, cx);
+        let host = dialog.host.read(cx).value().trim().to_string();
+        if host.is_empty() {
+            return Err(tr("请填写 Broker 地址").to_string());
+        }
+        let port = dialog
+            .port
+            .read(cx)
+            .value()
+            .trim()
+            .parse::<u16>()
+            .map_err(|_| tr("端口必须是 0-65535 的数字").to_string())?;
+        if port == 0 {
+            return Err(tr("端口不能为 0").to_string());
+        }
+        let auth_kind = field("mqtt.auth");
+        let tls = field("mqtt.tls") == "true" || auth_kind == "certificate";
+        let client_id = field("mqtt.clientId");
+        if client_id.trim().is_empty() {
+            return Err(trf("请填写{}", &[("", "Client ID".to_string())]));
+        }
+        let previous_external = dialog
+            .editing_config
+            .as_ref()
+            .and_then(|config| config.get("external_config"))
+            .cloned()
+            .filter(serde_json::Value::is_object)
+            .unwrap_or_else(|| json!({}));
+        let previous_auth = previous_external.get("auth").cloned().unwrap_or_else(|| json!({}));
+        let auth = match auth_kind.as_str() {
+            "password" => {
+                let previous = previous_auth
+                    .get("password")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or_default();
+                let password = field("mqtt.password");
+                json!({
+                    "kind": "password",
+                    "username": field("mqtt.username"),
+                    "password": if password.is_empty() { previous.to_string() } else { password },
+                })
+            }
+            "certificate" => {
+                let value_or_previous = |key: &str| {
+                    let value = field(key);
+                    if value.is_empty() {
+                        previous_auth
+                            .get(key)
+                            .and_then(serde_json::Value::as_str)
+                            .unwrap_or_default()
+                            .to_string()
+                    } else {
+                        value
+                    }
+                };
+                json!({
+                    "kind": "certificate",
+                    "caCertPath": value_or_previous("mqtt.caCert"),
+                    "clientCertPath": value_or_previous("mqtt.clientCert"),
+                    "clientKeyPath": value_or_previous("mqtt.clientKey"),
+                })
+            }
+            _ => json!({"kind": "none"}),
+        };
+        let keep_alive = field("mqtt.keepAlive").parse::<u64>().unwrap_or(60);
+        let connect_timeout = field("mqtt.connectTimeout").parse::<u64>().unwrap_or(30);
+        let max_packet = field("mqtt.maxPacket")
+            .parse::<u64>()
+            .unwrap_or(16 * 1024 * 1024);
+        let mut external = previous_external;
+        external["host"] = json!(host);
+        external["port"] = json!(port);
+        external["clientId"] = json!(client_id);
+        external["protocolVersion"] = json!(field("mqtt.protocol"));
+        external["transport"] = json!(field("mqtt.transport"));
+        external["tls"] = json!(tls);
+        external["tlsSkipVerify"] = json!(tls && field("mqtt.tlsSkipVerify") == "true");
+        external["auth"] = auth;
+        external["keepAliveSecs"] = json!(keep_alive);
+        external["connectTimeoutSecs"] = json!(connect_timeout);
+        external["maxPacketSizeBytes"] = json!(max_packet);
+        if field("mqtt.transport") == "websocket" {
+            external["wsPath"] = json!(field("mqtt.wsPath"));
+        } else if let Some(object) = external.as_object_mut() {
+            object.remove("wsPath");
+        }
+        let name = dialog_name(dialog, cx);
+        let mut config = connection_base_config(dialog);
+        config["id"] = json!(dialog.id);
+        config["name"] = json!(name);
+        config["db_type"] = json!("mqtt");
+        config["host"] = json!(host);
+        config["port"] = json!(port);
+        config["ssl"] = json!(tls);
+        config["username"] = json!("");
+        config["save_password"] = json!(false);
+        config["external_config"] = external;
+        if let Some(object) = config.as_object_mut() {
+            object.remove("driver_profile");
+            object.remove("database");
+            object.remove("password");
+        }
+        apply_tunnel_fields(&mut config, dialog, cx);
+        Ok((config, dialog.id.clone()))
+    }
+
+    fn connection_dialog_config_consul(
+        dialog: &NewConnectionDialog,
+        cx: &App,
+    ) -> Result<(serde_json::Value, String), String> {
+        let field = |key: &str| connection_field_value(dialog, key, cx);
+        let server = field("consul.serverAddr");
+        if server.trim().is_empty() {
+            return Err(tr("请填写服务地址").to_string());
+        }
+        let parsed = url::Url::parse(server.trim())
+            .map_err(|_| tr("服务地址必须是有效的 URL").to_string())?;
+        let host = parsed.host_str().unwrap_or_default().trim().to_string();
+        if host.is_empty() {
+            return Err(tr("服务地址必须是有效的 URL").to_string());
+        }
+        let port = parsed.port_or_known_default().unwrap_or(8500);
+        let previous = dialog
+            .editing_config
+            .as_ref()
+            .and_then(|config| config.get("password"))
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default()
+            .to_string();
+        let token = field("consul.token");
+        let token = if token.is_empty() && dialog.editing_config.is_some() {
+            previous
+        } else {
+            token
+        };
+        let name = dialog_name(dialog, cx);
+        let mut config = connection_base_config(dialog);
+        config["id"] = json!(dialog.id);
+        config["name"] = json!(name);
+        config["db_type"] = json!("consul");
+        config["host"] = json!(host);
+        config["port"] = json!(port);
+        config["username"] = json!("");
+        config["password"] = json!(token);
+        config["save_password"] = json!(true);
+        config["ssl"] = json!(parsed.scheme() == "https");
+        let mut external = dialog
+            .editing_config
+            .as_ref()
+            .and_then(|config| config.get("external_config"))
+            .cloned()
+            .filter(serde_json::Value::is_object)
+            .unwrap_or_else(|| json!({}));
+        external["serverAddr"] = json!(server.trim());
+        external["datacenter"] = json!(field("consul.datacenter"));
+        external["namespace"] = json!(field("consul.namespace"));
+        external["partition"] = json!(field("consul.partition"));
+        external["consistency"] = json!(field("consul.consistency"));
+        external["tlsSkipVerify"] = json!(field("consul.tlsSkipVerify") == "true");
+        let agent_node = field("consul.agentNode");
+        let agent_address = field("consul.agentAddress");
+        if agent_node.is_empty() && agent_address.is_empty() {
+            if let Some(object) = external.as_object_mut() {
+                object.remove("agentTarget");
+            }
+        } else {
+            external["agentTarget"] = json!({
+                "node": agent_node,
+                "address": agent_address,
+            });
+        }
+        config["external_config"] = external;
+        set_config_string(&mut config, "ca_cert_path", &field("consul.caCert"));
+        set_config_string(&mut config, "client_cert_path", &field("consul.clientCert"));
+        set_config_string(&mut config, "client_key_path", &field("consul.clientKey"));
+        if let Some(object) = config.as_object_mut() {
+            object.remove("driver_profile");
+            object.remove("database");
+        }
+        apply_tunnel_fields(&mut config, dialog, cx);
+        Ok((config, dialog.id.clone()))
+    }
+
+    fn connection_dialog_config_mongodb(
+        dialog: &NewConnectionDialog,
+        cx: &App,
+    ) -> Result<(serde_json::Value, String), String> {
+        let field = |key: &str| connection_field_value(dialog, key, cx);
+        let mode = field("mongo.mode");
+        let name = dialog_name(dialog, cx);
+        let mut config = connection_base_config(dialog);
+        config["id"] = json!(dialog.id);
+        config["name"] = json!(name);
+        config["db_type"] = json!("mongodb");
+        config["save_password"] = json!(dialog.save_password);
+        config["ssl"] = json!(dialog.ssl);
+        if field("mongo.driver") == "legacy" {
+            config["driver_profile"] = json!("mongodb-legacy");
+        } else if let Some(object) = config.as_object_mut() {
+            object.remove("driver_profile");
+        }
+        if mode == "url" {
+            let url = field("mongo.url");
+            if url.trim().is_empty() {
+                return Err(tr("请填写 MongoDB URL").to_string());
+            }
+            config["connection_string"] = json!(url);
+            if let Ok(parsed) = url::Url::parse(url.trim()) {
+                if let Some(host) = parsed.host_str() {
+                    config["host"] = json!(host);
+                }
+                if let Some(port) = parsed.port() {
+                    config["port"] = json!(port);
+                }
+                let tls = parsed.scheme() == "mongodb+srv"
+                    || parsed
+                        .query_pairs()
+                        .any(|(key, value)| key == "tls" && value != "false");
+                config["ssl"] = json!(tls);
+            }
+            config["username"] = json!("");
+            if let Some(object) = config.as_object_mut() {
+                object.remove("password");
+            }
+            set_config_string(&mut config, "url_params", &field("mongo.urlParams"));
+        } else {
+            let host = dialog.host.read(cx).value().trim().to_string();
+            if host.is_empty() {
+                return Err(tr("请填写主机地址").to_string());
+            }
+            let port = dialog
+                .port
+                .read(cx)
+                .value()
+                .trim()
+                .parse::<u16>()
+                .map_err(|_| tr("端口必须是 0-65535 的数字").to_string())?;
+            if port == 0 {
+                return Err(tr("端口不能为 0").to_string());
+            }
+            config["host"] = json!(host);
+            config["port"] = json!(port);
+            let username = dialog.username.read(cx).value().trim().to_string();
+            let password = dialog.password.read(cx).value().to_string();
+            let database = dialog.database.read(cx).value().trim().to_string();
+            config["username"] = json!(username);
+            if dialog.editing_config.is_none() || !password.is_empty() {
+                config["password"] = json!(password);
+            }
+            if database.is_empty() {
+                if let Some(object) = config.as_object_mut() {
+                    object.remove("database");
+                }
+            } else {
+                config["database"] = json!(database);
+            }
+            if let Some(object) = config.as_object_mut() {
+                object.remove("connection_string");
+            }
+            set_config_string(&mut config, "url_params", &field("mongo.urlParams"));
+            let auth_db = field("mongo.authDb");
+            merge_url_param(&mut config, "authSource", &auth_db);
+            let mechanism = field("mongo.authMechanism");
+            merge_url_param(
+                &mut config,
+                "authMechanism",
+                if mechanism == "default" { "" } else { &mechanism },
+            );
+            merge_url_param(
+                &mut config,
+                "retryWrites",
+                if field("mongo.retryWrites") == "true" { "true" } else { "false" },
+            );
+            merge_url_param(
+                &mut config,
+                "tlsAllowInvalidCertificates",
+                if field("mongo.tlsAllowInvalid") == "true" { "true" } else { "" },
+            );
+            set_config_string(&mut config, "ca_cert_path", &field("mongo.caCert"));
+        }
+        apply_tunnel_fields(&mut config, dialog, cx);
+        Ok((config, dialog.id.clone()))
+    }
+
+    fn connection_dialog_config_redis(
+        dialog: &NewConnectionDialog,
+        cx: &App,
+    ) -> Result<(serde_json::Value, String), String> {
+        let field = |key: &str| connection_field_value(dialog, key, cx);
+        let host = dialog.host.read(cx).value().trim().to_string();
+        if host.is_empty() {
+            return Err(tr("请填写主机地址").to_string());
+        }
+        let port = dialog
+            .port
+            .read(cx)
+            .value()
+            .trim()
+            .parse::<u16>()
+            .map_err(|_| tr("端口必须是 0-65535 的数字").to_string())?;
+        if port == 0 {
+            return Err(tr("端口不能为 0").to_string());
+        }
+        let name = dialog_name(dialog, cx);
+        let mut config = connection_base_config(dialog);
+        config["id"] = json!(dialog.id);
+        config["name"] = json!(name);
+        config["db_type"] = json!("redis");
+        config["host"] = json!(host);
+        config["port"] = json!(port);
+        config["username"] = json!(dialog.username.read(cx).value().trim().to_string());
+        let password = dialog.password.read(cx).value().to_string();
+        if dialog.editing_config.is_none() || !password.is_empty() {
+            config["password"] = json!(password);
+        }
+        config["ssl"] = json!(dialog.ssl);
+        config["save_password"] = json!(dialog.save_password);
+        let database = dialog.database.read(cx).value().trim().to_string();
+        if database.is_empty() {
+            if let Some(object) = config.as_object_mut() {
+                object.remove("database");
+            }
+        } else {
+            config["database"] = json!(database);
+        }
+        let mode = field("redis.mode");
+        config["redis_connection_mode"] = json!(if mode.is_empty() {
+            "standalone".to_string()
+        } else {
+            mode.clone()
+        });
+        if mode == "sentinel" {
+            config["redis_sentinel_nodes"] = json!(field("redis.sentinelNodes"));
+            config["redis_sentinel_master"] = json!(field("redis.sentinelMaster"));
+            config["redis_sentinel_username"] = json!(field("redis.sentinelUsername"));
+            let sentinel_password = field("redis.sentinelPassword");
+            let previous = dialog
+                .editing_config
+                .as_ref()
+                .and_then(|config| config.get("redis_sentinel_password"))
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or_default();
+            if !sentinel_password.is_empty() {
+                config["redis_sentinel_password"] = json!(sentinel_password);
+            } else if dialog.editing_config.is_none() {
+                config["redis_sentinel_password"] = json!(previous);
+            }
+            config["redis_sentinel_tls"] = json!(field("redis.sentinelTls") == "true");
+        } else if mode == "cluster" {
+            config["redis_cluster_nodes"] = json!(field("redis.clusterNodes"));
+        }
+        let separator = field("redis.keySeparator");
+        config["redis_key_separator"] = json!(if separator.is_empty() { ":" } else { &separator });
+        let filter = field("redis.keyFilter");
+        if filter.is_empty() {
+            if let Some(object) = config.as_object_mut() {
+                object.remove("redis_key_filter");
+            }
+        } else {
+            config["redis_key_filter"] = json!(filter);
+        }
+        let templates: Vec<String> = field("redis.keyTemplates")
+            .lines()
+            .flat_map(|line| line.split(','))
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .map(str::to_string)
+            .collect();
+        if templates.is_empty() {
+            if let Some(object) = config.as_object_mut() {
+                object.remove("redis_key_templates");
+            }
+        } else {
+            config["redis_key_templates"] = json!(templates);
+        }
+        set_config_string(&mut config, "ca_cert_path", &field("tls.caCert"));
+        set_config_string(&mut config, "client_cert_path", &field("tls.clientCert"));
+        set_config_string(&mut config, "client_key_path", &field("tls.clientKey"));
+        if let Some(object) = config.as_object_mut() {
+            object.remove("driver_profile");
+        }
+        apply_tunnel_fields(&mut config, dialog, cx);
+        Ok((config, dialog.id.clone()))
+    }
+
+    fn connection_dialog_config_nacos(
+        dialog: &NewConnectionDialog,
+        cx: &App,
+    ) -> Result<(serde_json::Value, String), String> {
+        let server = dialog.nacos_server.read(cx).value().trim().to_string();
+        if server.is_empty() {
+            return Err(tr("请填写服务地址").to_string());
+        }
+        let parsed = url::Url::parse(&server)
+            .map_err(|_| tr("服务地址必须是有效的 URL").to_string())?;
+        let host = parsed.host_str().unwrap_or_default().trim().to_string();
+        if host.is_empty() {
+            return Err(tr("服务地址必须是有效的 URL").to_string());
+        }
+        let port = parsed
+            .port_or_known_default()
+            .unwrap_or(8848);
+        let username = dialog.nacos_username.read(cx).value().trim().to_string();
+        let password = dialog.nacos_password.read(cx).value().to_string();
+        let password_for_config = password.clone();
+        if dialog.nacos_auth == "password" && username.is_empty() {
+            return Err(tr("请填写用户名").to_string());
+        }
+        let name = dialog.name.read(cx).value().trim().to_string();
+        let name = if name.is_empty() {
+            trf("{} 连接", &[("", dialog.selected.label.to_string())])
+        } else {
+            name
+        };
+        let mut config = connection_base_config(dialog);
+        let mut external = config
+            .get("external_config")
+            .cloned()
+            .filter(serde_json::Value::is_object)
+            .unwrap_or_else(|| json!({}));
+        external["implementation"] = json!(dialog.nacos_implementation);
+        if dialog.nacos_implementation == "nacos" {
+            external["versionMode"] = json!(dialog.nacos_version);
+            if dialog.nacos_version == "v3" {
+                external["apiPlane"] = json!(dialog.nacos_api_plane);
+            } else if let Some(object) = external.as_object_mut() {
+                object.remove("apiPlane");
+            }
+        } else if let Some(object) = external.as_object_mut() {
+            object.remove("versionMode");
+            object.remove("apiPlane");
+        }
+        external["serverAddr"] = json!(server);
+        if dialog.nacos_auth == "password" {
+            let previous = external
+                .get("auth")
+                .and_then(|auth| auth.get("password"))
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or_default()
+                .to_string();
+            let password = if password.is_empty() { previous } else { password };
+            external["auth"] = json!({
+                "kind": "usernamePassword",
+                "username": username,
+                "password": password,
+            });
+        } else {
+            external["auth"] = json!({ "kind": "none" });
+        }
+        // The advanced page's Nacos options: an empty context path means the
+        // connection mode's default, so the key is dropped rather than stored
+        // as an empty string the backend would have to reinterpret.
+        let context_path = dialog.nacos_context_path.read(cx).value().trim().to_string();
+        if context_path.is_empty() {
+            if let Some(object) = external.as_object_mut() {
+                object.remove("contextPath");
+            }
+        } else {
+            external["contextPath"] = json!(context_path);
+        }
+        let page_size: u32 = dialog
+            .nacos_page_size
+            .read(cx)
+            .value()
+            .trim()
+            .parse()
+            .unwrap_or(20)
+            .clamp(1, 500);
+        external["pageSize"] = json!(page_size);
+        external["metricsMode"] = json!(dialog.nacos_metrics_mode);
+        if dialog.nacos_metrics_mode == "custom" {
+            external["metricsUrl"] = json!(dialog.nacos_metrics_url.read(cx).value().trim());
+        } else if let Some(object) = external.as_object_mut() {
+            object.remove("metricsUrl");
+        }
+        external["tlsSkipVerify"] = json!(dialog.nacos_tls_skip_verify);
+        // r-nacos keeps its console address and credentials beside the server
+        // address; a Nacos implementation drops them so a type switch cannot
+        // leave stale console settings behind.
+        if dialog.nacos_implementation == "rnacos" {
+            external["rnacosHistoryEnabled"] = json!(dialog.nacos_history_enabled);
+            let console_addr = dialog.nacos_console_addr.read(cx).value().trim().to_string();
+            if console_addr.is_empty() {
+                if let Some(object) = external.as_object_mut() {
+                    object.remove("rnacosConsoleAddr");
+                    object.remove("rnacosConsoleAuth");
+                }
+            } else {
+                external["rnacosConsoleAddr"] = json!(console_addr);
+                let console_password =
+                    dialog.nacos_console_password.read(cx).value().to_string();
+                if dialog.nacos_console_auth == "usernamePassword" {
+                    let previous = external
+                        .get("rnacosConsoleAuth")
+                        .and_then(|auth| auth.get("password"))
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or_default()
+                        .to_string();
+                    let password = if console_password.is_empty() {
+                        previous
+                    } else {
+                        console_password
+                    };
+                    external["rnacosConsoleAuth"] = json!({
+                        "kind": "usernamePassword",
+                        "username": dialog.nacos_console_username.read(cx).value().trim(),
+                        "password": password,
+                    });
+                } else {
+                    external["rnacosConsoleAuth"] = json!({ "kind": "inherit" });
+                }
+            }
+        } else if let Some(object) = external.as_object_mut() {
+            object.remove("rnacosConsoleAddr");
+            object.remove("rnacosHistoryEnabled");
+            object.remove("rnacosConsoleAuth");
+        }
+        config["id"] = json!(dialog.id);
+        config["name"] = json!(name);
+        config["db_type"] = json!("nacos");
+        config["host"] = json!(host);
+        config["port"] = json!(port);
+        config["username"] = json!(username);
+        config["ssl"] = json!(parsed.scheme() == "https");
+        config["save_password"] = json!(dialog.save_password);
+        config["external_config"] = external;
+        if let Some(object) = config.as_object_mut() {
+            object.remove("driver_profile");
+            object.remove("database");
+        }
+        if dialog.editing_config.is_none() || !password_for_config.is_empty() {
+            config["password"] = json!(password_for_config);
+        }
+        apply_tunnel_fields(&mut config, dialog, cx);
+        Ok((config, dialog.id.clone()))
+    }
+
+    fn salesforce_params(
+        dialog: &NewConnectionDialog,
+        cx: &App,
+    ) -> Result<omdb_core::salesforce_oauth::SfOauthParams, String> {
+        use omdb_core::salesforce_oauth::SfLoginEnvironment;
+        let environment = match connection_field_value(dialog, "salesforce.environment", cx).as_str()
+        {
+            "sandbox" => SfLoginEnvironment::Sandbox,
+            "custom" => SfLoginEnvironment::Custom,
+            _ => SfLoginEnvironment::Production,
+        };
+        let login_url = {
+            let value = connection_field_value(dialog, "salesforce.loginUrl", cx);
+            if environment == SfLoginEnvironment::Custom && !value.trim().is_empty() {
+                Some(value.trim().to_string())
+            } else {
+                None
+            }
+        };
+        let client_id = connection_field_value(dialog, "salesforce.clientId", cx)
+            .trim()
+            .to_string();
+        if client_id.is_empty() {
+            return Err(tr("请填写 Client ID").to_string());
+        }
+        let client_secret = {
+            let value = connection_field_value(dialog, "salesforce.clientSecret", cx)
+                .trim()
+                .to_string();
+            if value.is_empty() {
+                None
+            } else {
+                Some(value)
+            }
+        };
+        Ok(omdb_core::salesforce_oauth::SfOauthParams {
+            environment,
+            login_url,
+            client_id,
+            client_secret,
+        })
+    }
+
+    fn apply_salesforce_token(
+        &mut self,
+        token: omdb_core::salesforce_oauth::SfTokenSet,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let instance_url = token.instance_url.clone();
+        if let Some(dialog) = self.connection_dialog.as_mut() {
+            dialog.salesforce_access_token = token.access_token;
+            if let Some(refresh_token) = token.refresh_token {
+                dialog.salesforce_refresh_token = refresh_token;
+            }
+            dialog.salesforce_busy = false;
+            dialog.salesforce_device_code = None;
+            dialog.salesforce_user_code = None;
+            dialog.salesforce_verification_uri = None;
+            dialog.salesforce_status = Some(tr("Salesforce 授权成功").to_string());
+            dialog.result = Some((true, tr("Salesforce 授权成功").to_string()));
+            dialog.host.update(cx, |state, cx| {
+                state.set_value(instance_url, window, cx);
+            });
+        }
+        cx.notify();
+    }
+
+    fn salesforce_flow_failed(&mut self, error: String, cx: &mut Context<Self>) {
+        if let Some(dialog) = self.connection_dialog.as_mut() {
+            dialog.salesforce_busy = false;
+            dialog.salesforce_status = Some(error.clone());
+            dialog.result = Some((false, error));
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn salesforce_authorize_browser(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(dialog) = self.connection_dialog.as_ref() else {
+            return;
+        };
+        if dialog.salesforce_busy {
+            return;
+        }
+        let params = match Self::salesforce_params(dialog, cx) {
+            Ok(params) => params,
+            Err(error) => {
+                self.salesforce_flow_failed(error, cx);
+                return;
+            }
+        };
+        if let Some(dialog) = self.connection_dialog.as_mut() {
+            dialog.salesforce_busy = true;
+            dialog.salesforce_status = Some(tr("正在打开浏览器…").to_string());
+            dialog.result = None;
+        }
+        cx.notify();
+        let opener: omdb_core::salesforce_oauth::SfBrowserOpener = std::sync::Arc::new(|url| {
+            std::process::Command::new("open")
+                .arg(url)
+                .spawn()
+                .map(|_| ())
+                .map_err(|error| error.to_string())
+        });
+        cx.spawn_in(window, async move |weak, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move { crate::backend::salesforce_authorize_browser(params, opener) })
+                .await;
+            let _ = weak.update_in(cx, |this, window, cx| match result {
+                Ok(token) => this.apply_salesforce_token(token, window, cx),
+                Err(error) => this.salesforce_flow_failed(error, cx),
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn salesforce_start_device(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(dialog) = self.connection_dialog.as_ref() else {
+            return;
+        };
+        if dialog.salesforce_busy {
+            return;
+        }
+        let params = match Self::salesforce_params(dialog, cx) {
+            Ok(params) => params,
+            Err(error) => {
+                self.salesforce_flow_failed(error, cx);
+                return;
+            }
+        };
+        if let Some(dialog) = self.connection_dialog.as_mut() {
+            dialog.salesforce_busy = true;
+            dialog.salesforce_status = Some(tr("正在获取设备码…").to_string());
+            dialog.result = None;
+        }
+        cx.notify();
+        cx.spawn_in(window, async move |weak, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move { crate::backend::salesforce_device_start(params) })
+                .await;
+            let _ = weak.update_in(cx, |this, window, cx| match result {
+                Ok(auth) => {
+                    if let Some(dialog) = this.connection_dialog.as_mut() {
+                        dialog.salesforce_device_code = Some(auth.device_code);
+                        dialog.salesforce_user_code = Some(auth.user_code.clone());
+                        dialog.salesforce_verification_uri = Some(auth.verification_uri.clone());
+                        dialog.salesforce_status = Some(trf(
+                            "在 {} 输入设备码 {}，等待授权…",
+                            &[
+                                ("", auth.verification_uri),
+                                ("", auth.user_code),
+                            ],
+                        ));
+                    }
+                    cx.notify();
+                    this.salesforce_poll_device(window, cx);
+                }
+                Err(error) => this.salesforce_flow_failed(error, cx),
+            });
+        })
+        .detach();
+    }
+
+    fn salesforce_poll_device(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(dialog) = self.connection_dialog.as_ref() else {
+            return;
+        };
+        let Some(device_code) = dialog.salesforce_device_code.clone() else {
+            return;
+        };
+        let params = match Self::salesforce_params(dialog, cx) {
+            Ok(params) => params,
+            Err(error) => {
+                self.salesforce_flow_failed(error, cx);
+                return;
+            }
+        };
+        if let Some(dialog) = self.connection_dialog.as_mut() {
+            dialog.salesforce_busy = true;
+            dialog.salesforce_status = Some(tr("等待设备授权…").to_string());
+        }
+        cx.notify();
+        cx.spawn_in(window, async move |weak, cx| {
+            let mut interval_secs = 5;
+            loop {
+                let params = params.clone();
+                let device_code = device_code.clone();
+                let poll = cx
+                    .background_executor()
+                    .spawn(async move {
+                        crate::backend::salesforce_device_poll(params, device_code, interval_secs)
+                    })
+                    .await;
+                match poll {
+                    Ok(omdb_core::salesforce_oauth::SfDevicePoll::Pending {
+                        interval_secs: next,
+                    }) => {
+                        interval_secs = next.max(1);
+                        let alive = weak
+                            .update_in(cx, |this, _window, cx| {
+                                if let Some(dialog) = this.connection_dialog.as_mut() {
+                                    dialog.salesforce_status = Some(trf(
+                                        "等待设备授权…（{} 秒后重试）",
+                                        &[("", interval_secs.to_string())],
+                                    ));
+                                }
+                                cx.notify();
+                            })
+                            .is_ok();
+                        if !alive {
+                            break;
+                        }
+                        cx.background_executor()
+                            .timer(Duration::from_secs(interval_secs))
+                            .await;
+                    }
+                    Ok(omdb_core::salesforce_oauth::SfDevicePoll::Success { token }) => {
+                        let _ = weak.update_in(cx, |this, window, cx| {
+                            this.apply_salesforce_token(token, window, cx)
+                        });
+                        break;
+                    }
+                    Ok(omdb_core::salesforce_oauth::SfDevicePoll::Expired) => {
+                        let _ = weak.update_in(cx, |this, _window, cx| {
+                            this.salesforce_flow_failed(tr("设备码已过期").to_string(), cx)
+                        });
+                        break;
+                    }
+                    Ok(omdb_core::salesforce_oauth::SfDevicePoll::Denied { reason }) => {
+                        let message = reason.unwrap_or_else(|| tr("设备授权被拒绝").to_string());
+                        let _ = weak.update_in(cx, |this, _window, cx| {
+                            this.salesforce_flow_failed(message, cx)
+                        });
+                        break;
+                    }
+                    Err(error) => {
+                        let _ = weak.update_in(cx, |this, _window, cx| {
+                            this.salesforce_flow_failed(error, cx)
+                        });
+                        break;
+                    }
+                }
+            }
+        })
+        .detach();
+    }
+
+    pub(crate) fn salesforce_password_login(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(dialog) = self.connection_dialog.as_ref() else {
+            return;
+        };
+        if dialog.salesforce_busy {
+            return;
+        }
+        let params = match Self::salesforce_params(dialog, cx) {
+            Ok(params) => params,
+            Err(error) => {
+                self.salesforce_flow_failed(error, cx);
+                return;
+            }
+        };
+        let username = connection_field_value(dialog, "salesforce.username", cx)
+            .trim()
+            .to_string();
+        let password = connection_field_value(dialog, "salesforce.password", cx);
+        if username.is_empty() {
+            self.salesforce_flow_failed(tr("请填写用户名").to_string(), cx);
+            return;
+        }
+        if password.is_empty() {
+            self.salesforce_flow_failed(tr("请填写密码").to_string(), cx);
+            return;
+        }
+        if let Some(dialog) = self.connection_dialog.as_mut() {
+            dialog.salesforce_busy = true;
+            dialog.salesforce_status = Some(tr("正在登录 Salesforce…").to_string());
+            dialog.result = None;
+        }
+        cx.notify();
+        cx.spawn_in(window, async move |weak, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move {
+                    crate::backend::salesforce_password_grant(params, username, password)
+                })
+                .await;
+            let _ = weak.update_in(cx, |this, window, cx| match result {
+                Ok(token) => this.apply_salesforce_token(token, window, cx),
+                Err(error) => this.salesforce_flow_failed(error, cx),
+            });
+        })
+        .detach();
     }
 
     pub(crate) fn test_connection_dialog(&mut self, cx: &mut Context<Self>) {
@@ -557,7 +2867,7 @@ impl Omdbx {
                         Ok(message) => (
                             true,
                             if message.trim().is_empty() {
-                                "连接成功".to_string()
+                                tr("连接成功").to_string()
                             } else {
                                 message
                             },
@@ -601,63 +2911,82 @@ impl Omdbx {
             .spawn(async move { save_connection_config(&config) });
         cx.spawn(async move |weak, cx| {
             let result = task.await;
-            let _ = weak.update(cx, |this, cx| {
-                match result {
-                    Ok(()) => {
-                        this.connection_dialog = None;
-                        this.active_profiles.remove(&config_id);
-                        this.persist_sidebar_layout();
-                        this.reload(cx);
-                        this.show_notice("连接已保存", cx);
+            let _ = weak.update(cx, |this, cx| match result {
+                Ok(()) => {
+                    this.close_connection_dialog(cx);
+                    this.active_profiles.remove(&config_id);
+                    this.persist_sidebar_layout(cx);
+                    this.reload(cx);
+                    if let Some(folder_id) = this.new_connection_folder.take() {
+                        this.move_connection_to_folder(&config_id, Some(&folder_id), cx);
                     }
-                    Err(message) => {
-                        if let Some(dialog) = this.connection_dialog.as_mut() {
-                            dialog.busy = None;
-                            dialog.result = Some((false, message));
-                        }
-                        cx.notify();
+                    this.show_notice(tr("连接已保存"), cx);
+                }
+                Err(message) => {
+                    if let Some(dialog) = this.connection_dialog.as_mut() {
+                        dialog.busy = None;
+                        dialog.result = Some((false, message));
                     }
+                    cx.notify();
                 }
             });
         })
         .detach();
     }
 
-    pub(crate) fn toggle_database(&mut self, connection_id: &str, database: &str, cx: &mut Context<Self>) {
+    pub(crate) fn toggle_database(
+        &mut self,
+        connection_id: &str,
+        database: &str,
+        cx: &mut Context<Self>,
+    ) {
         let key = format!("{connection_id}|{database}");
         if self.open_databases.remove(&key) {
             cx.notify();
             return;
         }
-        if !self.tables.contains_key(&key) {
-            let Some(connection) = self.connections.iter().find(|item| item.id == connection_id)
-            else {
-                return;
-            };
-            let schema = connection
-                .default_schema
-                .clone()
+        let needs_tables = !self.tables.contains_key(&key);
+        self.open_databases.insert(key.clone());
+        if !needs_tables {
+            cx.notify();
+            return;
+        }
+        let Some(connection) = self
+            .connections
+            .iter()
+            .find(|item| item.id == connection_id)
+        else {
+            return;
+        };
+        let default_schema = connection.default_schema.clone();
+        let fetch_id = connection_id.to_string();
+        let fetch_database = database.to_string();
+        let size_id = fetch_id.clone();
+        let size_db = fetch_database.clone();
+        let apply_key = key.clone();
+        let task = crate::api::spawn(cx, move || {
+            let schema = default_schema
                 .or_else(|| {
-                    fetch_schemas(connection_id, database)
+                    fetch_schemas(&fetch_id, &fetch_database)
                         .ok()
                         .and_then(|list| list.into_iter().next())
                 })
-                .unwrap_or_else(|| database.to_string());
-            match fetch_tables(connection_id, database, &schema) {
-                Ok(list) => {
-                    self.database_has_tables
-                        .insert(key.clone(), !list.is_empty());
-                    self.tables.insert(key.clone(), list);
-                    self.error = None;
+                .unwrap_or_else(|| fetch_database.clone());
+            fetch_tables(&fetch_id, &fetch_database, &schema).map(|tables| (schema, tables))
+        });
+        crate::api::after(cx, task, move |this, cx, result| {
+            match result {
+                Ok((_schema, list)) => {
+                    this.database_has_tables
+                        .insert(apply_key.clone(), !list.is_empty());
+                    this.tables.insert(apply_key, list);
+                    this.error = None;
                 }
-                Err(message) => {
-                    self.error = Some(message);
-                    cx.notify();
-                    return;
-                }
+                Err(message) => this.error = Some(message),
             }
-        }
-        self.open_databases.insert(key);
+            this.load_table_sizes(&size_id, &size_db, cx);
+            cx.notify();
+        });
         cx.notify();
     }
 
@@ -671,7 +3000,14 @@ impl Omdbx {
         let Some(tab) = self.active.and_then(|index| self.tabs.get(index)).cloned() else {
             return;
         };
+        self.locate_table(tab, window, cx);
+    }
 
+    /// Reveal one table tab in the tree: expand its folder, connection and
+    /// database, load anything missing, select the row and scroll it into
+    /// view. The search field stays untouched; locating is navigation, not a
+    /// filter.
+    pub(crate) fn locate_table(&mut self, tab: Tab, window: &mut Window, cx: &mut Context<Self>) {
         // Locating reveals the full tree, so drop an active filter first.
         if self.search_open || !self.filter.is_empty() {
             self.search
@@ -680,14 +3016,16 @@ impl Omdbx {
             self.search_open = false;
         }
 
-        if !self.databases.contains_key(&tab.connection_id) {
-            match fetch_databases(&tab.connection_id) {
-                Ok(list) => {
-                    self.databases.insert(tab.connection_id.clone(), list);
-                }
-                Err(_) => return,
-            }
-        }
+        // The pane has to be on screen, and the row has to be marked, or the
+        // reveal scrolls to a table the user cannot pick out of the tree.
+        self.sidebar_open = true;
+        self.selected = Some(TreeSelection::Table(
+            tab.connection_id.clone(),
+            tab.database.clone(),
+            tab.table.clone(),
+        ));
+
+        let need_databases = !self.databases.contains_key(&tab.connection_id);
         self.open_connections.insert(tab.connection_id.clone());
         if let Some(folder) = self
             .folders
@@ -698,36 +3036,102 @@ impl Omdbx {
         }
 
         let key = format!("{}|{}", tab.connection_id, tab.database);
-        if !self.tables.contains_key(&key) {
-            let Some(connection) = self
-                .connections
-                .iter()
-                .find(|item| item.id == tab.connection_id)
-            else {
-                return;
-            };
-            let schema = connection
-                .default_schema
-                .clone()
-                .or_else(|| {
-                    fetch_schemas(&tab.connection_id, &tab.database)
-                        .ok()
-                        .and_then(|list| list.into_iter().next())
-                })
-                .unwrap_or_else(|| tab.database.clone());
-            match fetch_tables(&tab.connection_id, &tab.database, &schema) {
-                Ok(list) => {
-                    self.tables.insert(key.clone(), list);
-                }
-                Err(_) => return,
+        let need_tables = !self.tables.contains_key(&key);
+        self.open_databases.insert(key.clone());
+        if !need_databases && !need_tables {
+            if let Some(index) = self.tree_index_of_table(&tab) {
+                self.center_tree_row(index, cx);
             }
+            cx.notify();
+            return;
         }
-        self.open_databases.insert(key);
+        let default_schema = self
+            .connections
+            .iter()
+            .find(|item| item.id == tab.connection_id)
+            .and_then(|connection| connection.default_schema.clone());
+        let fetch_tab = tab.clone();
+        let task = crate::api::spawn(cx, move || {
+            let databases = if need_databases {
+                Some(fetch_databases(&fetch_tab.connection_id))
+            } else {
+                None
+            };
+            let schema = default_schema
+                .or_else(|| {
+                    if need_tables {
+                        fetch_schemas(&fetch_tab.connection_id, &fetch_tab.database)
+                            .ok()
+                            .and_then(|list| list.into_iter().next())
+                    } else {
+                        None
+                    }
+                })
+                .unwrap_or_else(|| fetch_tab.database.clone());
+            let tables = if need_tables {
+                Some(fetch_tables(
+                    &fetch_tab.connection_id,
+                    &fetch_tab.database,
+                    &schema,
+                ))
+            } else {
+                None
+            };
+            Ok::<_, String>((databases, tables))
+        });
+        crate::api::after(cx, task, move |this, cx, result| {
+            if let Ok((databases, tables)) = result {
+                if let Some(Ok(list)) = databases {
+                    this.databases.insert(tab.connection_id.clone(), list);
+                }
+                if let Some(Ok(list)) = tables {
+                    this.tables.insert(key.clone(), list);
+                }
+            }
+            if let Some(index) = this.tree_index_of_table(&tab) {
+                this.center_tree_row(index, cx);
+            }
+            cx.notify();
+        });
+    }
 
-        if let Some(index) = self.tree_index_of_table(&tab) {
-            self.tree_scroll.scroll_to_item(index);
-        }
-        cx.notify();
+    /// Put one flat tree row in the middle of the sidebar viewport. The
+    /// reveal may have just expanded a branch or dropped a filter, so the
+    /// task runs twice: the first pass can still see the previous row list,
+    /// the second pass sees the target in its final place. The desired offset
+    /// is computed in content coordinates, which makes a repeated pass
+    /// idempotent rather than scrolling twice.
+    fn center_tree_row(&self, index: usize, cx: &mut Context<Self>) {
+        let handle = self.tree_scroll.clone();
+        cx.spawn(async move |weak, cx| {
+            for _ in 0..3 {
+                cx.background_executor()
+                    .timer(Duration::from_millis(16))
+                    .await;
+                let _ = weak.update(cx, |_this, cx| {
+                    let viewport = handle.bounds();
+                    let viewport_height = f32::from(viewport.size.height);
+                    let Some(row) = handle.bounds_for_item(index) else {
+                        return;
+                    };
+                    if viewport_height <= 0. {
+                        return;
+                    }
+                    let row_height = f32::from(row.size.height);
+                    let content_top = f32::from(row.top()) - f32::from(viewport.top());
+                    let max = f32::from(handle.max_offset().y).max(0.);
+                    let y = (viewport_height / 2. - row_height / 2. - content_top)
+                        .clamp(-max, 0.);
+                    let offset = handle.offset();
+                    if (f32::from(offset.y) - y).abs() < 0.5 {
+                        return;
+                    }
+                    handle.set_offset(gpui_kit::point(offset.x, px(y)));
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
     }
 
     /// Flat index of a table row among the tree's direct children, mirroring the
@@ -774,6 +3178,90 @@ impl Omdbx {
         target_index
     }
 
+    /// Flat index of a database row among the tree's direct children, the
+    /// database-tab counterpart of [`Self::tree_index_of_table`].
+    pub(crate) fn tree_index_of_database(
+        &self,
+        connection_id: &str,
+        database: &str,
+    ) -> Option<usize> {
+        let mut index = 0usize;
+        let mut placed = HashSet::new();
+        let mut target_index = None;
+        for folder in &self.folders {
+            index += 1; // folder header
+            if !self.open_folders.contains(&folder.id) {
+                placed.extend(folder.connections.iter().cloned());
+                continue;
+            }
+            for id in &folder.connections {
+                if !placed.insert(id.clone()) {
+                    continue;
+                }
+                let Some(connection) = self
+                    .connections
+                    .iter()
+                    .find(|connection| &connection.id == id)
+                else {
+                    continue;
+                };
+                if let Some(found) =
+                    self.tree_database_offset(connection, connection_id, database, index)
+                {
+                    target_index = Some(found);
+                }
+                index += self.tree_connection_height(connection);
+            }
+        }
+        if target_index.is_some() {
+            return target_index;
+        }
+        for connection in &self.connections {
+            if placed.contains(&connection.id) {
+                continue;
+            }
+            if let Some(found) =
+                self.tree_database_offset(connection, connection_id, database, index)
+            {
+                target_index = Some(found);
+            }
+            index += self.tree_connection_height(connection);
+        }
+        target_index
+    }
+
+    fn tree_database_offset(
+        &self,
+        connection: &Connection,
+        connection_id: &str,
+        database: &str,
+        start: usize,
+    ) -> Option<usize> {
+        if connection.id != connection_id || !self.open_connections.contains(&connection.id) {
+            return None;
+        }
+        let mut index = start + 1;
+        for name in self
+            .databases
+            .get(&connection.id)
+            .cloned()
+            .unwrap_or_default()
+        {
+            let key = format!("{}|{}", connection.id, name);
+            if !self.show_empty_databases && self.database_has_tables.get(&key) == Some(&false) {
+                continue;
+            }
+            if name == database {
+                return Some(index);
+            }
+            index += 1;
+            if self.open_databases.contains(&key) {
+                index += self.tables.get(&key).map_or(0, Vec::len);
+            }
+        }
+        None
+    }
+
     fn tree_connection_height(&self, connection: &Connection) -> usize {
         let mut height = 1;
         if !self.open_connections.contains(&connection.id) {
@@ -786,9 +3274,7 @@ impl Omdbx {
             .unwrap_or_default()
         {
             let key = format!("{}|{}", connection.id, database);
-            if !self.show_empty_databases
-                && self.database_has_tables.get(&key) == Some(&false)
-            {
+            if !self.show_empty_databases && self.database_has_tables.get(&key) == Some(&false) {
                 continue;
             }
             height += 1;
@@ -799,12 +3285,7 @@ impl Omdbx {
         height
     }
 
-    fn tree_table_offset(
-        &self,
-        connection: &Connection,
-        tab: &Tab,
-        start: usize,
-    ) -> Option<usize> {
+    fn tree_table_offset(&self, connection: &Connection, tab: &Tab, start: usize) -> Option<usize> {
         if connection.id != tab.connection_id || !self.open_connections.contains(&connection.id) {
             return None;
         }
@@ -816,9 +3297,7 @@ impl Omdbx {
             .unwrap_or_default()
         {
             let key = format!("{}|{}", connection.id, database);
-            if !self.show_empty_databases
-                && self.database_has_tables.get(&key) == Some(&false)
-            {
+            if !self.show_empty_databases && self.database_has_tables.get(&key) == Some(&false) {
                 continue;
             }
             if database == tab.database {
@@ -848,7 +3327,11 @@ impl Omdbx {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(connection) = self.connections.iter().find(|item| item.id == connection_id).cloned()
+        let Some(connection) = self
+            .connections
+            .iter()
+            .find(|item| item.id == connection_id)
+            .cloned()
         else {
             return;
         };
@@ -857,11 +3340,15 @@ impl Omdbx {
             .clone()
             .unwrap_or_else(|| database.to_string());
         let key = format!("{connection_id}|{database}|{table}");
+        // Record the surface that is leaving the screen before the active
+        // index moves to the table being opened.
+        self.save_active_query_result();
+        self.save_active_table_result();
         let tab_index = if let Some(index) = self.tabs.iter().position(|tab| tab.key == key) {
-            self.active = Some(index);
             index
         } else {
             self.tabs.push(Tab {
+                kind: TabKind::Table,
                 key: key.clone(),
                 title: table.to_string(),
                 connection_id: connection_id.to_string(),
@@ -869,15 +3356,803 @@ impl Omdbx {
                 schema,
                 table: table.to_string(),
             });
-            let index = self.tabs.len() - 1;
-            self.active = Some(index);
-            index
+            self.tabs.len() - 1
         };
         self.tab_scroll.scroll_to_item(tab_index);
+        // A table opens its own page. Without this the query page stays on
+        // screen while the table's rows load into the shared result grid, so
+        // the table appeared inside the query's results.
+        self.cancel_running_query();
+        self.show_query = false;
         self.close_query_menus();
-        self.clear_table_filters(window, cx);
-        self.load_active(window, cx);
+        // Opening data is the common path; the inspector is opt-in. Explicit
+        // actions such as Design Table still call open_props afterwards.
+        self.hide_props_now(cx);
+        self.show_table_at(tab_index, window, cx);
         self.sync_props_if_open(window, cx);
+    }
+
+    /// Open (or focus) the object-list tab for one database. Double-clicking a
+    /// database in the sidebar lands here; the tab lists its tables in a table
+    /// view instead of opening a single table's rows.
+    pub(crate) fn open_database_objects(
+        &mut self,
+        connection_id: &str,
+        database: &str,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(connection) = self
+            .connections
+            .iter()
+            .find(|item| item.id == connection_id)
+            .cloned()
+        else {
+            return;
+        };
+        let schema = self.database_schema(&connection, database);
+        self.open_databases
+            .insert(format!("{connection_id}|{database}"));
+        let key = format!("objects|{connection_id}|{database}");
+        self.save_active_query_result();
+        self.save_active_table_result();
+        let tab_index = if let Some(index) = self.tabs.iter().position(|tab| tab.key == key) {
+            index
+        } else {
+            self.tabs.push(Tab {
+                kind: TabKind::Database,
+                key: key.clone(),
+                title: database.to_string(),
+                connection_id: connection_id.to_string(),
+                database: database.to_string(),
+                schema,
+                table: String::new(),
+            });
+            self.tabs.len() - 1
+        };
+        self.cancel_running_query();
+        self.show_query = false;
+        self.active = Some(tab_index);
+        self.tab_scroll.scroll_to_item(tab_index);
+        self.close_query_menus();
+        self.load_database_objects(&key, &connection, database, cx);
+        cx.notify();
+    }
+
+    fn load_database_objects(
+        &mut self,
+        key: &str,
+        connection: &Connection,
+        database: &str,
+        cx: &mut Context<Self>,
+    ) {
+        if self
+            .database_objects
+            .get(key)
+            .is_some_and(|state| state.loaded)
+        {
+            return;
+        }
+        let schema = self
+            .tabs
+            .iter()
+            .find(|tab| tab.key == key)
+            .map(|tab| tab.schema.clone())
+            .unwrap_or_else(|| database.to_string());
+        self.database_objects.insert(
+            key.to_string(),
+            DatabaseObjects {
+                loaded: false,
+                error: None,
+                rows: Vec::new(),
+            },
+        );
+        let fetch_connection = connection.clone();
+        let fetch_database = database.to_string();
+        let apply_key = key.to_string();
+        let task = crate::api::spawn(cx, move || {
+            fetch_database_objects(&fetch_connection, &fetch_database, &schema)
+        });
+        crate::api::after(cx, task, move |this, cx, result| {
+            let state = match result {
+                Ok(rows) => DatabaseObjects {
+                    loaded: true,
+                    error: None,
+                    rows,
+                },
+                Err(message) => DatabaseObjects {
+                    loaded: true,
+                    error: Some(message),
+                    rows: Vec::new(),
+                },
+            };
+            this.database_objects.insert(apply_key, state);
+            cx.notify();
+        });
+    }
+
+    /// Resolve the schema a database uses on its connection.
+    pub(crate) fn database_schema(&self, connection: &Connection, database: &str) -> String {
+        connection
+            .default_schema
+            .clone()
+            .or_else(|| {
+                self.schemas
+                    .get(&format!("{}|{}", connection.id, database))
+                    .and_then(|list| list.first().cloned())
+            })
+            .unwrap_or_else(|| database.to_string())
+    }
+
+    /// Close a database node: collapse it and close the tabs that belong to it.
+    pub(crate) fn close_database(
+        &mut self,
+        connection_id: &str,
+        database: &str,
+        cx: &mut Context<Self>,
+    ) {
+        let key = format!("{connection_id}|{database}");
+        self.open_databases.remove(&key);
+        let active_key = self
+            .active
+            .and_then(|index| self.tabs.get(index))
+            .map(|tab| tab.key.clone());
+        let before = self.tabs.len();
+        self.tabs
+            .retain(|tab| !(tab.connection_id == connection_id && tab.database == database));
+        if self.tabs.len() != before {
+            self.active = active_key
+                .as_ref()
+                .and_then(|key| self.tabs.iter().position(|tab| tab.key == *key));
+            if self.active.is_none() {
+                self.grid = None;
+                self.columns.clear();
+                self.rows.clear();
+            }
+        }
+        cx.notify();
+    }
+
+    /// "Edit database": open a query scoped to the database with an ALTER
+    /// template the user can adjust and run.
+    pub(crate) fn edit_database(
+        &mut self,
+        connection_id: &str,
+        database: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(connection) = self
+            .connections
+            .iter()
+            .find(|connection| connection.id == connection_id)
+            .cloned()
+        else {
+            return;
+        };
+        let sql = if has_mysql_table_stats(&connection.db_type) {
+            format!(
+                "ALTER DATABASE {} CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;\n",
+                connection.quote(database)
+            )
+        } else {
+            String::new()
+        };
+        self.open_query_for_database(connection_id, database, tr("编辑数据库"), &sql, window, cx);
+    }
+
+    pub(crate) fn open_query_for_database(
+        &mut self,
+        connection_id: &str,
+        database: &str,
+        title: &str,
+        sql: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.cancel_running_query();
+        self.hide_props_now(cx);
+        self.close_query_menus();
+        let Some(connection) = self
+            .connections
+            .iter()
+            .find(|connection| connection.id == connection_id)
+            .cloned()
+        else {
+            return;
+        };
+        let schema = self.database_schema(&connection, database);
+        self.push_query(
+            connection.id,
+            database.to_string(),
+            schema,
+            title,
+            sql,
+            window,
+            cx,
+        );
+    }
+
+    pub(crate) fn open_command_line_for_database(
+        &mut self,
+        connection_id: &str,
+        database: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_query_for_database(connection_id, database, tr("命令行"), "", window, cx);
+    }
+
+    /// Pick a .sql file and open it in a query tab scoped to the database.
+    pub(crate) fn run_sql_file_dialog(
+        &mut self,
+        connection_id: &str,
+        database: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let receiver = cx.prompt_for_paths(gpui_kit::PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some(tr("运行 SQL 文件").into()),
+        });
+        let connection_id = connection_id.to_string();
+        let database = database.to_string();
+        cx.spawn_in(window, async move |weak, cx| {
+            let paths = match receiver.await {
+                Ok(Ok(Some(paths))) => paths,
+                Ok(_) | Err(_) => return,
+            };
+            let Some(path) = paths.first().cloned() else {
+                return;
+            };
+            let sql = match std::fs::read_to_string(&path) {
+                Ok(sql) => sql,
+                Err(error) => {
+                    let _ = weak.update(cx, |this, cx| {
+                        this.show_notice(&trf("读取 SQL 文件失败: {error}", &[("error", error.to_string())]), cx)
+                    });
+                    return;
+                }
+            };
+            let title = path
+                .file_stem()
+                .and_then(|stem| stem.to_str())
+                .unwrap_or(tr("SQL 文件"))
+                .to_string();
+            let _ = weak.update_in(cx, |this, window, cx| {
+                this.open_query_for_database(&connection_id, &database, &title, &sql, window, cx);
+                this.show_notice(tr("SQL 文件已打开，运行即可执行"), cx);
+            });
+        })
+        .detach();
+    }
+
+    /// Dump the database's tables (structure, optionally data) to a .sql file.
+    pub(crate) fn dump_database(
+        &mut self,
+        connection_id: &str,
+        database: &str,
+        with_data: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(connection) = self
+            .connections
+            .iter()
+            .find(|connection| connection.id == connection_id)
+            .cloned()
+        else {
+            return;
+        };
+        let schema = self.database_schema(&connection, database);
+        let file_name = format!("{}.sql", safe_export_stem(database));
+        let receiver = cx.prompt_for_new_path(&export_directory(), Some(&file_name));
+        let database = database.to_string();
+        let task_database = database.clone();
+        cx.spawn(async move |weak, cx| {
+            let path = match receiver.await {
+                Ok(Ok(Some(path))) => path,
+                Ok(_) | Err(_) => return,
+            };
+            let task = cx.background_executor().spawn(async move {
+                let sql = dump_database_sql(&connection, &task_database, &schema, with_data)?;
+                std::fs::write(&path, sql.as_bytes()).map_err(|error| error.to_string())
+            });
+            let result = task.await;
+            let _ = weak.update(cx, |this, cx| match result {
+                Ok(()) => this.show_notice(&trf("已转储数据库「{database}」", &[("database", database.to_string())]), cx),
+                Err(error) => this.show_notice(&trf("转储失败: {error}", &[("error", error.to_string())]), cx),
+            });
+        })
+        .detach();
+    }
+
+    /// Open an information_schema query that renders a data dictionary for the
+    /// database (MySQL-family servers).
+    pub(crate) fn open_data_dictionary(
+        &mut self,
+        connection_id: &str,
+        database: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(connection) = self
+            .connections
+            .iter()
+            .find(|connection| connection.id == connection_id)
+            .cloned()
+        else {
+            return;
+        };
+        if !has_mysql_table_stats(&connection.db_type) {
+            self.show_notice(tr("当前数据库类型暂不支持数据字典"), cx);
+            return;
+        }
+        let escaped = database.replace('\'', "''");
+        let (table_name, table_comment, column, kind, nullable, default_value, comment) = (
+            tr("表名"),
+            tr("表注释"),
+            tr("字段"),
+            tr("类型"),
+            tr("可空"),
+            tr("默认值"),
+            tr("注释"),
+        );
+        let sql = format!(
+            "SELECT t.TABLE_NAME AS `{table_name}`, t.TABLE_COMMENT AS `{table_comment}`,\n\
+             \x20      c.COLUMN_NAME AS `{column}`, c.COLUMN_TYPE AS `{kind}`,\n\
+             \x20      c.IS_NULLABLE AS `{nullable}`, c.COLUMN_DEFAULT AS `{default_value}`,\n\
+             \x20      c.COLUMN_COMMENT AS `{comment}`\n\
+             FROM information_schema.TABLES t\n\
+             JOIN information_schema.COLUMNS c\n\
+             \x20 ON c.TABLE_SCHEMA = t.TABLE_SCHEMA AND c.TABLE_NAME = t.TABLE_NAME\n\
+             WHERE t.TABLE_SCHEMA = '{escaped}' AND t.TABLE_TYPE = 'BASE TABLE'\n\
+             ORDER BY t.TABLE_NAME, c.ORDINAL_POSITION;"
+        );
+        self.open_query_for_database(connection_id, database, tr("数据字典"), &sql, window, cx);
+    }
+
+    /// Re-fetch this database's tables and object list.
+    pub(crate) fn refresh_database(
+        &mut self,
+        connection_id: &str,
+        database: &str,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(connection) = self
+            .connections
+            .iter()
+            .find(|connection| connection.id == connection_id)
+            .cloned()
+        else {
+            return;
+        };
+        let key = format!("{connection_id}|{database}");
+        let object_key = format!("objects|{connection_id}|{database}");
+        self.tables.remove(&key);
+        self.database_has_tables.remove(&key);
+        self.database_objects.remove(&object_key);
+        let schema = self.database_schema(&connection, database);
+        if self.open_databases.contains(&key) {
+            let fetch_connection = connection.clone();
+            let fetch_id = connection_id.to_string();
+            let fetch_database = database.to_string();
+            let apply_key = key.clone();
+            let apply_id = connection_id.to_string();
+            let apply_database = database.to_string();
+            let task = crate::api::spawn(cx, move || {
+                let schemas = fetch_schemas(&fetch_id, &fetch_database).ok();
+                let tables = fetch_tables(&fetch_id, &fetch_database, &schema);
+                let objects = fetch_database_objects(&fetch_connection, &fetch_database, &schema);
+                (schemas, tables, objects)
+            });
+            crate::api::after(cx, task, move |this, cx, (schemas, tables, objects)| {
+                if let Some(list) = schemas {
+                    this.schemas
+                        .insert(format!("{apply_id}|{apply_database}"), list);
+                }
+                if let Ok(list) = tables {
+                    this.database_has_tables
+                        .insert(apply_key.clone(), !list.is_empty());
+                    this.tables.insert(apply_key, list);
+                }
+                let (object_error, rows) = match objects {
+                    Ok(rows) => (None, rows),
+                    Err(message) => (Some(message), Vec::new()),
+                };
+                this.database_objects.insert(
+                    object_key,
+                    DatabaseObjects {
+                        loaded: true,
+                        error: object_error,
+                        rows,
+                    },
+                );
+                this.reload(cx);
+                this.show_notice(tr("已刷新数据库"), cx);
+            });
+            return;
+        }
+        self.reload(cx);
+        self.show_notice(tr("已刷新数据库"), cx);
+    }
+
+    /// Close every tab that shows the given table.
+    pub(crate) fn close_table_tabs(
+        &mut self,
+        connection_id: &str,
+        database: &str,
+        table: &str,
+        cx: &mut Context<Self>,
+    ) {
+        let active_key = self
+            .active
+            .and_then(|index| self.tabs.get(index))
+            .map(|tab| tab.key.clone());
+        let before = self.tabs.len();
+        self.tabs.retain(|tab| {
+            !(tab.connection_id == connection_id && tab.database == database && tab.table == table)
+        });
+        if self.tabs.len() != before {
+            let kept: HashSet<String> = self.tabs.iter().map(|tab| tab.key.clone()).collect();
+            self.table_results.retain(|key, _| kept.contains(key));
+            self.active = active_key
+                .as_ref()
+                .and_then(|key| self.tabs.iter().position(|tab| tab.key == *key));
+            if self.active.is_none() {
+                self.grid = None;
+                self.columns.clear();
+                self.rows.clear();
+            }
+        }
+        cx.notify();
+    }
+
+    fn invalidate_table_tab(&mut self, connection_id: &str, database: &str, table: &str) {
+        let Some(index) = self.active else { return };
+        let Some(tab) = self.tabs.get(index) else {
+            return;
+        };
+        if tab.connection_id == connection_id && tab.database == database && tab.table == table {
+            self.table_results.remove(&tab.key);
+            self.grid = None;
+            self.columns.clear();
+            self.rows.clear();
+        }
+    }
+
+    pub(crate) fn open_table_with_profile(
+        &mut self,
+        connection_id: &str,
+        profile_id: &str,
+        database: &str,
+        table: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.switch_connection_profile(connection_id, profile_id, cx);
+        self.open_table(connection_id, database, table, window, cx);
+    }
+
+    pub(crate) fn design_table(
+        &mut self,
+        connection_id: &str,
+        database: &str,
+        table: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_table(connection_id, database, table, window, cx);
+        self.open_props(window, cx);
+    }
+
+    pub(crate) fn copy_table(
+        &mut self,
+        connection_id: &str,
+        database: &str,
+        table: &str,
+        with_data: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(connection) = self
+            .connections
+            .iter()
+            .find(|connection| connection.id == connection_id)
+            .cloned()
+        else {
+            return;
+        };
+        let schema = self.database_schema(&connection, database);
+        let new_name = format!("{table}_copy");
+        let create = format!(
+            "CREATE TABLE {} LIKE {}",
+            connection.quote(&new_name),
+            connection.quote(table)
+        );
+        let copy = if with_data {
+            Some(format!(
+                "INSERT INTO {} SELECT * FROM {}",
+                connection.quote(&new_name),
+                connection.quote(table)
+            ))
+        } else {
+            None
+        };
+        let call_id = connection_id.to_string();
+        let call_database = database.to_string();
+        let task_database = database.to_string();
+        let task = crate::api::spawn(cx, move || {
+            run_sql(&connection, &task_database, &schema, &create, 0, None)?;
+            if let Some(copy) = copy {
+                run_sql(&connection, &task_database, &schema, &copy, 0, None)?;
+            }
+            Ok::<_, String>(())
+        });
+        crate::api::after(cx, task, move |this, cx, result| match result {
+            Ok(()) => {
+                this.refresh_database(&call_id, &call_database, cx);
+                this.show_notice(&trf("已复制为「{new_name}」", &[("new_name", new_name.to_string())]), cx);
+            }
+            Err(message) => this.show_notice(&trf("复制表失败: {message}", &[("message", message.to_string())]), cx),
+        });
+    }
+
+    pub(crate) fn clear_table(
+        &mut self,
+        connection_id: &str,
+        database: &str,
+        table: &str,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(connection) = self
+            .connections
+            .iter()
+            .find(|connection| connection.id == connection_id)
+            .cloned()
+        else {
+            return;
+        };
+        let schema = self.database_schema(&connection, database);
+        let sql = format!("DELETE FROM {}", connection.quote(table));
+        let call_id = connection_id.to_string();
+        let call_database = database.to_string();
+        let call_table = table.to_string();
+        crate::api::run_sql(
+            cx,
+            connection,
+            call_database.clone(),
+            schema,
+            sql,
+            move |this, cx, result| match result {
+                Ok(_) => {
+                    this.invalidate_table_tab(&call_id, &call_database, &call_table);
+                    this.show_notice(&trf("已清空表「{call_table}」", &[("call_table", call_table.to_string())]), cx);
+                }
+                Err(message) => this.show_notice(&trf("清空表失败: {message}", &[("message", message.to_string())]), cx),
+            },
+        );
+    }
+
+    pub(crate) fn truncate_table(
+        &mut self,
+        connection_id: &str,
+        database: &str,
+        table: &str,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(connection) = self
+            .connections
+            .iter()
+            .find(|connection| connection.id == connection_id)
+            .cloned()
+        else {
+            return;
+        };
+        let schema = self.database_schema(&connection, database);
+        let sql = format!("TRUNCATE TABLE {}", connection.quote(table));
+        let call_id = connection_id.to_string();
+        let call_database = database.to_string();
+        let call_table = table.to_string();
+        crate::api::run_sql(
+            cx,
+            connection,
+            call_database.clone(),
+            schema,
+            sql,
+            move |this, cx, result| match result {
+                Ok(_) => {
+                    this.invalidate_table_tab(&call_id, &call_database, &call_table);
+                    this.show_notice(&trf("已截断表「{call_table}」", &[("call_table", call_table.to_string())]), cx);
+                }
+                Err(message) => this.show_notice(&trf("截断表失败: {message}", &[("message", message.to_string())]), cx),
+            },
+        );
+    }
+
+    pub(crate) fn drop_table(
+        &mut self,
+        connection_id: &str,
+        database: &str,
+        table: &str,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(connection) = self
+            .connections
+            .iter()
+            .find(|connection| connection.id == connection_id)
+            .cloned()
+        else {
+            return;
+        };
+        let schema = self.database_schema(&connection, database);
+        let sql = format!("DROP TABLE {}", connection.quote(table));
+        let call_id = connection_id.to_string();
+        let call_database = database.to_string();
+        let call_table = table.to_string();
+        crate::api::run_sql(
+            cx,
+            connection,
+            call_database.clone(),
+            schema,
+            sql,
+            move |this, cx, result| match result {
+                Ok(_) => {
+                    this.close_table_tabs(&call_id, &call_database, &call_table, cx);
+                    this.refresh_database(&call_id, &call_database, cx);
+                    this.show_notice(&trf("已删除表「{call_table}」", &[("call_table", call_table.to_string())]), cx);
+                }
+                Err(message) => this.show_notice(&trf("删除表失败: {message}", &[("message", message.to_string())]), cx),
+            },
+        );
+    }
+
+    /// Dump one table's structure (and optionally data) to a .sql file.
+    pub(crate) fn dump_table(
+        &mut self,
+        connection_id: &str,
+        database: &str,
+        table: &str,
+        with_data: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(connection) = self
+            .connections
+            .iter()
+            .find(|connection| connection.id == connection_id)
+            .cloned()
+        else {
+            return;
+        };
+        let schema = self.database_schema(&connection, database);
+        let file_name = format!("{}.sql", safe_export_stem(table));
+        let receiver = cx.prompt_for_new_path(&export_directory(), Some(&file_name));
+        let table_name = table.to_string();
+        let task_table = table_name.clone();
+        let database = database.to_string();
+        cx.spawn(async move |weak, cx| {
+            let path = match receiver.await {
+                Ok(Ok(Some(path))) => path,
+                Ok(_) | Err(_) => return,
+            };
+            let task = cx.background_executor().spawn(async move {
+                let sql = dump_table_sql(&connection, &database, &schema, &task_table, with_data)?;
+                std::fs::write(&path, sql.as_bytes()).map_err(|error| error.to_string())
+            });
+            let result = task.await;
+            let _ = weak.update(cx, |this, cx| match result {
+                Ok(()) => this.show_notice(&trf("已转储表「{table_name}」", &[("table_name", table_name.to_string())]), cx),
+                Err(error) => this.show_notice(&trf("转储失败: {error}", &[("error", error.to_string())]), cx),
+            });
+        })
+        .detach();
+    }
+
+    /// Data dictionary for one table (MySQL-family servers).
+    pub(crate) fn open_table_dictionary(
+        &mut self,
+        connection_id: &str,
+        database: &str,
+        table: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(connection) = self
+            .connections
+            .iter()
+            .find(|connection| connection.id == connection_id)
+            .cloned()
+        else {
+            return;
+        };
+        if !has_mysql_table_stats(&connection.db_type) {
+            self.show_notice(tr("当前数据库类型暂不支持数据字典"), cx);
+            return;
+        }
+        let database_escaped = database.replace('\'', "''");
+        let table_escaped = table.replace('\'', "''");
+        let (column, kind, nullable, default_value, key, extra, comment) = (
+            tr("字段"),
+            tr("类型"),
+            tr("可空"),
+            tr("默认值"),
+            tr("键"),
+            tr("额外"),
+            tr("注释"),
+        );
+        let sql = format!(
+            "SELECT c.COLUMN_NAME AS `{column}`, c.COLUMN_TYPE AS `{kind}`,\n\
+             \x20      c.IS_NULLABLE AS `{nullable}`, c.COLUMN_DEFAULT AS `{default_value}`,\n\
+             \x20      c.COLUMN_KEY AS `{key}`, c.EXTRA AS `{extra}`,\n\
+             \x20      c.COLUMN_COMMENT AS `{comment}`\n\
+             FROM information_schema.COLUMNS c\n\
+             WHERE c.TABLE_SCHEMA = '{database_escaped}' AND c.TABLE_NAME = '{table_escaped}'\n\
+             ORDER BY c.ORDINAL_POSITION;"
+        );
+        self.open_query_for_database(connection_id, database, tr("数据字典"), &sql, window, cx);
+    }
+
+    pub(crate) fn maintain_table(
+        &mut self,
+        connection_id: &str,
+        database: &str,
+        table: &str,
+        command: &str,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(connection) = self
+            .connections
+            .iter()
+            .find(|connection| connection.id == connection_id)
+            .cloned()
+        else {
+            return;
+        };
+        let schema = self.database_schema(&connection, database);
+        let sql = format!("{command} TABLE {}", connection.quote(table));
+        let command = command.to_string();
+        let call_table = table.to_string();
+        crate::api::run_sql(
+            cx,
+            connection,
+            database.to_string(),
+            schema,
+            sql,
+            move |this, cx, result| match result {
+                Ok(_) => this.show_notice(&trf("已执行 {command} TABLE {call_table}", &[("command", command.to_string()), ("call_table", call_table.to_string())]), cx),
+                Err(message) => this.show_notice(&trf("{command} 失败: {message}", &[("command", command.to_string()), ("message", message.to_string())]), cx),
+            },
+        );
+    }
+
+    pub(crate) fn open_table_privileges(
+        &mut self,
+        connection_id: &str,
+        database: &str,
+        table: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let sql = format!(
+            "GRANT SELECT, INSERT, UPDATE, DELETE ON `{database}`.`{table}` TO 'user'@'%';\n"
+        );
+        self.open_query_for_database(connection_id, database, tr("设置权限"), &sql, window, cx);
+    }
+
+    pub(crate) fn copy_table_name(&mut self, table: &str, cx: &mut Context<Self>) {
+        cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(table.to_string()));
+        self.show_notice(&trf("已复制表名「{table}」", &[("table", table.to_string())]), cx);
+    }
+
+    pub(crate) fn export_table_quick(
+        &mut self,
+        connection_id: &str,
+        database: &str,
+        table: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_table(connection_id, database, table, window, cx);
+        self.export_table(ExportFormat::Csv, true, cx);
     }
 
     pub(crate) fn clear_table_filters(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -893,11 +4168,13 @@ impl Omdbx {
         // A reload rebuilds the rows, so staged edits no longer map to them.
         if self.has_pending_changes() {
             self.discard_pending_changes(cx);
-            self.show_notice("未保存的修改已丢弃", cx);
+            self.show_notice(tr("未保存的修改已丢弃"), cx);
         }
         self.sync_flags(cx);
         let Some(index) = self.active else { return };
-        let Some(tab) = self.tabs.get(index).cloned() else { return };
+        let Some(tab) = self.tabs.get(index).cloned() else {
+            return;
+        };
         let Some(connection) = self
             .connections
             .iter()
@@ -906,6 +4183,28 @@ impl Omdbx {
         else {
             return;
         };
+        if tab.kind == TabKind::Database {
+            self.load_database_objects(&tab.key, &connection, &tab.database, cx);
+            self.grid = None;
+            self.columns.clear();
+            self.rows.clear();
+            self.loading = false;
+            self.running_query = None;
+            self.cancel_requested = None;
+            self.hide_props_now(cx);
+            return;
+        }
+        if tab.kind == TabKind::UserAdmin {
+            self.grid = None;
+            self.columns.clear();
+            self.rows.clear();
+            self.loading = false;
+            self.running_query = None;
+            self.cancel_requested = None;
+            self.hide_props_now(cx);
+            cx.notify();
+            return;
+        }
         if let Some(previous) = self.running_query.take() {
             Self::cancel_query_id(previous);
         }
@@ -913,13 +4212,34 @@ impl Omdbx {
         let execution_id = uuid::Uuid::new_v4().to_string();
         self.running_query = Some(execution_id.clone());
         self.cancel_requested = None;
+        self.load_epoch = self.load_epoch.wrapping_add(1);
+        let epoch = self.load_epoch;
         cx.notify();
         let where_clause = self.table_where.read(cx).value().trim().to_string();
         let order_clause = self.table_order.read(cx).value().trim().to_string();
-        let row_offset = self.table_page.saturating_sub(1) * ROW_LIMIT;
+        let page_size = self.table_page_size.max(1);
+        let row_offset = self.table_page.saturating_sub(1) * page_size;
         let grid_connection = Some(connection.clone());
         let grid_table = Some(tab.table.clone());
+        // Sorting reloads the page, so the grid that is leaving carries the
+        // only record of the header's arrow. Keep it when it belongs to this
+        // same table; a different tab's sort must not travel with the load.
+        let previous_sort = self
+            .grid
+            .as_ref()
+            .map(|grid| {
+                let delegate = grid.read(cx).delegate();
+                let same_table = delegate.table_name.as_deref() == Some(tab.table.as_str())
+                    && delegate.connection.as_ref().map(|item| item.id.as_str())
+                        == Some(tab.connection_id.as_str());
+                match same_table {
+                    true => delegate.sort_keys.clone(),
+                    false => Vec::new(),
+                }
+            })
+            .unwrap_or_default();
         let task_id = execution_id.clone();
+        let started = std::time::Instant::now();
         let task = cx.background_executor().spawn(async move {
             let data = fetch_rows(
                 &connection,
@@ -929,25 +4249,23 @@ impl Omdbx {
                 &where_clause,
                 &order_clause,
                 row_offset,
+                page_size,
                 Some(&task_id),
             )?;
-            let table_meta = fetch_columns(
-                &tab.connection_id,
-                &tab.database,
-                &tab.schema,
-                &tab.table,
-            )
-            .unwrap_or_default();
+            let table_meta =
+                fetch_columns(&tab.connection_id, &tab.database, &tab.schema, &tab.table)
+                    .unwrap_or_default();
             Ok::<(TableData, Vec<ColumnMeta>), String>((data, table_meta))
         });
         cx.spawn_in(window, async move |weak, cx| {
             let result = task.await;
             let _ = weak.update_in(cx, |this, window, cx| {
-                if this.running_query.as_deref() != Some(execution_id.as_str()) {
+                if this.running_query.as_deref() != Some(execution_id.as_str())
+                    || this.load_epoch != epoch
+                {
                     return;
                 }
-                let cancelled =
-                    this.cancel_requested.as_deref() == Some(execution_id.as_str());
+                let cancelled = this.cancel_requested.as_deref() == Some(execution_id.as_str());
                 this.running_query = None;
                 this.cancel_requested = None;
                 this.loading = false;
@@ -976,27 +4294,32 @@ impl Omdbx {
                             hidden: HashSet::new(),
                             widths: widths.clone(),
                             viewport: this.grid_viewport.clone(),
+                            order: (0..data.columns.len()).collect(),
                             frozen: 0,
                             app: cx.entity().downgrade(),
                             connection: grid_connection,
                             table_name: grid_table,
                             row_offset,
+                            selected: this.selected_row,
                             editing: None,
                             dirty: HashSet::new(),
                             new_rows: HashSet::new(),
                             deleted_rows: HashSet::new(),
                             weak: Some(cx.entity().downgrade()),
                             editable: true,
+                            sort_keys: previous_sort,
                         };
                         this.install_grid(delegate, window, cx);
                         this.columns = data.columns;
                         this.rows = data.rows;
                         this.table_has_more = data.has_more;
                         this.error = None;
+                        this.query_ms = Some(started.elapsed().as_millis());
+                        this.refresh_sql_suggestions(cx);
                     }
                     Err(message) => {
                         if cancelled {
-                            this.show_notice("已停止查询", cx);
+                            this.show_notice(tr("已停止查询"), cx);
                         } else {
                             this.grid = None;
                             this.columns = Vec::new();
@@ -1004,6 +4327,7 @@ impl Omdbx {
                             this.table_has_more = false;
                             this.error = Some(message);
                         }
+                        this.query_ms = None;
                     }
                 }
                 cx.notify();
@@ -1022,44 +4346,67 @@ impl Omdbx {
 
     pub(crate) fn hide_props_now(&mut self, cx: &mut Context<Self>) {
         self.props_open = false;
-        self.props_anim_epoch = self.props_anim_epoch.wrapping_add(1);
-        self.props_anim = 0.0;
+        // Remount the spring at zero so opening another tab does not play a
+        // close animation over that tab.
+        self.props_instant_epoch = self.props_instant_epoch.wrapping_add(1);
         cx.notify();
     }
 
     pub(crate) fn animate_props(&mut self, open: bool, cx: &mut Context<Self>) {
         self.props_open = open;
-        let target = if open { 1.0 } else { 0.0 };
-        if (self.props_anim - target).abs() < 0.001 {
-            self.props_anim = target;
-            cx.notify();
+        // The native spring element handles the frames; one notify retargets it
+        // instead of twelve timer callbacks rebuilding the whole application.
+        cx.notify();
+    }
+
+    /// Load the table's structure for the inspector's own tabs, without opening
+    /// the properties dock: the inspector draws the same sections, and the dock
+    /// would be a second copy of them.
+    pub(crate) fn load_props_for_inspector(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(tab) = self.active.and_then(|index| self.tabs.get(index)).cloned() else {
+            return;
+        };
+        if tab.kind != TabKind::Table
+            || (self.props_target.as_deref() == Some(tab.key.as_str()) && !self.props_loading)
+        {
             return;
         }
-        self.props_anim_epoch = self.props_anim_epoch.wrapping_add(1);
-        let epoch = self.props_anim_epoch;
-        let start = self.props_anim;
-        cx.spawn(async move |weak, cx| {
-            let steps = 12u32;
-            for step in 1..=steps {
-                cx.background_executor()
-                    .timer(Duration::from_millis(16))
-                    .await;
-                let progress = step as f32 / steps as f32;
-                let eased = 1.0 - (1.0 - progress).powi(3);
-                let value = start + (target - start) * eased;
-                let _ = weak.update(cx, |this, cx| {
-                    if this.props_anim_epoch != epoch {
-                        return;
-                    }
-                    this.props_anim = value;
-                    cx.notify();
-                });
-            }
-            let _ = weak.update(cx, |this, cx| {
-                if this.props_anim_epoch != epoch {
+        self.props_loading = true;
+        self.props_error = None;
+        self.props = TableProps::default();
+        self.props_editor = None;
+        self.props_target = Some(tab.key.clone());
+        cx.notify();
+        let target = tab.key.clone();
+        let connection_id = tab.connection_id.clone();
+        let database = tab.database.clone();
+        let schema = tab.schema.clone();
+        let table = tab.table.clone();
+        let task = cx
+            .background_executor()
+            .spawn(async move { fetch_table_props(&connection_id, &database, &schema, &table) });
+        cx.spawn_in(window, async move |weak, cx| {
+            let result = task.await;
+            let _ = weak.update_in(cx, |this, window, cx| {
+                if this.props_target.as_deref() != Some(target.as_str()) {
                     return;
                 }
-                this.props_anim = target;
+                this.props_loading = false;
+                match result {
+                    Ok(props) => {
+                        this.props_editor = Some(ui::sql_editor::new_state(
+                            props.ddl.clone(),
+                            "",
+                            None,
+                            false,
+                            window,
+                            cx,
+                        ));
+                        this.props = props;
+                        this.props_error = None;
+                    }
+                    Err(error) => this.props_error = Some(error),
+                }
                 cx.notify();
             });
         })
@@ -1070,6 +4417,9 @@ impl Omdbx {
         let Some(tab) = self.active.and_then(|index| self.tabs.get(index)).cloned() else {
             return;
         };
+        if tab.kind != TabKind::Table {
+            return;
+        }
         if self.props_open && self.props_target.as_deref() == Some(tab.key.as_str()) {
             return;
         }
@@ -1086,9 +4436,9 @@ impl Omdbx {
         let database = tab.database.clone();
         let schema = tab.schema.clone();
         let table = tab.table.clone();
-        let task = cx.background_executor().spawn(async move {
-            fetch_table_props(&connection_id, &database, &schema, &table)
-        });
+        let task = cx
+            .background_executor()
+            .spawn(async move { fetch_table_props(&connection_id, &database, &schema, &table) });
         cx.spawn_in(window, async move |weak, cx| {
             let result = task.await;
             let _ = weak.update_in(cx, |this, window, cx| {
@@ -1098,12 +4448,14 @@ impl Omdbx {
                 this.props_loading = false;
                 match result {
                     Ok(props) => {
-                        this.props_editor = Some(cx.new(|cx| {
-                            EditorState::new(window, cx)
-                                .language("sql")
-                                .soft_wrap(false)
-                                .default_value(props.ddl.clone())
-                        }));
+                        this.props_editor = Some(ui::sql_editor::new_state(
+                            props.ddl.clone(),
+                            "",
+                            None,
+                            false,
+                            window,
+                            cx,
+                        ));
                         this.props = props;
                         this.props_error = None;
                     }
@@ -1130,7 +4482,7 @@ impl Omdbx {
         }
         self.cancel_requested = Some(execution_id.clone());
         Self::cancel_query_id(execution_id);
-        self.show_notice("正在停止查询", cx);
+        self.show_notice(tr("正在停止查询"), cx);
     }
 
     pub(crate) fn cancel_running_query(&mut self) {
@@ -1168,7 +4520,30 @@ impl Omdbx {
             &grid,
             window,
             move |this, grid, event: &TableEvent, window, cx| match event {
+                TableEvent::SelectRow(row) => {
+                    this.selected_row = *row;
+                    grid.update(cx, |state, cx| {
+                        state.delegate_mut().selected = *row;
+                        cx.notify();
+                    });
+                    cx.notify();
+                }
+                TableEvent::SelectColumn(col) => {
+                    this.selected_column = *col;
+                    cx.notify();
+                }
+                TableEvent::SelectCell(row, col) => {
+                    this.selected_row = *row;
+                    this.selected_column = *col;
+                    grid.update(cx, |state, cx| {
+                        state.delegate_mut().selected = *row;
+                        cx.notify();
+                    });
+                    cx.notify();
+                }
                 TableEvent::DoubleClickedCell(row, col) => {
+                    this.selected_row = *row;
+                    this.selected_column = *col;
                     this.begin_cell_edit(*row, *col, grid, window, cx);
                 }
                 TableEvent::ColumnWidthsChanged(new_widths) => {
@@ -1213,12 +4588,7 @@ impl Omdbx {
             return;
         }
         self.commit_editing(grid, cx);
-        let Some(original) = self
-            .rows
-            .get(row)
-            .and_then(|cells| cells.get(col))
-            .cloned()
-        else {
+        let Some(original) = self.rows.get(row).and_then(|cells| cells.get(col)).cloned() else {
             return;
         };
         if self.columns.get(col).is_none() {
@@ -1252,11 +4622,15 @@ impl Omdbx {
                 focused.update(cx, |state, cx| state.focus(window, cx));
             });
             let grid = grid.clone();
-            cx.subscribe_in(&input, window, move |this, input, event: &InputEvent, _, cx| {
-                if matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
-                    this.finish_edit(&grid, input, cx);
-                }
-            })
+            cx.subscribe_in(
+                &input,
+                window,
+                move |this, input, event: &InputEvent, _, cx| {
+                    if matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
+                        this.finish_edit(&grid, input, cx);
+                    }
+                },
+            )
             .detach();
             return;
         }
@@ -1277,11 +4651,15 @@ impl Omdbx {
                 });
                 cx.notify();
             });
-            cx.subscribe_in(&state, window, move |this, _, event: &TimeFieldEvent, _, cx| {
-                let TimeFieldEvent::Change(value) = event;
-                let text = value.format("%H:%M:%S").to_string();
-                this.stage_cell_value(row, col, &text, cx);
-            })
+            cx.subscribe_in(
+                &state,
+                window,
+                move |this, _, event: &TimeFieldEvent, _, cx| {
+                    let TimeFieldEvent::Change(value) = event;
+                    let text = value.format("%H:%M:%S").to_string();
+                    this.stage_cell_value(row, col, &text, cx);
+                },
+            )
             .detach();
             let state_id = state.entity_id();
             let focus = Focusable::focus_handle(&*state.read(cx), cx);
@@ -1341,23 +4719,27 @@ impl Omdbx {
             cx.notify();
         });
         let grid_for_events = grid.clone();
-        cx.subscribe_in(&state, window, move |this, _, event: &DatePickerEvent, _, cx| {
-            let DatePickerEvent::Change(value) = event;
-            if let Some(value) = value.start() {
-                let text = if with_time {
-                    value.format("%Y-%m-%d %H:%M:%S").to_string()
-                } else {
-                    value.format("%Y-%m-%d").to_string()
-                };
-                this.stage_cell_value(row, col, &text, cx);
-                if !with_time {
-                    grid_for_events.update(cx, |table, cx| {
-                        table.delegate_mut().editing = None;
-                        cx.notify();
-                    });
+        cx.subscribe_in(
+            &state,
+            window,
+            move |this, _, event: &DatePickerEvent, _, cx| {
+                let DatePickerEvent::Change(value) = event;
+                if let Some(value) = value.start() {
+                    let text = if with_time {
+                        value.format("%Y-%m-%d %H:%M:%S").to_string()
+                    } else {
+                        value.format("%Y-%m-%d").to_string()
+                    };
+                    this.stage_cell_value(row, col, &text, cx);
+                    if !with_time {
+                        grid_for_events.update(cx, |table, cx| {
+                            table.delegate_mut().editing = None;
+                            cx.notify();
+                        });
+                    }
                 }
-            }
-        })
+            },
+        )
         .detach();
         let focused = state.clone();
         window.defer(cx, move |window, cx| {
@@ -1367,7 +4749,11 @@ impl Omdbx {
         });
     }
 
-    pub(crate) fn commit_editing(&mut self, grid: &Entity<TableState<GridDelegate>>, cx: &mut Context<Self>) {
+    pub(crate) fn commit_editing(
+        &mut self,
+        grid: &Entity<TableState<GridDelegate>>,
+        cx: &mut Context<Self>,
+    ) {
         let editor = grid
             .read(cx)
             .delegate()
@@ -1415,12 +4801,14 @@ impl Omdbx {
         self.stage_cell_value(edit.row, edit.col, &value, cx);
     }
 
-    pub(crate) fn set_local_cell(&mut self, row: usize, col: usize, value: &str, cx: &mut Context<Self>) {
-        if let Some(cell) = self
-            .rows
-            .get_mut(row)
-            .and_then(|cells| cells.get_mut(col))
-        {
+    pub(crate) fn set_local_cell(
+        &mut self,
+        row: usize,
+        col: usize,
+        value: &str,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(cell) = self.rows.get_mut(row).and_then(|cells| cells.get_mut(col)) {
             *cell = value.to_string();
         }
         if let Some(grid) = self.grid.clone() {
@@ -1517,12 +4905,7 @@ impl Omdbx {
         cx.notify();
     }
 
-    pub(crate) fn paste_row(
-        &mut self,
-        row: usize,
-        values: &[String],
-        cx: &mut Context<Self>,
-    ) {
+    pub(crate) fn paste_row(&mut self, row: usize, values: &[String], cx: &mut Context<Self>) {
         if self.rows.get(row).is_none() || self.edit_target().is_none() {
             return;
         }
@@ -1535,7 +4918,65 @@ impl Omdbx {
             count += 1;
         }
         if count > 0 {
-            self.show_notice(&format!("已粘贴 {count} 列"), cx);
+            self.show_notice(&trf("已粘贴 {count} 列", &[("count", count.to_string())]), cx);
+        }
+    }
+
+    /// Import rows from the clipboard: a paste of a rectangular block — a
+    /// spreadsheet selection, a query result, a CSV opened in a text editor —
+    /// becomes that many pending rows, which the check mark commits like any
+    /// other edit.
+    ///
+    /// The clipboard rather than a file: a file dialog brings a platform
+    /// dependency and a parser per format, and the block a database client is
+    /// asked to import almost always started as a copy somewhere.
+    pub(crate) fn import_rows(&mut self, cx: &mut Context<Self>) {
+        if self.columns.is_empty() || self.edit_target().is_none() {
+            self.show_notice(tr("先打开一张表"), cx);
+            return;
+        }
+        let Some(text) = cx
+            .read_from_clipboard()
+            .and_then(|item| item.text())
+            .filter(|text| !text.trim().is_empty())
+        else {
+            self.show_notice(tr("剪贴板里没有可导入的内容"), cx);
+            return;
+        };
+        // Tabs first: that is what a copied table is. Fall back to commas for a
+        // CSV, so both ways of arriving here work.
+        let separator = match text
+            .lines()
+            .next()
+            .map(|line| line.contains('\t'))
+            .unwrap_or(false)
+        {
+            true => '\t',
+            false => ',',
+        };
+        let width = self.columns.len();
+        let mut imported = 0;
+        for line in text.lines().filter(|line| !line.trim().is_empty()) {
+            let values: Vec<String> = line
+                .split(separator)
+                .map(|cell| cell.trim().trim_matches('"').to_string())
+                .take(width)
+                .collect();
+            if values.is_empty() {
+                continue;
+            }
+            let row = self.rows.len();
+            self.add_row(cx);
+            for (col, value) in values.iter().enumerate() {
+                if !value.is_empty() {
+                    self.stage_cell_value(row, col, value, cx);
+                }
+            }
+            imported += 1;
+        }
+        match imported {
+            0 => self.show_notice(tr("没有识别到行"), cx),
+            count => self.show_notice(&trf("已导入 {count} 行，按 ✓ 提交", &[("count", count.to_string())]), cx),
         }
     }
 
@@ -1550,7 +4991,7 @@ impl Omdbx {
             .or_else(|| grid.read(cx).selected_row());
         match row {
             Some(row) => self.delete_row_at(row, cx),
-            None => self.show_notice("请先选择一行", cx),
+            None => self.show_notice(tr("请先选择一行"), cx),
         }
     }
 
@@ -1608,13 +5049,11 @@ impl Omdbx {
             });
         }
         let target = self.edit_target();
-        let edits: Vec<((usize, usize), PendingEdit)> =
-            self.pending_edits.drain().collect();
+        let edits: Vec<((usize, usize), PendingEdit)> = self.pending_edits.drain().collect();
         for ((row, col), edit) in edits {
-            if target
-                .as_ref()
-                .map_or(false, |target| target.tab_key == edit.tab_key && target.page == edit.page)
-            {
+            if target.as_ref().map_or(false, |target| {
+                target.tab_key == edit.tab_key && target.page == edit.page
+            }) {
                 self.set_local_cell(row, col, &edit.original, cx);
             }
         }
@@ -1661,7 +5100,7 @@ impl Omdbx {
             keys.push((meta.name.clone(), meta.data_type.clone(), value));
         }
         if primary_count == 0 || keys.len() != primary_count {
-            return Err("这张表没有主键，暂不支持编辑".to_string());
+            return Err(tr("这张表没有主键，暂不支持编辑").to_string());
         }
         Ok(keys)
     }
@@ -1700,12 +5139,7 @@ impl Omdbx {
             cx.notify();
             return;
         }
-        let Some(current) = self
-            .rows
-            .get(row)
-            .and_then(|cells| cells.get(col))
-            .cloned()
-        else {
+        let Some(current) = self.rows.get(row).and_then(|cells| cells.get(col)).cloned() else {
             return;
         };
         let Some(column) = self.columns.get(col).cloned() else {
@@ -1754,9 +5188,9 @@ impl Omdbx {
 
     pub(crate) fn cancel_pending_edits(&mut self, cx: &mut Context<Self>) {
         if self.discard_pending_changes(cx) {
-            self.show_notice("已取消修改", cx);
+            self.show_notice(tr("已取消修改"), cx);
         } else {
-            self.show_notice("没有待取消的修改", cx);
+            self.show_notice(tr("没有待取消的修改"), cx);
         }
     }
 
@@ -1773,7 +5207,7 @@ impl Omdbx {
         self.pending_edits
             .retain(|_, edit| edit.tab_key == target.tab_key && edit.page == target.page);
         if !self.has_pending_changes() {
-            self.show_notice("没有需要保存的修改", cx);
+            self.show_notice(tr("没有需要保存的修改"), cx);
             return;
         }
         let connection = target.connection.clone();
@@ -1839,9 +5273,7 @@ impl Omdbx {
             }
         }
 
-        let count = self.pending_edits.len()
-            + self.pending_deletes.len()
-            + self.new_rows.len();
+        let count = self.pending_edits.len() + self.pending_deletes.len() + self.new_rows.len();
         let connection = connection.clone();
         let database = target.database.clone();
         let schema = target.schema.clone();
@@ -1863,14 +5295,14 @@ impl Omdbx {
                         this.pending_deletes.clear();
                         this.new_rows.clear();
                         this.sync_flags(cx);
-                        this.show_notice(&format!("已保存 {count} 处修改"), cx);
+                        this.show_notice(&trf("已保存 {count} 处修改", &[("count", count.to_string())]), cx);
                         if is_query {
                             this.run_query(window, cx);
                         } else {
                             this.load_active(window, cx);
                         }
                     }
-                    Err(error) => this.show_notice(&format!("保存失败: {error}"), cx),
+                    Err(error) => this.show_notice(&trf("保存失败: {error}", &[("error", error.to_string())]), cx),
                 }
             });
         })
@@ -1897,12 +5329,7 @@ impl Omdbx {
         else {
             return;
         };
-        let Some(value) = self
-            .rows
-            .get(row)
-            .and_then(|cells| cells.get(col))
-            .cloned()
-        else {
+        let Some(value) = self.rows.get(row).and_then(|cells| cells.get(col)).cloned() else {
             return;
         };
         let Some(column) = self.columns.get(col).cloned() else {
@@ -1965,6 +5392,60 @@ impl Omdbx {
         self.order_value = clause;
         self.order_open = false;
         self.table_page = 1;
+        // The header draws its arrow from the delegate, so recording the key
+        // here is what makes the column say it is the one in the ORDER BY. The
+        // order clause is a single key, so this replaces rather than appends.
+        if let Some(grid) = self.grid.clone() {
+            grid.update(cx, |state, cx| {
+                state.delegate_mut().sort_keys = vec![(col, ascending)];
+                cx.notify();
+            });
+        }
+        self.load_active(window, cx);
+    }
+
+    /// One click on a header's sort glyph walks default -> ascending ->
+    /// descending -> default. The column header itself stays a selection
+    /// target; only the glyph sorts.
+    pub(crate) fn cycle_sort(&mut self, col: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if self.show_query {
+            return;
+        }
+        let Some(grid) = self.grid.clone() else {
+            return;
+        };
+        let current = grid
+            .read(cx)
+            .delegate()
+            .sort_keys
+            .iter()
+            .rev()
+            .find(|(key, _)| *key == col)
+            .map(|(_, ascending)| *ascending);
+        match current {
+            None => self.sort_by_cell(col, true, window, cx),
+            Some(true) => self.sort_by_cell(col, false, window, cx),
+            Some(false) => self.clear_sort(window, cx),
+        }
+    }
+
+    /// Return one table to its unsorted ORDER BY. The header's third glyph
+    /// state is this, not a third SQL direction.
+    pub(crate) fn clear_sort(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.show_query {
+            return;
+        }
+        self.table_order
+            .update(cx, |state, cx| state.set_value("", window, cx));
+        self.order_value.clear();
+        self.order_open = false;
+        self.table_page = 1;
+        if let Some(grid) = self.grid.clone() {
+            grid.update(cx, |state, cx| {
+                state.delegate_mut().sort_keys.clear();
+                cx.notify();
+            });
+        }
         self.load_active(window, cx);
     }
 
@@ -1994,6 +5475,12 @@ impl Omdbx {
         self.order_open = false;
         self.table_page = 1;
         self.table_has_more = false;
+        if let Some(grid) = self.grid.clone() {
+            grid.update(cx, |state, cx| {
+                state.delegate_mut().sort_keys.clear();
+                cx.notify();
+            });
+        }
         self.load_active(window, cx);
     }
 
@@ -2010,206 +5497,235 @@ impl Omdbx {
     }
 
     pub(crate) fn reload(&mut self, cx: &mut Context<Self>) {
+        self.load_epoch = self.load_epoch.wrapping_add(1);
+        let epoch = self.load_epoch;
         let open_connections = self.open_connections.clone();
         let open_databases = self.open_databases.clone();
-        match fetch_connections() {
-            Ok(list) => {
-                self.connections = list;
-                self.error = None;
-            }
-            Err(message) => self.error = Some(message),
-        }
-        if crate::connections::ensure_default_connection_profiles(
-            &self.connections,
-            &mut self.connection_profiles,
-        ) {
-            self.persist_sidebar_layout();
-        }
-        let valid_connections: HashSet<String> = self
-            .connections
-            .iter()
-            .map(|connection| connection.id.clone())
-            .collect();
-        self.open_connections
-            .retain(|id| valid_connections.contains(id));
-        self.databases.clear();
-        self.schemas.clear();
-        self.tables.clear();
-        self.database_has_tables.clear();
-        for connection_id in open_connections {
-            if !valid_connections.contains(&connection_id) {
-                continue;
-            }
-            if let Ok(databases) = fetch_databases(&connection_id) {
-                self.databases.insert(connection_id.clone(), databases);
-                self.open_connections.insert(connection_id);
-            }
-        }
-        for key in open_databases {
-            let Some((connection_id, database)) = key.split_once('|') else {
-                continue;
-            };
-            if !self
-                .databases
-                .get(connection_id)
-                .is_some_and(|databases| databases.iter().any(|item| item == database))
-            {
-                continue;
-            }
-            let Some(connection) = self
-                .connections
+        let task = crate::api::spawn(cx, move || {
+            let connections = fetch_connections()?;
+            let valid: HashSet<String> = connections
                 .iter()
-                .find(|connection| connection.id == connection_id)
-                .cloned()
-            else {
-                continue;
-            };
-            let schema = connection
-                .default_schema
-                .clone()
-                .or_else(|| {
-                    fetch_schemas(connection_id, database)
-                        .ok()
-                        .and_then(|schemas| schemas.into_iter().next())
-                })
-                .unwrap_or_else(|| database.to_string());
-            if let Ok(tables) = fetch_tables(connection_id, database, &schema) {
-                self.database_has_tables
-                    .insert(key.clone(), !tables.is_empty());
-                self.tables.insert(key.clone(), tables);
-                self.open_databases.insert(key);
+                .map(|connection| connection.id.clone())
+                .collect();
+            let mut databases = HashMap::new();
+            let mut schemas = HashMap::new();
+            let mut tables = HashMap::new();
+            let mut has_tables = HashMap::new();
+            for connection_id in open_connections {
+                if !valid.contains(&connection_id) {
+                    continue;
+                }
+                if let Ok(list) = fetch_databases(&connection_id) {
+                    databases.insert(connection_id, list);
+                }
             }
-        }
-        self.refresh_empty_database_status(cx);
-        cx.notify();
+            for key in open_databases {
+                let Some((connection_id, database)) = key.split_once('|') else {
+                    continue;
+                };
+                if !databases
+                    .get(connection_id)
+                    .is_some_and(|list| list.iter().any(|item| item == database))
+                {
+                    continue;
+                }
+                let default_schema = connections
+                    .iter()
+                    .find(|connection| connection.id == connection_id)
+                    .and_then(|connection| connection.default_schema.clone());
+                let schema_key = format!("{connection_id}|{database}");
+                let schema = default_schema
+                    .or_else(|| {
+                        fetch_schemas(connection_id, database)
+                            .ok()
+                            .and_then(|list| list.into_iter().next())
+                    })
+                    .unwrap_or_else(|| database.to_string());
+                if let Ok(list) = fetch_tables(connection_id, database, &schema) {
+                    has_tables.insert(key.clone(), !list.is_empty());
+                    tables.insert(key.clone(), list);
+                }
+                if let Ok(list) = fetch_schemas(connection_id, database) {
+                    schemas.insert(schema_key, list);
+                }
+            }
+            Ok::<_, String>((connections, databases, schemas, tables, has_tables))
+        });
+        crate::api::after(cx, task, move |this, cx, result| {
+            if this.load_epoch != epoch {
+                return;
+            }
+            match result {
+                Ok((connections, databases, schemas, tables, has_tables)) => {
+                    this.connections = connections;
+                    this.error = None;
+                    if crate::connections::ensure_default_connection_profiles(
+                        &this.connections,
+                        &mut this.connection_profiles,
+                    ) {
+                        this.persist_sidebar_layout(cx);
+                    }
+                    let valid: HashSet<String> = this
+                        .connections
+                        .iter()
+                        .map(|connection| connection.id.clone())
+                        .collect();
+                    this.open_connections.retain(|id| valid.contains(id));
+                    this.databases = databases;
+                    this.schemas = schemas;
+                    this.tables = tables;
+                    this.database_has_tables = has_tables;
+                }
+                Err(message) => this.error = Some(message),
+            }
+            this.refresh_empty_database_status(cx);
+            cx.notify();
+        });
     }
 
     /// Section header above the connection tree: title on the left, search and
     /// connection actions on the right. Clicking search swaps the whole row for
     /// an input, matching the reference layout.
+    /// One glyph in the search row. A `Button` rather than a bare div so the
+    /// tooltip is anchored to the glyph and offset below it, the way the
+    /// reference's hints sit.
+    pub(crate) fn search_action(
+        cx: &App,
+        id: &'static str,
+        label: impl Into<gpui_kit::SharedString>,
+        glyph: Icon,
+        on_click: impl Fn(&gpui_kit::ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> gpui_kit::AnyElement {
+        ui::tooltip::tipped(
+            id,
+            label,
+            ui::button::icon_button(
+                id,
+                glyph.with_size(px(16.)).into_any_element(),
+                cx.theme().colors,
+                on_click,
+            ),
+        )
+    }
+
+    /// Whether anything in the tree is expanded, which decides what the
+    /// expand/collapse control does and which glyph it shows.
+    pub(crate) fn tree_has_open_rows(&self) -> bool {
+        !self.open_connections.is_empty() || !self.open_databases.is_empty()
+    }
+
+    /// Open every group and every connection at once.
+    pub(crate) fn expand_all_tree(&mut self, cx: &mut Context<Self>) {
+        self.open_folders = self
+            .folders
+            .iter()
+            .map(|folder| folder.id.clone())
+            .collect();
+        for connection in &self.connections {
+            self.open_connections.insert(connection.id.clone());
+        }
+        // A connection opened this way still needs its databases; the tree
+        // asks for them the first time it draws the node.
+        for connection in self.connections.clone() {
+            if self.databases.contains_key(&connection.id) {
+                continue;
+            }
+            let id = connection.id.clone();
+            let fetch_id = id.clone();
+            let task = crate::api::spawn(cx, move || fetch_databases(&fetch_id));
+            crate::api::after(cx, task, move |this, cx, result| {
+                if let Ok(list) = result {
+                    this.databases.insert(id, list);
+                    cx.notify();
+                }
+            });
+        }
+        cx.notify();
+    }
+
+    /// Close every open connection node, leaving groups and tabs alone.
+    pub(crate) fn close_all_connections(&mut self, cx: &mut Context<Self>) {
+        self.open_connections.clear();
+        self.open_databases.clear();
+        self.selected = None;
+        self.cancel_running_query();
+        cx.notify();
+    }
+
+    /// Fold every open connection and database back up.
+    pub(crate) fn collapse_all_tree(&mut self, cx: &mut Context<Self>) {
+        self.open_connections.clear();
+        self.open_databases.clear();
+        self.open_folders.clear();
+        self.selected = None;
+        cx.notify();
+    }
+
     pub(crate) fn connections_header(&self, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
         let colors = cx.theme().colors;
         let muted = colors.muted_foreground;
-        if self.search_open {
-            return h_flex()
-                .mx_3()
-                .mt_3()
-                .mb_2()
-                .h(px(32.))
-                .px_2()
-                .rounded_lg()
-                .bg(colors.background)
-                .border_1()
-                .border_color(colors.border)
-                .child(
-                    Input::new(&self.search)
-                        .appearance(false)
-                        .bordered(false)
-                        .text_size(px(13.))
-                        .cleanable(true)
-                        .prefix(
-                            Icon::new(AssetIcon::Search)
-                                .with_size(px(16.))
-                                .text_color(muted),
-                        ),
-                )
-                .into_any_element();
-        }
-
-        let weak = cx.entity().downgrade();
-        let focus_handle = self.focus_handle.clone();
-        let settings = Button::new("connections-settings")
-            .ghost()
-            .with_size(gpui_kit::component::Size::Small)
-            .icon(
-                Icon::new(AssetIcon::SlidersHorizontal)
+        // A flat row on the sidebar's own surface: no card, no rounded frame.
+        h_flex()
+            .w_full()
+            .h_9()
+            .flex_none()
+            .items_center()
+            .gap_2()
+            .px_3()
+            .border_b_1()
+            .border_color(colors.border)
+            .child(
+                Icon::new(AssetIcon::Search)
                     .with_size(px(16.))
                     .text_color(muted),
             )
-            .dropdown_menu_with_anchor(gpui_kit::Anchor::TopRight, move |menu, _, cx| {
-                let menu = app_menu(menu, cx)
-                    .action_context(focus_handle.clone())
-                    .min_w(px(180.));
-                let new_connection = weak.clone();
-                let close_all = weak.clone();
-                let manage = weak.clone();
-                let new_group = weak.clone();
-                menu.item(PopupMenuItem::new("新建连接").on_click(move |_, _, cx| {
-                    let _ = new_connection.update(cx, |this, cx| {
-                        this.show_notice("连接向导未完成", cx)
-                    });
-                }))
-                .item(
-                    PopupMenuItem::new("关闭所有连接").on_click(move |_, _, cx| {
-                        let _ = close_all.update(cx, |this, cx| {
-                            this.open_connections.clear();
-                            this.databases.clear();
-                            this.tables.clear();
-                            cx.notify();
-                        });
-                    }),
-                )
-                .item(PopupMenuItem::new("管理连接...").on_click(move |_, _, cx| {
-                    let _ = manage.update(cx, |this, cx| this.show_notice("管理连接未完成", cx));
-                }))
-                .separator()
-                .item(PopupMenuItem::new("新建组").on_click(move |_, _, cx| {
-                    let _ = new_group.update(cx, |this, cx| this.show_notice("分组未完成", cx));
-                }))
-                .separator()
-                .item(
-                    PopupMenuItem::new("刷新")
-                        .action(Box::new(RefreshConnections))
-                        .on_click({
-                            let refresh = weak.clone();
-                            move |_, _, cx| {
-                                let _ = refresh.update(cx, |this, cx| this.reload(cx));
-                            }
-                        }),
-                )
-            });
-
-        h_flex()
-            .mx_2()
-            .mt_3()
-            .mb_2()
-            .h(px(32.))
-            .pl_3()
-            .pr_1()
-            .gap_1()
-            .items_center()
             .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .text_size(px(13.))
-                    .text_color(muted)
-                    .child("我的链接"),
+                div().flex_1().min_w_0().child(
+                    Input::new(&self.search)
+                        .appearance(false)
+                        .bordered(false)
+                        .text_sm()
+                        .cleanable(false),
+                ),
             )
-            .child(ui::button::icon_button(
-                "connections-search",
-                Icon::new(AssetIcon::Search)
-                    .with_size(px(16.))
-                    .text_color(muted)
-                    .into_any_element(),
-                colors,
+            // Clear first, then the expand/collapse toggle, then the rest.
+            .child(Self::search_action(
+                cx,
+                "sidebar-clear-filter",
+                tr("清除筛选"),
+                Icon::new(AssetIcon::X).text_color(muted),
                 cx.listener(|this, _, window, cx| {
-                    this.search_open = true;
                     this.search
-                        .update(cx, |state, cx| state.focus(window, cx));
+                        .update(cx, |state, cx| state.set_value("", window, cx));
+                    this.filter.clear();
+                    this.search_open = false;
                     cx.notify();
                 }),
             ))
-            .child(settings)
-            .child(ui::button::icon_button(
-                "connections-locate",
-                Icon::new(AssetIcon::LocateFixed)
-                    .with_size(px(16.))
-                    .text_color(muted)
-                    .into_any_element(),
-                colors,
-                cx.listener(|this, _, window, cx| this.locate_active_table(window, cx)),
+            // One control, two glyphs: the icon shows what the click will do.
+            .child(if self.tree_has_open_rows() {
+                Self::search_action(
+                    cx,
+                    "sidebar-collapse-tree",
+                    tr("全部折叠"),
+                    Icon::new(AssetIcon::ChevronsUpDown).text_color(muted),
+                    cx.listener(|this, _, _, cx| this.collapse_all_tree(cx)),
+                )
+            } else {
+                Self::search_action(
+                    cx,
+                    "sidebar-expand-tree",
+                    tr("全部展开"),
+                    Icon::new(AssetIcon::ChevronsDownUp).text_color(muted),
+                    cx.listener(|this, _, _, cx| this.expand_all_tree(cx)),
+                )
+            })
+            .child(Self::search_action(
+                cx,
+                "sidebar-new-connection",
+                tr("新建连接"),
+                Icon::new(AssetIcon::Plug).text_color(muted),
+                cx.listener(|this, _, window, cx| this.open_connection_dialog(window, cx)),
             ))
             .into_any_element()
     }
@@ -2220,9 +5736,7 @@ impl Omdbx {
         let id = self.notice_id;
         cx.notify();
         cx.spawn(async move |weak, cx| {
-            cx.background_executor()
-                .timer(Duration::from_secs(2))
-                .await;
+            cx.background_executor().timer(Duration::from_secs(2)).await;
             let _ = weak.update(cx, |this, cx| {
                 if this.notice_id == id {
                     this.notice = None;
@@ -2246,10 +5760,10 @@ impl Omdbx {
             let table = grid.read(cx);
             let delegate = table.delegate();
             match target {
-                WidthTarget::Column(data) => delegate.effective_width(data),
+                WidthTarget::Column(data) => delegate.column_width(data, cx),
                 WidthTarget::All => (0..delegate.columns.len())
                     .find(|data| !delegate.hidden.contains(data))
-                    .map(|data| delegate.effective_width(data))
+                    .map(|data| delegate.column_width(data, cx))
                     .unwrap_or(120.),
                 WidthTarget::RowHeight => self.grid_row_height * self.grid_zoom,
             }
@@ -2265,44 +5779,52 @@ impl Omdbx {
             input,
             error: None,
         });
+        self.open_width_dialog_window(window, cx);
         cx.notify();
     }
 
-    pub(crate) fn apply_width_dialog(&mut self, cx: &mut Context<Self>) {
-        let Some(dialog) = self.width_dialog.take() else {
-            return;
+    pub(crate) fn apply_width_dialog(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(dialog) = self.width_dialog.as_ref() else {
+            return false;
         };
-        let raw = dialog.input.read(cx).value().trim().to_string();
-        let min = match dialog.target {
+        let target = dialog.target;
+        let input = dialog.input.clone();
+        let raw = input.read(cx).value().trim().to_string();
+        let min = match target {
             WidthTarget::RowHeight => 16.,
             _ => 40.,
         };
         let parsed = raw.parse::<f32>().ok().filter(|value| *value >= min);
         let Some(value) = parsed else {
-            self.width_dialog = Some(WidthDialog {
-                target: dialog.target,
-                input: dialog.input,
-                error: Some(format!("请输入不小于 {min} 的数字")),
-            });
+            if let Some(dialog) = self.width_dialog.as_mut() {
+                dialog.error = Some(trf("请输入不小于 {min} 的数字", &[("min", min.to_string())]));
+            }
             cx.notify();
-            return;
+            return false;
         };
         let zoom = self.grid_zoom.max(0.1);
         let base = value / zoom;
-        if matches!(dialog.target, WidthTarget::RowHeight) {
+        if matches!(target, WidthTarget::RowHeight) {
             self.grid_row_height = base.clamp(16., 120.);
             cx.notify();
-            return;
+            return true;
         }
         let Some(grid) = self.grid.clone() else {
-            return;
+            return false;
         };
         grid.update(cx, |table, cx| {
             {
                 let delegate = table.delegate();
-                match dialog.target {
+                let zoom = delegate.zoom.max(0.1);
+                // A typed width below the measured header would only be
+                // ellipsized back to this floor, so store the floor itself.
+                let floor = |data: usize| match delegate.show_types {
+                    true => delegate.header_min_width(data, cx) / zoom,
+                    false => 0.,
+                };
+                match target {
                     WidthTarget::Column(data) => {
-                        delegate.widths.borrow_mut().insert(data, base);
+                        delegate.widths.borrow_mut().insert(data, base.max(floor(data)));
                     }
                     WidthTarget::All => {
                         let visible: Vec<usize> = (0..delegate.columns.len())
@@ -2310,7 +5832,7 @@ impl Omdbx {
                             .collect();
                         let mut widths = delegate.widths.borrow_mut();
                         for data in visible {
-                            widths.insert(data, base);
+                            widths.insert(data, base.max(floor(data)));
                         }
                     }
                     WidthTarget::RowHeight => {}
@@ -2319,7 +5841,7 @@ impl Omdbx {
             table.refresh(cx);
             cx.notify();
         });
-        cx.notify();
+        true
     }
 
     pub(crate) fn toggle_column_hidden(
@@ -2333,14 +5855,18 @@ impl Omdbx {
             return;
         };
         let mut delegate = grid.read(cx).delegate().clone();
+        // A hidden column cannot stay in the pinned block; the visible set is
+        // captured before the column leaves the display so the block shrinks
+        // by exactly that column.
+        let mut pinned = delegate.frozen_visible();
         if hidden {
+            pinned.retain(|index| *index != data_col);
             delegate.hidden.insert(data_col);
         } else {
             delegate.hidden.remove(&data_col);
+            pinned = delegate.frozen_visible();
         }
-        if delegate.frozen >= delegate.visible_len() {
-            delegate.frozen = 0;
-        }
+        delegate.set_frozen(pinned);
         self.install_grid(delegate, window, cx);
         cx.notify();
     }
@@ -2352,16 +5878,20 @@ impl Omdbx {
         cx: &mut Context<Self>,
     ) {
         let Some(tab) = self.active.and_then(|index| self.tabs.get(index)).cloned() else {
-            self.show_notice("没有可导出的表", cx);
+            self.show_notice(tr("没有可导出的表"), cx);
             return;
         };
+        if tab.kind != TabKind::Table {
+            self.show_notice(tr("没有可导出的表"), cx);
+            return;
+        }
         let Some(connection) = self
             .connections
             .iter()
             .find(|item| item.id == tab.connection_id)
             .cloned()
         else {
-            self.show_notice("连接不可用", cx);
+            self.show_notice(tr("连接不可用"), cx);
             return;
         };
         let columns = self.columns.clone();
@@ -2393,7 +5923,7 @@ impl Omdbx {
                 Ok(Ok(None)) => return,
                 Ok(Err(error)) => {
                     let _ = weak.update(cx, |this, cx| {
-                        this.show_notice(&format!("导出失败: {error}"), cx)
+                        this.show_notice(&trf("导出失败: {error}", &[("error", error.to_string())]), cx)
                     });
                     return;
                 }
@@ -2424,8 +5954,8 @@ impl Omdbx {
             });
             let result = task.await;
             let _ = weak.update(cx, |this, cx| match result {
-                Ok(count) => this.show_notice(&format!("已导出 {count} 行"), cx),
-                Err(error) => this.show_notice(&format!("导出失败: {error}"), cx),
+                Ok(count) => this.show_notice(&trf("已导出 {count} 行", &[("count", count.to_string())]), cx),
+                Err(error) => this.show_notice(&trf("导出失败: {error}", &[("error", error.to_string())]), cx),
             });
         })
         .detach();
@@ -2433,11 +5963,11 @@ impl Omdbx {
 
     pub(crate) fn export_query(&mut self, format: ExportFormat, cx: &mut Context<Self>) {
         if self.columns.is_empty() {
-            self.show_notice("没有可导出的查询结果", cx);
+            self.show_notice(tr("没有可导出的查询结果"), cx);
             return;
         }
         let Some((connection, _, _)) = self.query_target() else {
-            self.show_notice("连接不可用", cx);
+            self.show_notice(tr("连接不可用"), cx);
             return;
         };
         let table = self
@@ -2469,7 +5999,7 @@ impl Omdbx {
                 Ok(Ok(None)) => return,
                 Ok(Err(error)) => {
                     let _ = weak.update(cx, |this, cx| {
-                        this.show_notice(&format!("导出失败: {error}"), cx)
+                        this.show_notice(&trf("导出失败: {error}", &[("error", error.to_string())]), cx)
                     });
                     return;
                 }
@@ -2482,8 +6012,8 @@ impl Omdbx {
             });
             let result = task.await;
             let _ = weak.update(cx, |this, cx| match result {
-                Ok(count) => this.show_notice(&format!("已导出 {count} 行"), cx),
-                Err(error) => this.show_notice(&format!("导出失败: {error}"), cx),
+                Ok(count) => this.show_notice(&trf("已导出 {count} 行", &[("count", count.to_string())]), cx),
+                Err(error) => this.show_notice(&trf("导出失败: {error}", &[("error", error.to_string())]), cx),
             });
         })
         .detach();
@@ -2493,16 +6023,8 @@ impl Omdbx {
         self.cancel_running_query();
         self.hide_props_now(cx);
         self.close_query_menus();
-        let (connection_id, database, schema) = self.new_query_target();
-        self.push_query(
-            connection_id,
-            database,
-            schema,
-            "查询",
-            "SELECT id, name\nFROM customers\nWHERE id > 10\nORDER BY id\nLIMIT 50",
-            window,
-            cx,
-        );
+        let (connection_id, database, schema) = self.new_query_target(cx);
+        self.push_query(connection_id, database, schema, tr("查询"), "", window, cx);
     }
 
     pub(crate) fn open_query_for_connection(
@@ -2539,15 +6061,7 @@ impl Omdbx {
             .default_schema
             .clone()
             .unwrap_or_else(|| database.clone());
-        self.push_query(
-            connection.id,
-            database,
-            schema,
-            "查询",
-            "SELECT id, name\nFROM customers\nWHERE id > 10\nORDER BY id\nLIMIT 50",
-            window,
-            cx,
-        );
+        self.push_query(connection.id, database, schema, tr("查询"), "", window, cx);
     }
 
     pub(crate) fn open_command_line(
@@ -2584,15 +6098,7 @@ impl Omdbx {
             .default_schema
             .clone()
             .unwrap_or_else(|| database.clone());
-        self.push_query(
-            connection.id,
-            database,
-            schema,
-            "命令行",
-            "",
-            window,
-            cx,
-        );
+        self.push_query(connection.id, database, schema, tr("命令行"), "", window, cx);
     }
 
     fn push_query(
@@ -2607,24 +6113,104 @@ impl Omdbx {
     ) {
         self.next_query += 1;
         let number = self.next_query;
+        // The surface in front is losing the shared result fields to this new
+        // query; keep what it had before switching away.
+        self.save_active_query_result();
+        self.save_active_table_result();
         let sql = sql.to_string();
-        let editor = cx.new(|cx| {
-            EditorState::new(window, cx)
-                .default_value(sql)
-                .language("sql")
-        });
+        let table_key = format!("{connection_id}|{database}");
+        let needs_tables = !database.is_empty() && !self.tables.contains_key(&table_key);
+        let fetch_id = connection_id.clone();
+        let fetch_database = database.clone();
+        let fetch_schema = schema.clone();
+        // The query editor is the library's code editor with this app's SQL
+        // completion list. The list is shared, not copied, so a table fetched
+        // after this tab opened is completable without a message between them.
+        self.refresh_sql_suggestions(cx);
+        let suggestions = self.sql_suggestions.clone();
+        let editor = ui::sql_editor::new_state(
+            sql,
+            tr("写 SQL…"),
+            Some(suggestions),
+            true,
+            window,
+            cx,
+        );
+        let query_key = format!("query-{number}");
+        let changed_key = query_key.clone();
+        cx.subscribe(&editor, move |this, _state, event: &InputEvent, cx| {
+            if matches!(event, InputEvent::Change)
+                && this.show_query
+                && this
+                    .active_query
+                    .and_then(|index| this.queries.get(index))
+                    .is_some_and(|query| query.key == changed_key)
+            {
+                this.prefetch_active_query_columns(cx);
+            }
+        })
+        .detach();
+        // The editor also emits the edit batch; using it as a second trigger
+        // keeps table columns current even if a host only forwards this event.
+        let edits_key = query_key.clone();
+        cx.subscribe(&editor, move |this, _state, _event: &InputEditsEvent, cx| {
+            if this.show_query
+                && this
+                    .active_query
+                    .and_then(|index| this.queries.get(index))
+                    .is_some_and(|query| query.key == edits_key)
+            {
+                this.prefetch_active_query_columns(cx);
+            }
+        })
+        .detach();
         self.queries.push(QueryTab {
-            key: format!("query-{number}"),
+            key: query_key.clone(),
             title: format!("{title_prefix} {number}"),
             editor,
             connection_id,
             database,
             schema,
+            table: String::new(),
+            result: None,
         });
         self.active_query = Some(self.queries.len() - 1);
+        let query_index = self.queries.len() - 1;
         self.show_query = true;
+        self.apply_query_result(None);
+        self.prefetch_active_query_columns(cx);
         self.tab_scroll
             .scroll_to_item(self.tabs.len() + self.queries.len() - 1);
+        if needs_tables {
+            let fetch_key = table_key.clone();
+            let task = crate::api::spawn(cx, move || {
+                fetch_tables(&fetch_id, &fetch_database, &fetch_schema)
+            });
+            crate::api::after(cx, task, move |this, cx, result| {
+                if !this
+                    .queries
+                    .get(query_index)
+                    .is_some_and(|query| query.key == query_key)
+                {
+                    return;
+                }
+                if let Ok(list) = result {
+                    this.database_has_tables
+                        .insert(fetch_key.clone(), !list.is_empty());
+                    this.tables.insert(fetch_key, list.clone());
+                    // The table list is what the editor completes from.
+                    {
+                        let mut suggestions = this.sql_suggestions.borrow_mut();
+                        for table in &list {
+                            if !suggestions.iter().any(|(text, _)| text == table) {
+                                suggestions.push((table.clone(), "table".to_string()));
+                            }
+                        }
+                    }
+                    cx.notify();
+                }
+            });
+        }
         cx.notify();
     }
 
@@ -2671,38 +6257,68 @@ impl Omdbx {
         Some((connection, database, schema))
     }
 
-    pub(crate) fn ensure_databases(&mut self, connection_id: &str) -> Vec<String> {
+    pub(crate) fn ensure_databases(
+        &mut self,
+        connection_id: &str,
+        cx: &mut Context<Self>,
+    ) -> Vec<String> {
         if connection_id.is_empty() {
             return Vec::new();
         }
         if !self.databases.contains_key(connection_id) {
-            if let Ok(list) = fetch_databases(connection_id) {
-                self.databases.insert(connection_id.to_string(), list);
-            }
+            let id = connection_id.to_string();
+            let apply_id = id.clone();
+            let task = crate::api::spawn(cx, move || fetch_databases(&id));
+            crate::api::after(cx, task, move |this, cx, result| {
+                if let Ok(list) = result {
+                    this.databases.insert(apply_id, list);
+                    cx.notify();
+                }
+            });
         }
-        self.databases.get(connection_id).cloned().unwrap_or_default()
+        self.databases
+            .get(connection_id)
+            .cloned()
+            .unwrap_or_default()
     }
 
-    pub(crate) fn ensure_schemas(&mut self, connection_id: &str, database: &str) -> Vec<String> {
+    pub(crate) fn ensure_schemas(
+        &mut self,
+        connection_id: &str,
+        database: &str,
+        cx: &mut Context<Self>,
+    ) -> Vec<String> {
         if connection_id.is_empty() || database.is_empty() {
             return Vec::new();
         }
         let key = format!("{connection_id}|{database}");
         if !self.schemas.contains_key(&key) {
-            if let Ok(list) = fetch_schemas(connection_id, database) {
-                self.schemas.insert(key.clone(), list);
-            }
+            let fetch_id = connection_id.to_string();
+            let fetch_database = database.to_string();
+            let apply_key = key.clone();
+            let task = crate::api::spawn(cx, move || fetch_schemas(&fetch_id, &fetch_database));
+            crate::api::after(cx, task, move |this, cx, result| {
+                if let Ok(list) = result {
+                    this.schemas.insert(apply_key, list);
+                    cx.notify();
+                }
+            });
         }
         self.schemas.get(&key).cloned().unwrap_or_default()
     }
 
     /// MySQL-style connections use the database name as the schema; others
     /// fall back to the connection default, then the first server schema.
-    pub(crate) fn resolve_query_schema(&mut self, connection: &Connection, database: &str) -> String {
+    pub(crate) fn resolve_query_schema(
+        &mut self,
+        connection: &Connection,
+        database: &str,
+        cx: &mut Context<Self>,
+    ) -> String {
         if database.is_empty() {
             return String::new();
         }
-        let schemas = self.ensure_schemas(&connection.id, database);
+        let schemas = self.ensure_schemas(&connection.id, database, cx);
         if schemas.iter().any(|item| item == database) {
             return database.to_string();
         }
@@ -2714,22 +6330,22 @@ impl Omdbx {
             .unwrap_or_else(|| database.to_string())
     }
 
-    pub(crate) fn new_query_target(&mut self) -> (String, String, String) {
+    pub(crate) fn new_query_target(&mut self, cx: &mut Context<Self>) -> (String, String, String) {
         let Some((connection, mut database, mut schema)) = self.query_target() else {
             return (String::new(), String::new(), String::new());
         };
         if database.is_empty() {
             database = self
-                .ensure_databases(&connection.id)
+                .ensure_databases(&connection.id, cx)
                 .last()
                 .cloned()
                 .unwrap_or_default();
         } else {
-            self.ensure_databases(&connection.id);
+            self.ensure_databases(&connection.id, cx);
         }
-        self.ensure_schemas(&connection.id, &database);
+        self.ensure_schemas(&connection.id, &database, cx);
         if schema.is_empty() {
-            schema = self.resolve_query_schema(&connection, &database);
+            schema = self.resolve_query_schema(&connection, &database, cx);
         }
         (connection.id, database, schema)
     }
@@ -2753,9 +6369,11 @@ impl Omdbx {
             .map(|item| item.db_type.clone())
             .unwrap_or_default();
         let formatted = format_sql_text(&sql, &db_type);
-        query
-            .editor
-            .update(cx, |state, cx| state.set_value(&formatted, window, cx));
+        query.editor.update(cx, |state, cx| {
+            state.set_value(&formatted, window, cx);
+            let end = state.text().len();
+            state.set_selected_range(end..end, cx);
+        });
         self.result_tab = ResultTab::Results;
         cx.notify();
     }
@@ -2763,7 +6381,7 @@ impl Omdbx {
     pub(crate) fn close_query_menus(&mut self) {
         self.query_connection_open = false;
         self.query_database_open = false;
-        self.query_schema_open = false;
+        self.query_table_open = false;
     }
 
     pub(crate) fn set_query_connection(&mut self, connection_id: &str, cx: &mut Context<Self>) {
@@ -2779,16 +6397,47 @@ impl Omdbx {
             return;
         };
         let database = self
-            .ensure_databases(&connection.id)
+            .ensure_databases(&connection.id, cx)
             .last()
             .cloned()
             .unwrap_or_default();
-        let schema = self.resolve_query_schema(&connection, &database);
+        let schema = self.resolve_query_schema(&connection, &database, cx);
+        let key = format!("{}|{}", connection.id, database);
+        let fetch_key = key.clone();
+        let fetch_id = connection.id.clone();
+        let fetch_database = database.clone();
+        let check_id = fetch_id.clone();
+        let check_database = fetch_database.clone();
+        let task_schema = schema.clone();
+        if !self.tables.contains_key(&key) {
+            let task = crate::api::spawn(cx, move || {
+                fetch_tables(&fetch_id, &fetch_database, &task_schema)
+            });
+            crate::api::after(cx, task, move |this, cx, result| {
+                if this.queries.get(index).is_some_and(|query| {
+                    query.connection_id != check_id || query.database != check_database
+                }) {
+                    return;
+                }
+                if let Ok(list) = result {
+                    this.database_has_tables
+                        .insert(fetch_key.clone(), !list.is_empty());
+                    this.tables.insert(fetch_key, list);
+                    // Every table of the chosen database is completable, not
+                    // only the ones already opened: a query is written before
+                    // its tables are visited.
+                    this.refresh_sql_suggestions(cx);
+                    cx.notify();
+                }
+            });
+        }
         if let Some(query) = self.queries.get_mut(index) {
             query.connection_id = connection.id;
             query.database = database;
             query.schema = schema;
+            query.table = String::new();
         }
+        self.prefetch_active_query_columns(cx);
         self.close_query_menus();
         cx.notify();
     }
@@ -2808,21 +6457,49 @@ impl Omdbx {
         else {
             return;
         };
-        let schema = self.resolve_query_schema(&connection, database);
+        let schema = self.resolve_query_schema(&connection, database, cx);
+        let key = format!("{}|{}", query.connection_id, database);
+        let fetch_key = key.clone();
+        let fetch_id = query.connection_id.clone();
+        let fetch_database = database.to_string();
+        let check_id = fetch_id.clone();
+        let check_database = fetch_database.clone();
+        let task_schema = schema.clone();
+        if !self.tables.contains_key(&key) {
+            let task = crate::api::spawn(cx, move || {
+                fetch_tables(&fetch_id, &fetch_database, &task_schema)
+            });
+            crate::api::after(cx, task, move |this, cx, result| {
+                if this.queries.get(index).is_some_and(|query| {
+                    query.connection_id != check_id || query.database != check_database
+                }) {
+                    return;
+                }
+                if let Ok(list) = result {
+                    this.database_has_tables
+                        .insert(fetch_key.clone(), !list.is_empty());
+                    this.tables.insert(fetch_key, list);
+                    this.refresh_sql_suggestions(cx);
+                    cx.notify();
+                }
+            });
+        }
         if let Some(query) = self.queries.get_mut(index) {
             query.database = database.to_string();
             query.schema = schema;
+            query.table = String::new();
         }
+        self.prefetch_active_query_columns(cx);
         self.close_query_menus();
         cx.notify();
     }
 
-    pub(crate) fn set_query_schema(&mut self, schema: &str, cx: &mut Context<Self>) {
+    pub(crate) fn set_query_table(&mut self, table: &str, cx: &mut Context<Self>) {
         let Some(index) = self.active_query else {
             return;
         };
         if let Some(query) = self.queries.get_mut(index) {
-            query.schema = schema.to_string();
+            query.table = table.to_string();
         }
         self.close_query_menus();
         cx.notify();
@@ -2840,6 +6517,410 @@ impl Omdbx {
         self.run_query_inner(None, true, window, cx);
     }
 
+    /// The vocabulary the SQL editor completes from: the language keywords,
+    /// every table this session has listed, the columns of tables named in the
+    /// active query, and the columns of the grid in front.
+    pub(crate) fn sql_suggestion_items(&self, cx: &App) -> Vec<(String, String)> {
+        fn push(
+            items: &mut Vec<(String, String)>,
+            seen: &mut HashSet<String>,
+            label: &str,
+            detail: String,
+        ) {
+            if seen.insert(label.to_string()) {
+                items.push((label.to_string(), detail));
+            }
+        }
+
+        let mut items = Vec::new();
+        let mut seen = HashSet::new();
+        for keyword in SQL_KEYWORDS {
+            // The list repeats a word or two (ALL is a keyword in two clauses);
+            // an offer list that shows one word twice reads as a bug.
+            push(&mut items, &mut seen, keyword, "keyword".to_string());
+        }
+        for tables in self.tables.values() {
+            for table in tables {
+                push(&mut items, &mut seen, table, "table".to_string());
+            }
+        }
+        if self.show_query {
+            if let Some(query) = self.active_query.and_then(|index| self.queries.get(index)) {
+                for table in ui::sql_editor::tables_for_editor(&query.editor, cx) {
+                    let key = (
+                        query.connection_id.clone(),
+                        query.database.clone(),
+                        query.schema.clone(),
+                        table,
+                    );
+                    let Some(columns) = self.table_columns.get(&key) else {
+                        continue;
+                    };
+                    for column in columns {
+                        push(
+                            &mut items,
+                            &mut seen,
+                            &column.name,
+                            column.data_type.to_uppercase(),
+                        );
+                    }
+                }
+            }
+        }
+        for (index, column) in self.columns.iter().enumerate() {
+            let detail = self
+                .column_meta
+                .get(index)
+                .map(|meta| meta.data_type.to_uppercase())
+                .unwrap_or_default();
+            push(&mut items, &mut seen, column, detail);
+        }
+        items
+    }
+
+    /// Rebuild the shared completion list and remember its shape. Called when
+    /// tables, columns or the active query change, and after a column fetch.
+    pub(crate) fn refresh_sql_suggestions(&mut self, cx: &App) {
+        let items = self.sql_suggestion_items(cx);
+        if std::env::var_os("OMDB_KEY_TRACE").is_some() {
+            let tables = items.iter().filter(|(_, detail)| detail == "table").count();
+            let columns = items.iter().filter(|(_, detail)| detail != "table" && detail != "keyword").count();
+            eprintln!(
+                "suggestions rebuilt: {} items, {tables} tables, {columns} columns",
+                items.len()
+            );
+        }
+        *self.sql_suggestions.borrow_mut() = items;
+    }
+
+    /// Fetch the columns of every table named in the active query that are not
+    /// cached yet, then refresh the completion list. Called on every edit, so
+    /// `from manuscript` is enough to make `where` complete its fields.
+    pub(crate) fn prefetch_active_query_columns(&mut self, cx: &mut Context<Self>) {
+        let Some(query) = self
+            .active_query
+            .and_then(|index| self.queries.get(index))
+            .cloned()
+        else {
+            self.refresh_sql_suggestions(cx);
+            return;
+        };
+        let tables = ui::sql_editor::tables_for_editor(&query.editor, cx);
+        if std::env::var_os("OMDB_KEY_TRACE").is_some() {
+            eprintln!(
+                "query completion: key={} target={}/{}/{} tables={tables:?}",
+                query.key, query.connection_id, query.database, query.schema
+            );
+        }
+        for table in tables {
+            self.ensure_table_columns(&query, &table, cx);
+        }
+        self.refresh_sql_suggestions(cx);
+    }
+
+    fn ensure_table_columns(
+        &mut self,
+        query: &QueryTab,
+        table: &str,
+        cx: &mut Context<Self>,
+    ) {
+        if table.is_empty() || query.database.is_empty() {
+            return;
+        }
+        let key = (
+            query.connection_id.clone(),
+            query.database.clone(),
+            query.schema.clone(),
+            table.to_string(),
+        );
+        if self.table_columns.contains_key(&key) || !self.table_columns_loading.insert(key.clone())
+        {
+            return;
+        }
+        let (connection_id, database, schema, table) = key.clone();
+        let query_key = query.key.clone();
+        let editor = query.editor.clone();
+        let task = crate::api::spawn(cx, move || {
+            fetch_columns(&connection_id, &database, &schema, &table)
+        });
+        crate::api::after(cx, task, move |this, cx, result| {
+            this.table_columns_loading.remove(&key);
+            // Cache a failed lookup as empty too: a table name caught halfway
+            // through typing is not a reason to retry on every next keystroke.
+            let columns = match result {
+                Ok(columns) => columns,
+                Err(error) => {
+                    if std::env::var_os("OMDB_KEY_TRACE").is_some() {
+                        eprintln!("query columns failed: {}/{}: {error}", key.3, key.0);
+                    }
+                    Vec::new()
+                }
+            };
+            let has_columns = !columns.is_empty();
+            if std::env::var_os("OMDB_KEY_TRACE").is_some() {
+                eprintln!(
+                    "query columns: {}/{} -> {}",
+                    key.3,
+                    key.0,
+                    columns.len()
+                );
+            }
+            this.table_columns.insert(key, columns);
+            let still_active = this.show_query
+                && this
+                    .active_query
+                    .and_then(|index| this.queries.get(index))
+                    .is_some_and(|query| query.key == query_key);
+            if still_active {
+                this.refresh_sql_suggestions(cx);
+                // The menu may have opened while the fetch was in flight. Its
+                // items are a snapshot, so reopen it with the list that now
+                // includes the fields this fetch returned.
+                if has_columns && editor.read(cx).completion_menu_state().open {
+                    if let Some(handle) = cx.active_window() {
+                        cx.defer(move |cx| {
+                            let _ = handle.update(cx, |_, window, cx| {
+                                editor.update(cx, |state, cx| {
+                                    if state.completion_menu_state().open {
+                                        state.dismiss_completion_overlay(cx);
+                                        state.show_completions(window, cx);
+                                    }
+                                });
+                            });
+                        });
+                    }
+                }
+                cx.notify();
+            }
+        });
+    }
+
+    /// Change how many rows the next run asks for.
+    pub(crate) fn set_query_limit(&mut self, limit: usize, cx: &mut Context<Self>) {
+        self.query_limit = limit;
+        cx.notify();
+    }
+
+    pub(crate) fn set_table_page_size(
+        &mut self,
+        limit: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.table_page_size == limit {
+            return;
+        }
+        self.table_page_size = limit;
+        self.table_page = 1;
+        self.load_active(window, cx);
+        cx.notify();
+    }
+
+    /// Copy the result currently on screen into the active query tab. Called
+    /// before another surface (a table, another query) takes over the shared
+    /// result fields.
+    pub(crate) fn save_active_query_result(&mut self) {
+        if !self.show_query {
+            return;
+        }
+        let Some(index) = self.active_query else {
+            return;
+        };
+        let state = QueryResultState {
+            grid: self.grid.clone(),
+            columns: self.columns.clone(),
+            column_meta: self.column_meta.clone(),
+            rows: self.rows.clone(),
+            error: self.error.clone(),
+            query_ms: self.query_ms,
+            query_info: self.query_info.clone(),
+            query_edit: self.query_edit.clone(),
+            result_tab: self.result_tab,
+        };
+        if let Some(query) = self.queries.get_mut(index) {
+            query.result = Some(state);
+        }
+    }
+
+    /// Put one query tab's saved result back into the shared fields, or clear
+    /// them for a query that has not run yet.
+    pub(crate) fn apply_query_result(&mut self, state: Option<QueryResultState>) {
+        match state {
+            Some(state) => {
+                self.grid = state.grid;
+                self.columns = state.columns;
+                self.column_meta = state.column_meta;
+                self.rows = state.rows;
+                self.error = state.error;
+                self.query_ms = state.query_ms;
+                self.query_info = state.query_info;
+                self.query_edit = state.query_edit;
+                self.result_tab = state.result_tab;
+            }
+            None => {
+                self.grid = None;
+                self.columns.clear();
+                self.column_meta.clear();
+                self.rows.clear();
+                self.error = None;
+                self.query_ms = None;
+                self.query_info = None;
+                self.query_edit = None;
+                self.result_tab = ResultTab::Results;
+            }
+        }
+    }
+
+    /// Copy the table surface currently on screen into its tab. Called before
+    /// another tab takes over the shared fields.
+    pub(crate) fn save_active_table_result(&mut self) {
+        if self.show_query || self.loading {
+            return;
+        }
+        let Some(index) = self.active else {
+            return;
+        };
+        let Some(tab) = self.tabs.get(index) else {
+            return;
+        };
+        if tab.kind != TabKind::Table || self.error.is_some() {
+            return;
+        }
+        let Some(grid) = self.grid.clone() else {
+            return;
+        };
+        let state = TableResultState {
+            grid: Some(grid),
+            columns: self.columns.clone(),
+            column_meta: self.column_meta.clone(),
+            rows: self.rows.clone(),
+            table_has_more: self.table_has_more,
+            table_page: self.table_page,
+            selected_row: self.selected_row,
+            selected_column: self.selected_column,
+            where_value: self.where_value.clone(),
+            order_value: self.order_value.clone(),
+            filters_visible: self.filters_visible,
+            query_ms: self.query_ms,
+            pending_edits: self.pending_edits.clone(),
+            new_rows: self.new_rows.clone(),
+            pending_deletes: self.pending_deletes.clone(),
+        };
+        self.table_results.insert(tab.key.clone(), state);
+    }
+
+    /// Put a table tab's saved surface back into the shared fields. Returns
+    /// false when the tab has never loaded, so the caller fetches it.
+    fn restore_table_result(
+        &mut self,
+        key: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(state) = self.table_results.get(key).cloned() else {
+            return false;
+        };
+        let TableResultState {
+            grid,
+            columns,
+            column_meta,
+            rows,
+            table_has_more,
+            table_page,
+            selected_row,
+            selected_column,
+            where_value,
+            order_value,
+            filters_visible,
+            query_ms,
+            pending_edits,
+            new_rows,
+            pending_deletes,
+        } = state;
+
+        self.grid = grid;
+        self.columns = columns;
+        self.column_meta = column_meta;
+        self.rows = rows;
+        self.table_has_more = table_has_more;
+        self.table_page = table_page;
+        self.selected_row = selected_row.min(self.rows.len().saturating_sub(1));
+        self.selected_column = selected_column.min(self.columns.len().saturating_sub(1));
+        self.where_value = where_value.clone();
+        self.order_value = order_value.clone();
+        self.filters_visible = filters_visible;
+        self.where_open = false;
+        self.order_open = false;
+        self.where_suppress_open = false;
+        self.order_suppress_open = false;
+        self.where_selected = 0;
+        self.order_selected = 0;
+        self.pending_edits = pending_edits;
+        self.new_rows = new_rows;
+        self.pending_deletes = pending_deletes;
+        self.error = None;
+        self.query_edit = None;
+        self.query_ms = query_ms;
+        self.loading = false;
+        self.running_query = None;
+        self.cancel_requested = None;
+        self.load_epoch = self.load_epoch.wrapping_add(1);
+        self.table_where
+            .update(cx, |input, cx| input.set_value(where_value, window, cx));
+        self.table_order
+            .update(cx, |input, cx| input.set_value(order_value, window, cx));
+        self.sync_flags(cx);
+        cx.notify();
+        true
+    }
+
+    /// Show the table tab at `index`, restoring its last loaded page or
+    /// fetching it when the tab has no saved surface yet.
+    fn show_table_at(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(tab) = self.tabs.get(index).cloned() else {
+            return;
+        };
+        self.show_query = false;
+        self.active = Some(index);
+        if tab.kind == TabKind::Database {
+            self.load_active(window, cx);
+            return;
+        }
+        if tab.kind == TabKind::UserAdmin {
+            self.loading = false;
+            self.hide_props_now(cx);
+            cx.notify();
+            return;
+        }
+        if !self.restore_table_result(&tab.key, window, cx) {
+            self.clear_table_filters(window, cx);
+            self.load_active(window, cx);
+        }
+    }
+
+    /// Switch to a table tab from the tab strip, keeping the table that is
+    /// leaving the screen and restoring the one that is arriving.
+    pub(crate) fn activate_table_tab(
+        &mut self,
+        index: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if index >= self.tabs.len() {
+            return;
+        }
+        if !self.show_query && self.active == Some(index) {
+            return;
+        }
+        self.save_active_query_result();
+        self.save_active_table_result();
+        self.cancel_running_query();
+        self.close_query_menus();
+        self.show_table_at(index, window, cx);
+        self.sync_props_if_open(window, cx);
+        cx.notify();
+    }
+
     pub(crate) fn explain_query(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(query) = self
             .active_query
@@ -2848,12 +6929,12 @@ impl Omdbx {
         else {
             return;
         };
-        let sql = query.editor.read(cx).value().to_string();
+        let sql = ui::sql_editor::sql_for_run(&query.editor, cx);
         if sql.trim().is_empty() {
             return;
         }
         let Some((connection, _, _)) = self.query_target() else {
-            self.error = Some("没有可用的连接".to_string());
+            self.error = Some(tr("没有可用的连接").to_string());
             cx.notify();
             return;
         };
@@ -2875,12 +6956,13 @@ impl Omdbx {
             return;
         };
         let query_key = query.key.clone();
-        let sql = sql_override.unwrap_or_else(|| query.editor.read(cx).value().to_string());
+        let sql = sql_override
+            .unwrap_or_else(|| ui::sql_editor::sql_for_run(&query.editor, cx));
         if sql.trim().is_empty() {
             return;
         }
         let Some((connection, database, schema)) = self.query_target() else {
-            self.error = Some("没有可用的连接".to_string());
+            self.error = Some(tr("没有可用的连接").to_string());
             cx.notify();
             return;
         };
@@ -2914,15 +6996,9 @@ impl Omdbx {
         let query_connection = connection.clone();
         let query_database = database.clone();
         let query_schema = schema.clone();
+        let limit = self.query_limit;
         let task = cx.background_executor().spawn(async move {
-            let data = run_sql(
-                &connection,
-                &database,
-                &schema,
-                &sql,
-                ROW_LIMIT,
-                Some(&task_id),
-            )?;
+            let data = run_sql(&connection, &database, &schema, &sql, limit, Some(&task_id))?;
             let tables = sql_tables(&sql_for_tables);
             let edit_table = if tables.len() == 1 {
                 tables.first().cloned()
@@ -2931,9 +7007,7 @@ impl Omdbx {
             };
             let mut schema_columns: Vec<ColumnMeta> = Vec::new();
             for table in tables {
-                if let Ok(columns) =
-                    fetch_columns(&connection.id, &database, &schema, &table)
-                {
+                if let Ok(columns) = fetch_columns(&connection.id, &database, &schema, &table) {
                     for column in columns {
                         if !schema_columns.iter().any(|item| item.name == column.name) {
                             schema_columns.push(column);
@@ -2953,8 +7027,7 @@ impl Omdbx {
                 if this.running_query.as_deref() != Some(execution_id.as_str()) {
                     return;
                 }
-                let cancelled =
-                    this.cancel_requested.as_deref() == Some(execution_id.as_str());
+                let cancelled = this.cancel_requested.as_deref() == Some(execution_id.as_str());
                 this.running_query = None;
                 this.cancel_requested = None;
                 this.loading = false;
@@ -2983,11 +7056,8 @@ impl Omdbx {
                                     .unwrap_or_default();
                                 column.name = name.clone();
                                 if column.data_type.is_empty() {
-                                    column.data_type = data
-                                        .column_types
-                                        .get(index)
-                                        .cloned()
-                                        .unwrap_or_default();
+                                    column.data_type =
+                                        data.column_types.get(index).cloned().unwrap_or_default();
                                 }
                                 column
                             })
@@ -3007,8 +7077,10 @@ impl Omdbx {
                         } else {
                             None
                         };
-                        let grid_connection =
-                            this.query_edit.as_ref().map(|target| target.connection.clone());
+                        let grid_connection = this
+                            .query_edit
+                            .as_ref()
+                            .map(|target| target.connection.clone());
                         let grid_table =
                             this.query_edit.as_ref().map(|target| target.table.clone());
                         this.column_meta = meta.clone();
@@ -3022,22 +7094,26 @@ impl Omdbx {
                             hidden: HashSet::new(),
                             widths: Rc::new(RefCell::new(HashMap::new())),
                             viewport: this.grid_viewport.clone(),
+                            order: (0..data.columns.len()).collect(),
                             frozen: 0,
                             app: cx.entity().downgrade(),
                             connection: grid_connection,
                             table_name: grid_table,
                             row_offset: 0,
+                            selected: this.selected_row,
                             editing: None,
                             dirty: HashSet::new(),
                             new_rows: HashSet::new(),
                             deleted_rows: HashSet::new(),
                             weak: Some(cx.entity().downgrade()),
                             editable,
+                            sort_keys: Vec::new(),
                         };
                         this.install_grid(delegate, window, cx);
                         this.columns = data.columns;
                         this.rows = data.rows;
                         this.error = None;
+                        this.refresh_sql_suggestions(cx);
                         this.query_ms = Some(elapsed_ms);
                         if let Some(info) = this.query_info.as_mut() {
                             info.elapsed_ms = Some(elapsed_ms);
@@ -3064,7 +7140,7 @@ impl Omdbx {
                             };
                         }
                         if cancelled {
-                            this.show_notice("已停止查询", cx);
+                            this.show_notice(tr("已停止查询"), cx);
                         } else {
                             this.grid = None;
                             this.columns = Vec::new();
@@ -3074,13 +7150,29 @@ impl Omdbx {
                         this.query_ms = None;
                     }
                 }
+                // Keep this run with the query that started it. If the user
+                // moved to another tab while it was in flight, the shared
+                // fields now belong to that surface and must not be captured.
+                let still_active = this.show_query
+                    && this
+                        .active_query
+                        .and_then(|index| this.queries.get(index))
+                        .is_some_and(|query| query.key == query_key);
+                if still_active {
+                    this.save_active_query_result();
+                }
                 cx.notify();
             });
         })
         .detach();
     }
 
-    pub(crate) fn close_query(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn close_query(
+        &mut self,
+        index: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if index >= self.queries.len() {
             return;
         }
@@ -3095,63 +7187,216 @@ impl Omdbx {
         if self.queries.is_empty() {
             self.active_query = None;
             self.show_query = false;
-            if self.active.is_some() {
-                self.load_active(window, cx);
+            if let Some(index) = self.active {
+                self.cancel_running_query();
+                self.show_table_at(index, window, cx);
+                self.sync_props_if_open(window, cx);
             } else {
-                self.grid = None;
-                self.columns.clear();
-                self.rows.clear();
+                self.apply_query_result(None);
                 cx.notify();
             }
         } else if was_active {
             let next = index.min(self.queries.len() - 1);
             self.active_query = Some(next);
             self.show_query = true;
+            let result = self
+                .queries
+                .get(next)
+                .and_then(|query| query.result.clone());
+            self.apply_query_result(result);
+            self.prefetch_active_query_columns(cx);
             cx.notify();
         } else {
             cx.notify();
         }
+    }
+
+    /// The tab contents a new window needs, cloned out of this window's
+    /// state. Query SQL lives in the editor entity, so the text is read now
+    /// rather than trying to share the entity between windows.
+    fn tab_initial(&self, target: CloseTarget, cx: &App) -> Option<InitialTab> {
+        match target {
+            CloseTarget::Table(index) => {
+                let tab = self.tabs.get(index)?;
+                match tab.kind {
+                    TabKind::Database => Some(InitialTab::Database {
+                        connection_id: tab.connection_id.clone(),
+                        database: tab.database.clone(),
+                    }),
+                    TabKind::Table => Some(InitialTab::Table {
+                        connection_id: tab.connection_id.clone(),
+                        database: tab.database.clone(),
+                        table: tab.table.clone(),
+                    }),
+                    TabKind::UserAdmin | TabKind::Keymap => None,
+                }
+            }
+            CloseTarget::Query(index) => {
+                let query = self.queries.get(index)?;
+                Some(InitialTab::Query {
+                    connection_id: query.connection_id.clone(),
+                    database: query.database.clone(),
+                    schema: query.schema.clone(),
+                    title: query.title.clone(),
+                    sql: query.editor.read(cx).value().to_string(),
+                })
+            }
+        }
+    }
+
+    /// Open the tab content carried into a fresh window. Called by the new
+    /// view's render once its connection list contains the target.
+    pub(crate) fn open_initial_tab(
+        &mut self,
+        initial: InitialTab,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match initial {
+            InitialTab::Table {
+                connection_id,
+                database,
+                table,
+            } => self.open_table(&connection_id, &database, &table, window, cx),
+            InitialTab::Database {
+                connection_id,
+                database,
+            } => self.open_database_objects(&connection_id, &database, cx),
+            InitialTab::Query {
+                connection_id,
+                database,
+                schema,
+                title,
+                sql,
+            } => {
+                self.push_query(
+                    connection_id,
+                    database,
+                    schema,
+                    &title,
+                    &sql,
+                    window,
+                    cx,
+                );
+                // The SQL text is what matters; the title keeps this window's
+                // numbering but must still name the query the user moved.
+                if let Some(query) = self.active_query.and_then(|index| self.queries.get_mut(index))
+                {
+                    query.title = title;
+                }
+            }
+        }
+    }
+
+    /// Open a window of its own for one tab and move the tab there. The
+    /// window is created first; the tab is only closed once it exists, so a
+    /// failed window leaves the work where it was.
+    pub(crate) fn move_tab_to_new_window(
+        &mut self,
+        target: CloseTarget,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(initial) = self.tab_initial(target, cx) else {
+            return;
+        };
+        let weak = cx.entity().downgrade();
+        cx.defer(move |cx| {
+            if !crate::open_shell_window(cx, Some(initial), true) {
+                let _ = weak.update(cx, |this, cx| {
+                    this.show_notice(tr("移动选项卡未完成"), cx);
+                });
+                return;
+            }
+            let _ = weak.update_in(cx, |this, window, cx| match target {
+                CloseTarget::Table(index) => this.close_tab(index, window, cx),
+                CloseTarget::Query(index) => this.close_query(index, window, cx),
+            });
+        });
     }
 
     pub(crate) fn close_tab(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
         if index >= self.tabs.len() {
             return;
         }
+        let was_active = !self.show_query && self.active == Some(index);
+        let had_active = self.active.is_some();
+        if !self.show_query {
+            self.save_active_table_result();
+        }
+        let closed_key = self.tabs[index].key.clone();
         self.tabs.remove(index);
+        self.table_results.remove(&closed_key);
+        self.user_admin_tabs.remove(&closed_key);
+        self.keymap_tabs.remove(&closed_key);
+        // Closing a background table while a query is in front must not load
+        // that table into the shared result fields; only forget its tab.
+        if self.show_query {
+            self.active = match self.active {
+                Some(active) if active > index => Some(active - 1),
+                Some(active) if active == index => {
+                    (!self.tabs.is_empty()).then(|| index.min(self.tabs.len() - 1))
+                }
+                other => other,
+            };
+            cx.notify();
+            return;
+        }
         if self.tabs.is_empty() {
             self.cancel_running_query();
             self.hide_props_now(cx);
             self.active = None;
             self.grid = None;
             self.columns.clear();
+            self.column_meta.clear();
             self.rows.clear();
-        } else {
+            self.table_results.clear();
+            self.error = None;
+            self.pending_edits.clear();
+            self.new_rows.clear();
+            self.pending_deletes.clear();
+        } else if was_active || !had_active {
             let next = index.min(self.tabs.len() - 1);
-            self.active = Some(next);
-            self.load_active(window, cx);
+            self.cancel_running_query();
+            self.show_table_at(next, window, cx);
             self.sync_props_if_open(window, cx);
             return;
+        } else {
+            // A background tab closed; the table on screen stays.
+            self.active = self
+                .active
+                .map(|active| if active > index { active - 1 } else { active });
         }
         cx.notify();
     }
 
-    pub(crate) fn close_others(&mut self, target: CloseTarget, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn close_others(
+        &mut self,
+        target: CloseTarget,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         match target {
             CloseTarget::Table(index) => {
                 if index >= self.tabs.len() {
                     return;
                 }
-                let tab = self.tabs[index].clone();
                 let was_active = !self.show_query && self.active == Some(index);
+                if !self.show_query {
+                    self.save_active_table_result();
+                }
+                self.cancel_running_query();
+                let tab = self.tabs[index].clone();
+                let kept_key = tab.key.clone();
                 self.tabs = vec![tab];
+                self.table_results.retain(|key, _| key == &kept_key);
                 self.queries.clear();
                 self.active = Some(0);
                 self.active_query = None;
                 self.show_query = false;
                 if !was_active {
-                    self.clear_table_filters(window, cx);
+                    self.show_table_at(0, window, cx);
                 }
-                self.load_active(window, cx);
+                self.sync_props_if_open(window, cx);
             }
             CloseTarget::Query(index) => {
                 if index >= self.queries.len() {
@@ -3160,32 +7405,42 @@ impl Omdbx {
                 let query = self.queries[index].clone();
                 self.queries = vec![query];
                 self.tabs.clear();
+                self.table_results.clear();
                 self.active = None;
                 self.active_query = Some(0);
                 self.show_query = true;
-                self.grid = None;
-                self.columns.clear();
-                self.rows.clear();
-                self.error = None;
+                let result = self.queries.first().and_then(|query| query.result.clone());
+                self.apply_query_result(result);
+                self.prefetch_active_query_columns(cx);
                 cx.notify();
             }
         }
     }
 
-    pub(crate) fn close_right(&mut self, target: CloseTarget, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn close_right(
+        &mut self,
+        target: CloseTarget,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         match target {
             CloseTarget::Table(index) => {
                 if index >= self.tabs.len() {
                     return;
                 }
                 let active_table = if self.show_query { None } else { self.active };
+                if !self.show_query {
+                    self.save_active_table_result();
+                }
+                self.cancel_running_query();
                 self.tabs.truncate(index + 1);
+                let kept: HashSet<String> = self.tabs.iter().map(|tab| tab.key.clone()).collect();
+                self.table_results.retain(|key, _| kept.contains(key));
                 self.queries.clear();
                 self.active_query = None;
                 if self.show_query || active_table.map_or(true, |active| active > index) {
-                    self.show_query = false;
-                    self.active = Some(index);
-                    self.load_active(window, cx);
+                    self.show_table_at(index, window, cx);
+                    self.sync_props_if_open(window, cx);
                 } else {
                     cx.notify();
                 }
@@ -3201,6 +7456,16 @@ impl Omdbx {
                 if self.show_query && self.active_query.is_none() {
                     self.active_query = Some(index);
                 }
+                if self.show_query {
+                    if let Some(active) = self.active_query {
+                        let result = self
+                            .queries
+                            .get(active)
+                            .and_then(|query| query.result.clone());
+                        self.apply_query_result(result);
+                        self.prefetch_active_query_columns(cx);
+                    }
+                }
                 cx.notify();
             }
         }
@@ -3211,36 +7476,961 @@ impl Omdbx {
         self.hide_props_now(cx);
         self.close_query_menus();
         self.tabs.clear();
+        self.table_results.clear();
         self.queries.clear();
         self.active = None;
         self.active_query = None;
         self.show_query = false;
-        self.grid = None;
-        self.columns.clear();
-        self.rows.clear();
-        self.error = None;
+        self.apply_query_result(None);
         cx.notify();
     }
 
-    pub(crate) fn reveal_in_tree(&mut self, target: CloseTarget, window: &mut Window, cx: &mut Context<Self>) {
-        let table = match target {
-            CloseTarget::Table(index) => self.tabs.get(index).map(|tab| tab.table.clone()),
+    pub(crate) fn reveal_in_tree(
+        &mut self,
+        target: CloseTarget,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let tab = match target {
+            CloseTarget::Table(index) => self.tabs.get(index).cloned(),
             CloseTarget::Query(_) => None,
         };
-        let Some(table) = table else {
-            self.show_notice("查询标签不在导航窗格中", cx);
+        let Some(tab) = tab else {
+            self.show_notice(tr("查询标签不在导航窗格中"), cx);
             return;
         };
-        self.search_open = true;
-        self.filter = table.clone();
-        self.search
-            .update(cx, |state, cx| state.set_value(table, window, cx));
-        cx.notify();
+        if tab.kind == TabKind::Database {
+            self.locate_database(&tab.connection_id, &tab.database, window, cx);
+        } else {
+            self.locate_table(tab, window, cx);
+        }
+    }
+
+    /// The database-row half of [`Self::reveal_in_tree`]. A database tab has
+    /// no table to point at, so it opens the connection down to the database
+    /// itself and marks that row.
+    fn locate_database(
+        &mut self,
+        connection_id: &str,
+        database: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.search_open || !self.filter.is_empty() {
+            self.search
+                .update(cx, |state, cx| state.set_value("", window, cx));
+            self.filter.clear();
+            self.search_open = false;
+        }
+        self.sidebar_open = true;
+        self.selected = Some(TreeSelection::Database(
+            connection_id.to_string(),
+            database.to_string(),
+        ));
+        self.open_connections.insert(connection_id.to_string());
+        if let Some(folder) = self
+            .folders
+            .iter()
+            .find(|folder| folder.connections.iter().any(|id| id == connection_id))
+        {
+            self.open_folders.insert(folder.id.clone());
+        }
+        // Expanding through the normal toggle also starts the table fetch,
+        // so the revealed database never sits open and empty.
+        if !self
+            .open_databases
+            .contains(&format!("{connection_id}|{database}"))
+        {
+            self.toggle_database(connection_id, database, cx);
+        }
+        if self.databases.contains_key(connection_id) {
+            if let Some(index) = self.tree_index_of_database(connection_id, database) {
+                self.center_tree_row(index, cx);
+            }
+            cx.notify();
+            return;
+        }
+        let fetch_id = connection_id.to_string();
+        let apply_id = connection_id.to_string();
+        let apply_db = database.to_string();
+        let task = crate::api::spawn(cx, move || fetch_databases(&fetch_id));
+        crate::api::after(cx, task, move |this, cx, result| {
+            if let Ok(list) = result {
+                this.databases.insert(apply_id.clone(), list);
+            }
+            if let Some(index) = this.tree_index_of_database(&apply_id, &apply_db) {
+                this.center_tree_row(index, cx);
+            }
+            cx.notify();
+        });
+    }
+}
+
+fn set_config_string(config: &mut serde_json::Value, key: &str, value: &str) {
+    if value.trim().is_empty() {
+        if let Some(object) = config.as_object_mut() {
+            object.remove(key);
+        }
+    } else {
+        config[key] = json!(value);
+    }
+}
+
+fn set_external_value(config: &mut serde_json::Value, key: &str, value: &str, editing: bool) {
+    let Some(object) = config.as_object_mut() else {
+        return;
+    };
+    if !object
+        .get("external_config")
+        .is_some_and(serde_json::Value::is_object)
+    {
+        object.insert("external_config".to_string(), json!({}));
+    }
+    let Some(external) = config
+        .get_mut("external_config")
+        .and_then(serde_json::Value::as_object_mut)
+    else {
+        return;
+    };
+    if value.trim().is_empty() {
+        if !editing {
+            external.remove(key);
+        }
+    } else {
+        external.insert(key.to_string(), json!(value));
+    }
+}
+
+fn set_external_extra_value(
+    config: &mut serde_json::Value,
+    key: &str,
+    value: &str,
+    editing: bool,
+) {
+    let Some(object) = config.as_object_mut() else {
+        return;
+    };
+    if !object
+        .get("external_config")
+        .is_some_and(serde_json::Value::is_object)
+    {
+        object.insert("external_config".to_string(), json!({}));
+    }
+    let Some(external) = config
+        .get_mut("external_config")
+        .and_then(serde_json::Value::as_object_mut)
+    else {
+        return;
+    };
+    if !external
+        .get("extra")
+        .is_some_and(serde_json::Value::is_object)
+    {
+        external.insert("extra".to_string(), json!({}));
+    }
+    let Some(extra) = external
+        .get_mut("extra")
+        .and_then(serde_json::Value::as_object_mut)
+    else {
+        return;
+    };
+    if value.trim().is_empty() {
+        if !editing {
+            extra.remove(key);
+        }
+    } else {
+        extra.insert(key.to_string(), json!(value));
+    }
+}
+
+fn merge_url_param(config: &mut serde_json::Value, key: &str, value: &str) {
+    let existing = config
+        .get("url_params")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("")
+        .trim()
+        .trim_start_matches('?')
+        .to_string();
+    let mut parts: Vec<String> = existing
+        .split('&')
+        .filter(|part| !part.is_empty())
+        .filter(|part| {
+            part.split_once('=')
+                .map(|(name, _)| !name.eq_ignore_ascii_case(key))
+                .unwrap_or(true)
+        })
+        .map(str::to_string)
+        .collect();
+    if !value.trim().is_empty() {
+        parts.push(format!("{}={}", key, value.trim()));
+    }
+    if parts.is_empty() {
+        if let Some(object) = config.as_object_mut() {
+            object.remove("url_params");
+        }
+    } else {
+        config["url_params"] = json!(parts.join("&"));
+    }
+}
+
+fn set_optional_profile(config: &mut serde_json::Value, profile: &str, only_when_current: bool) {
+    let current = config
+        .get("driver_profile")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or_default()
+        .to_string();
+    if only_when_current && current != profile {
+        return;
+    }
+    if profile.is_empty() {
+        if let Some(object) = config.as_object_mut() {
+            object.remove("driver_profile");
+        }
+    } else {
+        config["driver_profile"] = json!(profile);
+    }
+}
+
+fn apply_tunnel_fields(config: &mut serde_json::Value, dialog: &NewConnectionDialog, cx: &App) {
+    let field = |key: &str| connection_field_value(dialog, key, cx);
+    let existing_layers: Vec<serde_json::Value> = config
+        .get("transport_layers")
+        .and_then(serde_json::Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let existing_ssh = existing_layers
+        .iter()
+        .find(|layer| layer.get("type").and_then(serde_json::Value::as_str) == Some("ssh"))
+        .cloned();
+    let existing_http = existing_layers
+        .iter()
+        .find(|layer| layer.get("type").and_then(serde_json::Value::as_str) == Some("http_tunnel"))
+        .cloned();
+    let mut layers: Vec<serde_json::Value> = existing_layers
+        .into_iter()
+        .filter(|layer| {
+            !matches!(
+                layer.get("type").and_then(serde_json::Value::as_str),
+                Some("ssh" | "http_tunnel")
+            )
+        })
+        .collect();
+
+    if field("tunnel.ssh.enabled") == "true" {
+        let mut layer = existing_ssh
+            .filter(serde_json::Value::is_object)
+            .unwrap_or_else(|| json!({
+                "id": format!("ssh-{}", dialog.id),
+                "name": "SSH Tunnel",
+            }));
+        if !layer.get("id").is_some_and(|id| id.as_str().is_some_and(|id| !id.is_empty())) {
+            layer["id"] = json!(format!("ssh-{}", dialog.id));
+        }
+        if !layer.get("name").is_some_and(|name| name.as_str().is_some_and(|name| !name.is_empty())) {
+            layer["name"] = json!("SSH Tunnel");
+        }
+        if let Some(object) = layer.as_object_mut() {
+            object.remove("profile_id");
+        }
+        let auth_method = {
+            let method = field("tunnel.ssh.auth");
+            if method.is_empty() {
+                "password".to_string()
+            } else {
+                method
+            }
+        };
+        let previous_password = layer
+            .get("password")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default()
+            .to_string();
+        let password = field("tunnel.ssh.password");
+        let password = if password.is_empty() { previous_password } else { password };
+        let previous_passphrase = layer
+            .get("key_passphrase")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default()
+            .to_string();
+        let passphrase = field("tunnel.ssh.keyPassphrase");
+        let passphrase = if passphrase.is_empty() { previous_passphrase } else { passphrase };
+        layer["type"] = json!("ssh");
+        layer["enabled"] = json!(true);
+        layer["host"] = json!(field("tunnel.ssh.host").trim());
+        layer["port"] = json!(field("tunnel.ssh.port").trim().parse::<u16>().unwrap_or(22));
+        layer["user"] = json!(field("tunnel.ssh.user").trim());
+        layer["password"] = json!(password);
+        layer["key_path"] = json!(field("tunnel.ssh.keyPath").trim());
+        layer["key_passphrase"] = json!(passphrase);
+        layer["connect_timeout_secs"] = json!(
+            field("tunnel.ssh.timeout")
+                .trim()
+                .parse::<u64>()
+                .unwrap_or(5)
+        );
+        layer["use_ssh_agent"] = json!(auth_method == "agent");
+        layer["ssh_agent_sock_path"] = json!(field("tunnel.ssh.agentSock").trim());
+        layer["auth_method"] = json!(auth_method);
+        layer["allow_exec_channel_proxy"] = json!(field("tunnel.ssh.allowExec") == "true");
+        layer["proxy_command"] = json!(field("tunnel.ssh.proxyCommand").trim());
+        let local_port = field("tunnel.ssh.localPort").trim().parse::<u16>().ok();
+        if let Some(port) = local_port.filter(|port| *port > 0) {
+            layer["local_port"] = json!(port);
+        } else if let Some(object) = layer.as_object_mut() {
+            object.remove("local_port");
+        }
+        layers.push(layer);
+    }
+
+    if field("tunnel.http.enabled") == "true" {
+        let mut layer = existing_http
+            .filter(serde_json::Value::is_object)
+            .unwrap_or_else(|| json!({
+                "id": format!("http-{}", dialog.id),
+                "name": "HTTP Tunnel",
+            }));
+        if !layer.get("id").is_some_and(|id| id.as_str().is_some_and(|id| !id.is_empty())) {
+            layer["id"] = json!(format!("http-{}", dialog.id));
+        }
+        if !layer.get("name").is_some_and(|name| name.as_str().is_some_and(|name| !name.is_empty())) {
+            layer["name"] = json!("HTTP Tunnel");
+        }
+        if let Some(object) = layer.as_object_mut() {
+            object.remove("profile_id");
+        }
+        let previous_token = layer
+            .get("token")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default()
+            .to_string();
+        let token = field("tunnel.http.token");
+        let token = if token.is_empty() { previous_token } else { token };
+        let protocol = field("tunnel.http.protocol");
+        layer["type"] = json!("http_tunnel");
+        layer["enabled"] = json!(true);
+        layer["url"] = json!(field("tunnel.http.url").trim());
+        layer["token"] = json!(token);
+        layer["protocol"] = json!(if protocol.is_empty() {
+            "omdb_tcp".to_string()
+        } else {
+            protocol
+        });
+        layer["connect_timeout_secs"] = json!(
+            field("tunnel.http.timeout")
+                .trim()
+                .parse::<u64>()
+                .unwrap_or(10)
+        );
+        layers.push(layer);
+    }
+
+    if layers.is_empty() {
+        if let Some(object) = config.as_object_mut() {
+            object.remove("transport_layers");
+        }
+    } else {
+        config["transport_layers"] = json!(layers);
+    }
+
+    let editing = dialog.editing_config.is_some();
+    for field in &dialog.fields {
+        if (field.spec.key.starts_with("advanced.")
+            || field.spec.key.starts_with("notes."))
+            && connection_form::field_is_visible(field, dialog, cx)
+        {
+            let value = field.current_value(cx);
+            apply_generic_connection_field(config, field, &value, editing);
+        }
+    }
+}
+
+fn apply_salesforce_auth(
+    config: &mut serde_json::Value,
+    dialog: &NewConnectionDialog,
+    cx: &App,
+) -> Result<(), String> {
+    let field = |key: &str| connection_field_value(dialog, key, cx);
+    let mode = {
+        let mode = field("salesforce.auth");
+        if mode.is_empty() {
+            "token".to_string()
+        } else {
+            mode
+        }
+    };
+    let mut auth = config
+        .get("external_config")
+        .and_then(|external| external.get("auth"))
+        .cloned()
+        .filter(serde_json::Value::is_object)
+        .unwrap_or_else(|| json!({}));
+    auth["mode"] = json!(mode);
+    let environment = field("salesforce.environment");
+    auth["environment"] = json!(if environment.is_empty() {
+        "production".to_string()
+    } else {
+        environment
+    });
+    let login_url = field("salesforce.loginUrl");
+    if auth["environment"].as_str() == Some("custom") && !login_url.trim().is_empty() {
+        auth["loginUrl"] = json!(login_url.trim());
+    } else if let Some(object) = auth.as_object_mut() {
+        object.remove("loginUrl");
+    }
+    let client_id = field("salesforce.clientId");
+    if !client_id.trim().is_empty() {
+        auth["clientId"] = json!(client_id.trim());
+    }
+    let client_secret = field("salesforce.clientSecret");
+    if !client_secret.is_empty() {
+        auth["clientSecret"] = json!(client_secret);
+    }
+    if mode == "password" {
+        let username = field("salesforce.username");
+        if !username.trim().is_empty() {
+            auth["username"] = json!(username.trim());
+        }
+        let password = field("salesforce.password");
+        if !password.is_empty() {
+            auth["password"] = json!(password);
+        }
+    }
+    if !dialog.salesforce_refresh_token.is_empty() {
+        auth["refreshToken"] = json!(dialog.salesforce_refresh_token);
+    }
+    if mode == "token" {
+        if let Some(object) = auth.as_object_mut() {
+            object.remove("refreshToken");
+            object.remove("username");
+            object.remove("password");
+        }
+    } else {
+        if dialog.salesforce_access_token.is_empty() {
+            return Err(tr("请先完成 Salesforce 授权").to_string());
+        }
+        if matches!(mode.as_str(), "oauth" | "device")
+            && dialog.salesforce_refresh_token.is_empty()
+        {
+            return Err(tr("请先完成 Salesforce 授权").to_string());
+        }
+        config["password"] = json!(dialog.salesforce_access_token);
+    }
+    if let Some(object) = config.as_object_mut() {
+        if !object
+            .get("external_config")
+            .is_some_and(serde_json::Value::is_object)
+        {
+            object.insert("external_config".to_string(), json!({}));
+        }
+    }
+    if let Some(external) = config
+        .get_mut("external_config")
+        .and_then(serde_json::Value::as_object_mut)
+    {
+        external.insert("auth".to_string(), auth);
+    }
+    Ok(())
+}
+
+fn connection_field_value(dialog: &NewConnectionDialog, key: &str, cx: &App) -> String {
+    dialog
+        .fields
+        .iter()
+        .find(|field| field.spec.key == key)
+        .map(|field| field.current_value(cx))
+        .unwrap_or_default()
+}
+
+fn connection_base_config(dialog: &NewConnectionDialog) -> serde_json::Value {
+    let same_type = dialog.original.type_key == dialog.selected.key;
+    let existing = dialog
+        .editing_config
+        .clone()
+        .filter(serde_json::Value::is_object)
+        .unwrap_or_else(|| json!({}));
+    if same_type {
+        return existing;
+    }
+    let mut base = json!({ "id": dialog.id });
+    for key in [
+        "name",
+        "color",
+        "note",
+        "transport_layers",
+        "connect_timeout_secs",
+        "query_timeout_secs",
+        "idle_timeout_secs",
+        "manual_transaction_timeout_secs",
+        "idle_disconnect_secs",
+        "keepalive_interval_secs",
+        "read_only",
+        "is_production",
+        "production_databases",
+        "production_badge_scope",
+        "show_system_schemas",
+        "sidebar_auto_load_all_tables",
+        "show_database_links",
+        "show_native_jobs",
+        "show_user_admin",
+        "default_schema",
+    ] {
+        if let Some(value) = existing.get(key) {
+            base[key] = value.clone();
+        }
+    }
+    base
+}
+
+fn dialog_name(dialog: &NewConnectionDialog, cx: &App) -> String {
+    let name = dialog.name.read(cx).value().trim().to_string();
+    if name.is_empty() {
+        trf("{} 连接", &[("", dialog.selected.label.to_string())])
+    } else {
+        name
+    }
+}
+
+fn parse_first_endpoint(endpoint: &str, default_port: u16) -> (String, u16) {
+    let mut first = endpoint
+        .split([',', ';', '\n', ' '])
+        .map(str::trim)
+        .find(|part| !part.is_empty())
+        .unwrap_or("")
+        .to_string();
+    if let Some((_, rest)) = first.split_once("://") {
+        first = rest.to_string();
+    }
+    if let Some((_, rest)) = first.rsplit_once('@') {
+        first = rest.to_string();
+    }
+    if let Some((head, _)) = first.split_once('/') {
+        first = head.to_string();
+    }
+    if first.starts_with('[') {
+        if let Some(end) = first.find(']') {
+            let host = first[1..end].to_string();
+            let port = first
+                .get(end + 1..)
+                .and_then(|rest| rest.strip_prefix(':'))
+                .and_then(|port| port.parse::<u16>().ok())
+                .unwrap_or(default_port);
+            return (host, port);
+        }
+    }
+    match first.rsplit_once(':') {
+        Some((host, port)) if !host.is_empty() => (
+            host.to_string(),
+            port.parse::<u16>().unwrap_or(default_port),
+        ),
+        _ => (first, default_port),
+    }
+}
+
+fn apply_generic_connection_field(
+    config: &mut serde_json::Value,
+    field: &connection_form::FormFieldState,
+    value: &str,
+    editing: bool,
+) {
+    let secret = matches!(field.spec.kind, connection_form::ExtraKind::Password);
+    match field.spec.target {
+        connection_form::FieldTarget::Top(key) => match field.spec.kind {
+            connection_form::ExtraKind::Checkbox => {
+                config[key] = json!(value == "true");
+                if key == "is_production" && value != "true" {
+                    if let Some(object) = config.as_object_mut() {
+                        object.remove("production_databases");
+                    }
+                }
+            }
+            connection_form::ExtraKind::Number => {
+                if let Ok(number) = value.trim().parse::<u64>() {
+                    config[key] = json!(number);
+                }
+            }
+            _ if key == "jdbc_driver_paths" => {
+                let paths: Vec<String> = value
+                    .lines()
+                    .map(str::trim)
+                    .filter(|line| !line.is_empty())
+                    .map(str::to_string)
+                    .collect();
+                if paths.is_empty() {
+                    if let Some(object) = config.as_object_mut() {
+                        object.remove(key);
+                    }
+                } else {
+                    config[key] = json!(paths);
+                }
+            }
+            _ => {
+                if secret && value.is_empty() && editing {
+                    return;
+                }
+                set_config_string(config, key, value);
+            }
+        },
+        connection_form::FieldTarget::External(key) => match field.spec.kind {
+            connection_form::ExtraKind::Checkbox => {
+                set_external_value(config, key, if value == "true" { "true" } else { "false" }, true);
+            }
+            _ => set_external_value(config, key, value, editing && secret),
+        },
+        connection_form::FieldTarget::ExternalExtra(key) => match field.spec.kind {
+            connection_form::ExtraKind::Checkbox => {
+                set_external_extra_value(
+                    config,
+                    key,
+                    if value == "true" { "true" } else { "false" },
+                    true,
+                );
+            }
+            _ => set_external_extra_value(config, key, value, editing && secret),
+        },
+        connection_form::FieldTarget::ExternalTls(key) => {
+            set_external_tls_value(config, key, value, editing && secret);
+        }
+        connection_form::FieldTarget::Special(key) => match key {
+            "advanced.connectScope" => {
+                if value == "global" {
+                    config["connect_timeout_secs"] =
+                        json!(crate::load_settings().global_connect_timeout_secs);
+                }
+            }
+            "advanced.connectTimeout" => {
+                if let Ok(seconds) = value.trim().parse::<u64>() {
+                    config["connect_timeout_secs"] = json!(seconds.clamp(1, 3600));
+                }
+            }
+            "advanced.queryScope" => {
+                if value == "global" {
+                    config["query_timeout_secs"] =
+                        json!(crate::load_settings().global_query_timeout_secs);
+                }
+            }
+            "advanced.queryTimeout" => {
+                if let Ok(seconds) = value.trim().parse::<u64>() {
+                    config["query_timeout_secs"] = json!(seconds.min(86_400));
+                }
+            }
+            "advanced.writeTimeout" => {
+                let seconds = value.trim().parse::<u64>().unwrap_or(0);
+                let Some(object) = config.as_object_mut() else {
+                    return;
+                };
+                if !object
+                    .get("external_config")
+                    .is_some_and(serde_json::Value::is_object)
+                {
+                    object.insert("external_config".to_string(), json!({}));
+                }
+                if let Some(external) = config
+                    .get_mut("external_config")
+                    .and_then(serde_json::Value::as_object_mut)
+                {
+                    external.insert("writeTimeoutSecs".to_string(), json!(seconds));
+                }
+            }
+            "advanced.productionScope" => {
+                if value == "all" {
+                    if let Some(object) = config.as_object_mut() {
+                        object.remove("production_databases");
+                    }
+                }
+            }
+            "advanced.productionDatabases" => {
+                if config
+                    .get("is_production")
+                    .and_then(serde_json::Value::as_bool)
+                    .unwrap_or(false)
+                {
+                    let databases: Vec<String> = value
+                        .split([',', '\n'])
+                        .map(str::trim)
+                        .filter(|name| !name.is_empty())
+                        .map(str::to_string)
+                        .collect();
+                    if databases.is_empty() {
+                        if let Some(object) = config.as_object_mut() {
+                            object.remove("production_databases");
+                        }
+                    } else {
+                        config["production_databases"] = json!(databases);
+                    }
+                }
+            }
+            "advanced.idleDisconnectEnabled" => {
+                if value != "true" {
+                    config["idle_disconnect_secs"] = json!(0);
+                }
+            }
+            "advanced.keepaliveEnabled" => {
+                if value != "true" {
+                    config["keepalive_interval_secs"] = json!(0);
+                }
+            }
+            "oceanbase.mode" => {
+                if value == "oracle" {
+                    config["db_type"] = json!("oceanbase-oracle");
+                    if let Some(object) = config.as_object_mut() {
+                        object.remove("driver_profile");
+                    }
+                } else {
+                    config["db_type"] = json!("mysql");
+                    config["driver_profile"] = json!("oceanbase");
+                }
+            }
+            "gbase.version" => {
+                config["db_type"] = json!(match value {
+                    "gbase8s" => "gbase8s",
+                    "gbase8c" => "gbase8c",
+                    _ => "gbase",
+                });
+                if let Some(object) = config.as_object_mut() {
+                    object.remove("driver_profile");
+                }
+            }
+            "oracle.connectionType" => set_config_string(config, "oracle_connection_type", value),
+            "oracle.driverMode" => {
+                if value == "oci" {
+                    config["driver_profile"] = json!("oci");
+                } else {
+                    set_optional_profile(config, "oci", true);
+                }
+            }
+            "oracle.sysdba" => config["sysdba"] = json!(value == "true"),
+            "oracle.tnsAdmin" => {
+                set_config_string(config, "oracle_oci_tns_admin", value);
+            }
+            "sqlserver.driverMode" => {
+                if value == "legacy" {
+                    config["driver_profile"] = json!("sqlserver-legacy");
+                } else {
+                    set_optional_profile(config, "sqlserver-legacy", true);
+                }
+            }
+            "dameng.driverMode" => {
+                if value == "custom" {
+                    config["driver_profile"] = json!("dameng-custom");
+                } else {
+                    set_optional_profile(config, "dameng-custom", true);
+                }
+            }
+            "h2.mode" => {
+                set_external_value(config, "h2Mode", value, false);
+                if value == "file" {
+                    config["port"] = json!(0);
+                } else if config
+                    .get("port")
+                    .and_then(serde_json::Value::as_u64)
+                    .unwrap_or(0)
+                    == 0
+                {
+                    config["port"] = json!(9092);
+                }
+            }
+            "h2.profile" => match value {
+                "auto" => set_optional_profile(config, "h2-auto", true),
+                "h2-v1" | "h2-v2" | "h2-v3" => config["driver_profile"] = json!(value),
+                "custom" => config["driver_profile"] = json!("h2-custom"),
+                _ => {}
+            },
+            "h2.driverPaths" => {
+                let paths: Vec<String> = value
+                    .lines()
+                    .map(str::trim)
+                    .filter(|line| !line.is_empty())
+                    .map(str::to_string)
+                    .collect();
+                if paths.is_empty() {
+                    if let Some(object) = config.as_object_mut() {
+                        object.remove("jdbc_driver_paths");
+                    }
+                } else {
+                    config["jdbc_driver_paths"] = json!(paths);
+                }
+            }
+            "h2.driverClass" => set_config_string(config, "jdbc_driver_class", value),
+            "etcd.api" => {
+                if value == "v2" {
+                    config["driver_profile"] = json!("etcd-v2");
+                } else {
+                    set_optional_profile(config, "etcd-v2", true);
+                }
+            }
+            "firebird.charset" => merge_url_param(config, "charset", value),
+            "mysql.charset" => merge_url_param(
+                config,
+                "charset",
+                if value == "default" { "" } else { value },
+            ),
+            "nebula.version" => {
+                if value == "v3" {
+                    config["driver_profile"] = json!("nebula-v3");
+                } else {
+                    set_optional_profile(config, "nebula-v3", true);
+                }
+            }
+            "es.mode" => set_external_value(config, "mode", value, false),
+            "es.auth" => set_external_value(config, "authType", value, false),
+            "es.kibanaBasePath" => set_external_value(config, "kibanaBasePath", value, editing),
+            "es.connectivityPath" => {
+                set_external_value(config, "connectivityCheckPath", value, editing)
+            }
+            "gaussdb.mode" => {
+                let m_jdbc = value == "m-jdbc";
+                let dws = value == "dws";
+                let Some(object) = config.as_object_mut() else {
+                    return;
+                };
+                object.insert("driver_label".to_string(), json!("GaussDB"));
+                if m_jdbc {
+                    object.insert("driver_profile".to_string(), json!("gaussdb-m"));
+                } else {
+                    object.remove("driver_profile");
+                }
+                if !object
+                    .get("external_config")
+                    .is_some_and(serde_json::Value::is_object)
+                {
+                    object.insert("external_config".to_string(), json!({}));
+                }
+                if let Some(external) = object
+                    .get_mut("external_config")
+                    .and_then(serde_json::Value::as_object_mut)
+                {
+                    if dws {
+                        external.insert(
+                            "gaussdbProductProfile".to_string(),
+                            json!("huawei-dws"),
+                        );
+                    } else {
+                        external.remove("gaussdbProductProfile");
+                    }
+                }
+            }
+            "gaussdb.targetServerType" => {
+                set_external_value(config, "gaussdbTargetServerType", value, false)
+            }
+            "es.connectivityCheckDisabled" => {
+                let Some(object) = config.as_object_mut() else {
+                    return;
+                };
+                if !object
+                    .get("external_config")
+                    .is_some_and(serde_json::Value::is_object)
+                {
+                    object.insert("external_config".to_string(), json!({}));
+                }
+                if let Some(external) = config
+                    .get_mut("external_config")
+                    .and_then(serde_json::Value::as_object_mut)
+                {
+                    external.insert(
+                        "connectivityCheckDisabled".to_string(),
+                        json!(value == "true"),
+                    );
+                }
+            }
+            "es.indexGrouping" => {
+                set_external_value(config, "indexGroupingPattern", value, editing)
+            }
+            "influx.version" => set_external_value(config, "version", value, false),
+            "influx.basePath" => set_external_value(config, "basePath", value, editing),
+            "influx.org" => set_external_value(config, "org", value, editing),
+            "victoria.apiPath" => set_external_value(config, "apiPath", value, editing),
+            "victoria.lookback" => set_external_value(config, "lookback", value, editing),
+            "salesforce.auth" => set_salesforce_auth_field(config, "kind", value),
+            "salesforce.token" => {
+                if !value.is_empty() {
+                    set_salesforce_auth_field(config, "accessToken", value);
+                }
+            }
+            "salesforce.username" => {
+                set_salesforce_auth_field(config, "username", value);
+            }
+            "salesforce.password" => {
+                if !(value.is_empty() && editing) {
+                    set_salesforce_auth_field(config, "password", value);
+                }
+            }
+            _ => {}
+        },
+    }
+}
+
+fn set_external_tls_value(
+    config: &mut serde_json::Value,
+    key: &str,
+    value: &str,
+    preserve_empty: bool,
+) {
+    if preserve_empty && value.is_empty() {
+        return;
+    }
+    let Some(object) = config.as_object_mut() else {
+        return;
+    };
+    if !object
+        .get("external_config")
+        .is_some_and(serde_json::Value::is_object)
+    {
+        object.insert("external_config".to_string(), json!({}));
+    }
+    let Some(external) = object
+        .get_mut("external_config")
+        .and_then(serde_json::Value::as_object_mut)
+    else {
+        return;
+    };
+    if !external.get("tls").is_some_and(serde_json::Value::is_object) {
+        external.insert("tls".to_string(), json!({}));
+    }
+    if let Some(tls) = external
+        .get_mut("tls")
+        .and_then(serde_json::Value::as_object_mut)
+    {
+        tls.insert(key.to_string(), json!(value));
+    }
+}
+
+fn set_salesforce_auth_field(config: &mut serde_json::Value, key: &str, value: &str) {
+    let Some(object) = config.as_object_mut() else {
+        return;
+    };
+    if !object
+        .get("external_config")
+        .is_some_and(serde_json::Value::is_object)
+    {
+        object.insert("external_config".to_string(), json!({}));
+    }
+    let Some(external) = config
+        .get_mut("external_config")
+        .and_then(serde_json::Value::as_object_mut)
+    else {
+        return;
+    };
+    if !external
+        .get("auth")
+        .is_some_and(serde_json::Value::is_object)
+    {
+        external.insert("auth".to_string(), json!({}));
+    }
+    if let Some(auth) = external
+        .get_mut("auth")
+        .and_then(serde_json::Value::as_object_mut)
+    {
+        auth.insert(key.to_string(), json!(value));
     }
 }
 
 macro_rules! db_icon {
     ($name:literal) => {
-        include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/db-icons/", $name, ".svg")) as &[u8]
+        include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/assets/db-icons/",
+            $name,
+            ".svg"
+        )) as &[u8]
     };
 }

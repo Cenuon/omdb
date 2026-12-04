@@ -112,7 +112,7 @@ test("findEligibleMergedPullRequest requires the assignee's merged PR on the def
     repository: { nameWithOwner: repository },
   };
   const context = closeContext({
-    pullRequests: [{ ...eligible, number: 101, state: "OPEN" }, { ...eligible, number: 102, baseRefName: "release" }, { ...eligible, number: 103, author: { login: "someone-else" } }, { ...eligible, number: 104, repository: { nameWithOwner: "someone/dbx" } }, eligible],
+    pullRequests: [{ ...eligible, number: 101, state: "OPEN" }, { ...eligible, number: 102, baseRefName: "release" }, { ...eligible, number: 103, author: { login: "someone-else" } }, { ...eligible, number: 104, repository: { nameWithOwner: "someone/omdb" } }, eligible],
   });
 
   assert.equal(findEligibleMergedPullRequest({ context, commentUser: "contributor", repository }), eligible);

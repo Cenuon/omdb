@@ -45,7 +45,7 @@ jobs:
           targets: x86_64-pc-windows-msvc
 
       - name: Check standard Windows dependency path
-        run: cargo check --locked --package dbx --no-default-features --target x86_64-pc-windows-msvc
+        run: cargo check --locked --package omdb --no-default-features --target x86_64-pc-windows-msvc
 
       - name: Setup Rust for Windows 7
         uses: dtolnay/rust-toolchain@nightly
@@ -67,7 +67,7 @@ jobs:
       - name: Stage SQL Server legacy agent
         shell: pwsh
         run: |
-          $agent = Get-ChildItem "agents/drivers/sqlserver-legacy/build/libs/dbx-agent-sqlserver-legacy.jar" | Select-Object -First 1
+          $agent = Get-ChildItem "agents/drivers/sqlserver-legacy/build/libs/omdb-agent-sqlserver-legacy.jar" | Select-Object -First 1
           if (!$agent) {
             Write-Error "Missing SQL Server legacy agent JAR"
             exit 1
@@ -89,19 +89,19 @@ jobs:
       - name: Build frontend
         run: pnpm build
 
-      - name: Build DBX for Windows 7
+      - name: Build Omdb for Windows 7
         shell: pwsh
         run: |
           $env:TAURI_CONFIG = Get-Content src-tauri/tauri.webview2-win7-fixed.conf.json -Raw
-          cargo build --locked --package dbx --release --features custom-protocol --target x86_64-win7-windows-msvc -Z build-std=std,panic_abort
+          cargo build --locked --package omdb --release --features custom-protocol --target x86_64-win7-windows-msvc -Z build-std=std,panic_abort
 
       - name: Audit Windows 7 PE imports
         shell: pwsh
-        run: ./.github/scripts/assert-win7-pe-compat.ps1 -BinaryPath target/x86_64-win7-windows-msvc/release/dbx.exe
+        run: ./.github/scripts/assert-win7-pe-compat.ps1 -BinaryPath target/x86_64-win7-windows-msvc/release/omdb.exe
 
       - name: Audit Win7 WebView2 loader markers
         shell: pwsh
-        run: ./.github/scripts/assert-webview2-win7-loader.ps1 -BinaryPath target/x86_64-win7-windows-msvc/release/dbx.exe
+        run: ./.github/scripts/assert-webview2-win7-loader.ps1 -BinaryPath target/x86_64-win7-windows-msvc/release/omdb.exe
 
       - name: Bundle Windows 7 fixed-runtime installer
         shell: pwsh
@@ -128,7 +128,7 @@ jobs:
       - name: Upload installer
         uses: actions/upload-artifact@v7
         with:
-          name: DBX-SQLServer2000-Windows-7-x64
+          name: Omdb-SQLServer2000-Windows-7-x64
           path: |
             target/x86_64-win7-windows-msvc/release/bundle/nsis/*.exe
             sqlserver-legacy-agent.jar

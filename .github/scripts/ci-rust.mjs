@@ -9,33 +9,33 @@ export function rustCommand(action, group, mode) {
   }
   const capabilityFeatures = ["duckdb-sidecar", "dynamodb", "mq-admin", "sqlite-sqlcipher", "sqlserver-native-attention"];
   if (mode === "full") capabilityFeatures.push("system-fonts");
-  const appFeatures = ["dbx", "dbx-core", "dbx-web"].flatMap((name) => capabilityFeatures.map((feature) => `${name}/${feature}`));
+  const appFeatures = ["omdb", "omdb-core", "omdb-web"].flatMap((name) => capabilityFeatures.map((feature) => `${name}/${feature}`));
   const foundationFeatures = [
-    "dbx-types/mq-admin",
-    "dbx-types/openapi",
-    "dbx-sql/duckdb-sidecar",
-    "dbx-sql/openapi",
-    "dbx-sql-data/openapi",
-    "dbx-sql-schema/duckdb-sidecar",
-    "dbx-platform/downloads",
-    "dbx-platform/host-prompts",
-    "dbx-platform/test-support",
-    "dbx-plugin-runtime/default",
-    "dbx-plugin-runtime/test-support",
+    "omdb-types/mq-admin",
+    "omdb-types/openapi",
+    "omdb-sql/duckdb-sidecar",
+    "omdb-sql/openapi",
+    "omdb-sql-data/openapi",
+    "omdb-sql-schema/duckdb-sidecar",
+    "omdb-platform/downloads",
+    "omdb-platform/host-prompts",
+    "omdb-platform/test-support",
+    "omdb-plugin-runtime/default",
+    "omdb-plugin-runtime/test-support",
   ];
   const features =
     group === "foundation"
       ? foundationFeatures
       : group === "drivers"
         ? [
-            ...["duckdb-sidecar", "dynamodb", "mq-admin", "sqlite-bundled", "sqlite-sqlcipher", "sqlserver-native-attention", "test-support"].map((feature) => `dbx-drivers/${feature}`),
-            "dbx-driver-agent/test-support",
-            "dbx-driver-mysql/test-support",
-            "dbx-driver-redis/test-support",
-            "dbx-driver-support/test-support",
-            "dbx-sqlite-worker/runtime",
-            "dbx-types/openapi",
-            "dbx-sql-data/openapi",
+            ...["duckdb-sidecar", "dynamodb", "mq-admin", "sqlite-bundled", "sqlite-sqlcipher", "sqlserver-native-attention", "test-support"].map((feature) => `omdb-drivers/${feature}`),
+            "omdb-driver-agent/test-support",
+            "omdb-driver-mysql/test-support",
+            "omdb-driver-redis/test-support",
+            "omdb-driver-support/test-support",
+            "omdb-sqlite-worker/runtime",
+            "omdb-types/openapi",
+            "omdb-sql-data/openapi",
           ]
         : appFeatures;
   const packages = group === "workspace" ? ["--workspace"] : rustGroups[group].flatMap((name) => ["--package", name]);

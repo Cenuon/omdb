@@ -108,7 +108,7 @@ test("plugin checks run once before unchanged cross-platform verification", () =
   assert.match(tests, /needs: checks/);
   assert.match(tests, /os: \[ubuntu-24\.04, macos-15, windows-2022\]/);
   assert.doesNotMatch(tests, /npm run (?:lint|fmt:check)/);
-  for (const command of ["npm test --prefix plugins/sdk/dev-host", "cargo nextest run", "cargo test --doc", "npm test --prefix packages/plugin-cli", "node scripts/verify-plugin-cli-package.mjs", "DBX_PLUGIN_CLI_VERIFY_NATIVE: '1'"]) {
+  for (const command of ["npm test --prefix plugins/sdk/dev-host", "cargo nextest run", "cargo test --doc", "npm test --prefix packages/plugin-cli", "node scripts/verify-plugin-cli-package.mjs", "OMDB_PLUGIN_CLI_VERIFY_NATIVE: '1'"]) {
     assert.ok(tests.includes(command), command);
   }
   assert.match(content, /group: \$\{\{ github\.workflow \}\}-\$\{\{ github\.ref \}\}\s+cancel-in-progress: true/);
@@ -143,7 +143,7 @@ test("GitHub script selection excludes planner tests only when fast checks own t
 });
 
 async function snapshotFixture(context) {
-  const directory = await mkdtemp(join(tmpdir(), "dbx-contributor-snapshot-"));
+  const directory = await mkdtemp(join(tmpdir(), "omdb-contributor-snapshot-"));
   context.after(() => rm(directory, { recursive: true, force: true }));
   return join(directory, "data", "contributors.json");
 }
@@ -169,7 +169,7 @@ test("actual contributor, star and repository changes update the snapshot", asyn
   const original = snapshot();
   for (const updated of [
     { ...original, stars: 11 },
-    { ...original, repository: "other/dbx" },
+    { ...original, repository: "other/omdb" },
     { ...original, contributors: [{ ...original.contributors[0], commits: 4 }] },
     { ...original, contributors: [] },
   ]) {

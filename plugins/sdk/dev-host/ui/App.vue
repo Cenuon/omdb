@@ -142,7 +142,7 @@ function theme() {
   for (const f of frames.value) post(f, { type: "env", theme: themes() });
 }
 async function api(path, params = {}) {
-  const response = await fetch(`/api/${path}`, { method: "POST", headers: { "Content-Type": "application/json", "X-Mock-Csrf": csrf, "X-DBX-Page": pageId }, body: JSON.stringify(params) });
+  const response = await fetch(`/api/${path}`, { method: "POST", headers: { "Content-Type": "application/json", "X-Mock-Csrf": csrf, "X-Omdb-Page": pageId }, body: JSON.stringify(params) });
   const result = await response.json();
   if (!response.ok) throw Object.assign(new Error(result.error?.message || "请求失败"), { code: result.error?.code, data: result.error?.data });
   return result.value;
@@ -303,7 +303,7 @@ async function importFile(event) {
 async function onMessage(event) {
   const m = event.data;
   const f = frames.value.find((f) => windows.get(f.id)?.contentWindow === event.source);
-  if (!f || m?.source !== "dbx-plugin" || m.version !== 1 || m.channel !== f.channel) return;
+  if (!f || m?.source !== "omdb-plugin" || m.version !== 1 || m.channel !== f.channel) return;
   if (m.type === "ready") {
     init(f);
     return;
@@ -311,7 +311,7 @@ async function onMessage(event) {
   if (m.type !== "request") return;
   const channel = f.channel;
   // The sandboxed plugin iframe cannot write the clipboard; the debug page is
-  // a normal top-level document, so it performs the copy like the DBX host.
+  // a normal top-level document, so it performs the copy like the Omdb host.
   if (m.method === "host.copy") {
     const text = m.params?.text;
     if (typeof text !== "string" || !text) {

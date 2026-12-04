@@ -9,7 +9,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 case "$scenario" in
   zookeeper)
     cd "$root/agents/drivers/zookeeper"
-    name="dbx-zookeeper-${version//./-}"
+    name="omdb-zookeeper-${version//./-}"
     docker rm -fv "$name" >/dev/null 2>&1 || true
     docker run -d --name "$name" -p 2181:2181 "zookeeper:$version"
     cleanup() {
@@ -28,21 +28,21 @@ case "$scenario" in
       docker logs "$name"
       exit 1
     fi
-    DBX_ZOOKEEPER_TEST_CONNECT_STRING=127.0.0.1:2181 \
+    OMDB_ZOOKEEPER_TEST_CONNECT_STRING=127.0.0.1:2181 \
       go test -run '^TestZooKeeperIntegration$' -count=1 ./...
     if [ "$version" = "3.7.0" ]; then
-      DBX_ZOOKEEPER_TEST_CONNECT_STRING=127.0.0.1:2181 \
+      OMDB_ZOOKEEPER_TEST_CONNECT_STRING=127.0.0.1:2181 \
         go test -run '^TestZooKeeperLargeChildrenIntegration$' -count=1 ./...
     fi
     ;;
   zookeeper-sasl)
     cd "$root/agents/drivers/zookeeper"
-    name="dbx-zookeeper-sasl-3-7-0"
+    name="omdb-zookeeper-sasl-3-7-0"
     jaas_file=$(mktemp)
     cat > "$jaas_file" <<'EOF'
     Server {
       org.apache.zookeeper.server.auth.DigestLoginModule required
-      user_dbx="dbx-secret";
+      user_omdb="omdb-secret";
     };
 EOF
     chmod 0644 "$jaas_file"
@@ -68,10 +68,10 @@ EOF
       docker logs "$name"
       exit 1
     fi
-    DBX_ZOOKEEPER_TEST_CONNECT_STRING=127.0.0.1:2181 \
-      DBX_ZOOKEEPER_TEST_AUTH_SCHEME=sasl_digest \
-      DBX_ZOOKEEPER_TEST_USERNAME=dbx \
-      DBX_ZOOKEEPER_TEST_PASSWORD=dbx-secret \
+    OMDB_ZOOKEEPER_TEST_CONNECT_STRING=127.0.0.1:2181 \
+      OMDB_ZOOKEEPER_TEST_AUTH_SCHEME=sasl_digest \
+      OMDB_ZOOKEEPER_TEST_USERNAME=omdb \
+      OMDB_ZOOKEEPER_TEST_PASSWORD=omdb-secret \
       go test -run '^TestZooKeeperIntegration$' -count=1 ./...
     ;;
   rocketmq)
@@ -80,7 +80,7 @@ EOF
     ;;
   tdengine)
     cd "$root/agents"
-    name="dbx-tdengine-${version//./-}"
+    name="omdb-tdengine-${version//./-}"
     docker rm -fv "$name" >/dev/null 2>&1 || true
     docker run -d --name "$name" \
       --memory 4g \
@@ -114,10 +114,10 @@ EOF
     ;;
   cassandra)
     cd "$root/agents/drivers/cassandra-go"
-    name="dbx-cassandra-${version//./-}"
+    name="omdb-cassandra-${version//./-}"
     docker rm -fv "$name" >/dev/null 2>&1 || true
     docker run -d --name "$name" \
-      -e CASSANDRA_CLUSTER_NAME="DBX Cassandra CI $version" \
+      -e CASSANDRA_CLUSTER_NAME="Omdb Cassandra CI $version" \
       -e CASSANDRA_DC=dc1 \
       -e CASSANDRA_RACK=rack1 \
       -e CASSANDRA_ENDPOINT_SNITCH=GossipingPropertyFileSnitch \
@@ -148,16 +148,16 @@ EOF
     ;;
   rabbitmq)
     cd "$root/agents/drivers/rabbitmq"
-    name="dbx-rabbitmq-${version//./-}"
-    cookie="dbx-ci-${GITHUB_RUN_ID:-local}-${version//./-}"
+    name="omdb-rabbitmq-${version//./-}"
+    cookie="omdb-ci-${GITHUB_RUN_ID:-local}-${version//./-}"
     # RabbitMQ is disposable in CI. Keep its data on a fresh tmpfs
     # owned by the image's rabbitmq user so .erlang.cookie is readable.
     docker rm -fv "$name" >/dev/null 2>&1 || true
     docker run -d --name "$name" \
       --user 999:999 \
       --tmpfs /var/lib/rabbitmq:rw,exec,uid=999,gid=999,mode=700 \
-      -e RABBITMQ_DEFAULT_USER=dbx \
-      -e RABBITMQ_DEFAULT_PASS=dbx-password \
+      -e RABBITMQ_DEFAULT_USER=omdb \
+      -e RABBITMQ_DEFAULT_PASS=omdb-password \
       -e RABBITMQ_ERLANG_COOKIE="$cookie" \
       -p 5672:5672 -p 15672:15672 \
       "rabbitmq:${version}-management"
@@ -168,7 +168,7 @@ EOF
     ready=false
     for _ in $(seq 1 60); do
       if docker exec "$name" rabbitmq-diagnostics -q check_running >/dev/null 2>&1 \
-        && curl --fail --silent --noproxy '*' --user dbx:dbx-password \
+        && curl --fail --silent --noproxy '*' --user omdb:omdb-password \
           http://127.0.0.1:15672/api/overview >/dev/null; then
         ready=true
         break
@@ -181,8 +181,8 @@ EOF
       exit 1
     fi
     RABBITMQ_INTEGRATION=1 \
-      RABBITMQ_USERNAME=dbx \
-      RABBITMQ_PASSWORD=dbx-password \
+      RABBITMQ_USERNAME=omdb \
+      RABBITMQ_PASSWORD=omdb-password \
       go test -run '^TestRabbitMQIntegration$' -count=1 ./...
     ;;
   *)

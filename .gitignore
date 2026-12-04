@@ -66,7 +66,7 @@ Thumbs.db
 .env
 .env.*
 !.env.example
-.dbx-plugin-signing-key.env
+.omdb-plugin-signing-key.env
 
 # Temp
 tmp/
@@ -87,7 +87,7 @@ review_classified.json
 
 # Logs
 *.log
-/.dbx-dev/
+/.omdb-dev/
 
 
 # Generated changelog data
@@ -96,12 +96,12 @@ latest-en.json
 
 test.pdb
 portable/
-DBX_*_x64-portable.zip
+OMDB_*_x64-portable.zip
 .agents/skills
 .pnpm-store/*
-.dbx-web
+.omdb-web
 # Local devtest connections (contains credentials; do not commit)
-dbx-devtest-connections.json
+omdb-devtest-connections.json
 .npmrc
 
 # Real database integration credentials (see docs/TEST_ENVIRONMENTS.md)

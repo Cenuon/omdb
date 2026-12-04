@@ -1,12 +1,20 @@
-use crate::*;
 use super::common::*;
+use gpui_kit::component::FocusableExt as _;
 use super::connection_menu::{connection_context_menu, ConnectionMenuState};
+use super::database_menu::{database_context_menu, folder_context_menu, table_context_menu};
+use crate::*;
+
+const TREE_INDENT_STEP: f32 = 16.;
+/// The connection's chevron, its gap and its database icon.
+const CONNECTION_GLYPH_INSET: f32 = 33.;
+const DATABASE_INDENT: f32 = CONNECTION_GLYPH_INSET + TREE_INDENT_STEP;
+const TABLE_INDENT: f32 = DATABASE_INDENT + TREE_INDENT_STEP;
 
 fn text_matches(filter: &str, text: &str) -> bool {
     filter.is_empty() || text.to_lowercase().contains(filter)
 }
 
-impl Omdbx {
+impl Omdb {
     pub(crate) fn connection_row(
         &self,
         connection: &Connection,
@@ -15,79 +23,72 @@ impl Omdbx {
     ) -> impl IntoElement {
         let is_open =
             self.open_connections.contains(&connection.id) || !self.filter.trim().is_empty();
-        let active = is_open
-            || self
-                .active
-                .and_then(|index| self.tabs.get(index))
-                .is_some_and(|tab| tab.connection_id == connection.id);
-        let key = connection
-            .driver_profile
-            .clone()
-            .unwrap_or_else(|| connection.db_type.clone());
         let id = connection.id.clone();
         let colors = cx.theme().colors;
         let starred = self.stars.iter().any(|id| id == &connection.id);
-        let color = connection.color().map(str::to_string);
-        let mut row = h_flex()
-            .id(SharedString::from(format!("conn-{}", connection.id)))
+        let selected =
+            self.selected.as_ref() == Some(&TreeSelection::Connection(connection.id.clone()));
+        let tint = connection_tint(connection);
+        let background = if selected {
+            crate::theme::tree_selection()
+        } else {
+            tint.unwrap_or_else(gpui_kit::transparent_black)
+        };
+        let hover = if selected {
+            background
+        } else {
+            colors.sidebar_accent
+        };
+        let mut row = Button::new(SharedString::from(format!("conn-{}", connection.id)))
+            .custom(gpui_kit::component::button::ButtonCustomVariant::from_colors(
+                background,
+                colors.foreground,
+                hover,
+                hover,
+            ))
             .relative()
-            .h(px(32.))
+            .focus_ring(false)
+            .w_full()
+            .h_8()
             .flex_none()
-            .mx_2()
-            .pl(px(12. + depth * 16.))
+            .pl(px(12. + depth * TREE_INDENT_STEP))
             .pr_2()
             .gap_2()
+            .justify_start()
             .items_center()
-            .rounded_md()
-            .cursor_pointer()
-            .text_size(px(13.))
-            .hover(|style| style.bg(colors.sidebar_accent))
-            .child(connection_icon(&key, active))
+            .rounded(px(1.))
+            .text_sm()
+            .accessibility_label(connection.name.clone())
+            .child(
+                Icon::new(if is_open {
+                    AssetIcon::ChevronDown
+                } else {
+                    AssetIcon::ChevronRight
+                })
+                .with_size(px(16.))
+                .text_color(colors.muted_foreground),
+            )
+            .child({
+                let engine = connection
+                    .driver_profile
+                    .clone()
+                    .unwrap_or_else(|| connection.db_type.clone());
+                match crate::ui::icons::engine(&engine, 16., is_open) {
+                    Some(icon) => icon,
+                    None => Icon::new(AssetIcon::Box)
+                        .with_size(px(16.))
+                        .text_color(colors.muted_foreground),
+                }
+            })
             .child(div().min_w_0().truncate().child(connection.name.clone()));
         if starred {
             row = row.child(div().flex_1()).child(
                 Icon::new(AssetIcon::StarFill)
-                    .with_size(px(11.))
-                    .text_color(gpui_kit::rgb(0xD9B23C)),
+                    .with_size(px(16.))
+                    .text_color(crate::theme::mark_ink()),
             );
         } else {
             row = row.child(div().flex_1());
-        }
-        if let Some(color) = color.as_deref() {
-            if color.eq_ignore_ascii_case("rainbow") {
-                row = row.child(
-                    h_flex()
-                        .absolute()
-                        .left_0()
-                        .top(px(7.))
-                        .bottom(px(7.))
-                        .w(px(3.))
-                        .rounded_full()
-                        .overflow_hidden()
-                        .items_start()
-                        .justify_center()
-                        .child(
-                            v_flex()
-                                .size_full()
-                                .child(div().flex_1().w_full().bg(gpui_kit::rgb(0xE5534B)))
-                                .child(div().flex_1().w_full().bg(gpui_kit::rgb(0xD9B23C)))
-                                .child(div().flex_1().w_full().bg(gpui_kit::rgb(0x4F9D69)))
-                                .child(div().flex_1().w_full().bg(gpui_kit::rgb(0x3F7FD0)))
-                                .child(div().flex_1().w_full().bg(gpui_kit::rgb(0x8A6BD1))),
-                        ),
-                );
-            } else if let Some(color) = connection_color_value(color) {
-                row = row.child(
-                    div()
-                        .absolute()
-                        .left_0()
-                        .top(px(7.))
-                        .bottom(px(7.))
-                        .w(px(3.))
-                        .rounded_full()
-                        .bg(color),
-                );
-            }
         }
         let menu_state = ConnectionMenuState {
             connection: connection.clone(),
@@ -102,10 +103,24 @@ impl Omdbx {
             show_empty_databases: self.show_empty_databases,
         };
         let app = cx.entity().downgrade();
-        row.on_click(cx.listener(move |this, _, _, cx| this.toggle_connection(&id, cx)))
-            .context_menu(move |menu, window, cx| {
-                connection_context_menu(menu, window, cx, app.clone(), menu_state.clone())
-            })
+        row.on_click(
+            cx.listener(move |this, event: &gpui_kit::ClickEvent, _, cx| {
+                if event.click_count() >= 2 || event.mouse_position().is_none() {
+                    this.toggle_connection(&id, cx);
+                } else {
+                    this.selected = Some(TreeSelection::Connection(id.clone()));
+                    cx.notify();
+                }
+            }),
+        )
+        .on_key_down(|event, window, cx| match event.keystroke.key.as_str() {
+            "down" => window.focus_next(cx),
+            "up" => window.focus_prev(cx),
+            _ => {}
+        })
+        .context_menu(move |menu, window, cx| {
+            connection_context_menu(menu, window, cx, app.clone(), menu_state.clone())
+        })
     }
 
     pub(crate) fn database_row(
@@ -113,19 +128,58 @@ impl Omdbx {
         connection_id: &str,
         database: &str,
         depth: f32,
+        tint: Option<Hsla>,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let colors = cx.theme().colors;
         let conn_id = connection_id.to_string();
         let db_name = database.to_string();
-        tree_row(
+        let selected = self.selected.as_ref()
+            == Some(&TreeSelection::Database(
+                connection_id.to_string(),
+                database.to_string(),
+            ));
+        let selected_bg = selected.then(crate::theme::tree_selection);
+        let open_key = format!("{connection_id}|{database}");
+        let open_now = self.open_databases.contains(&open_key);
+        let menu_app = cx.entity().downgrade();
+        let menu_conn = conn_id.clone();
+        let menu_db = db_name.clone();
+        // A connection starts its glyph at 12 + 13 (chevron) + 8 (gap) = 33.
+        // A database is its child, so it starts one whole tree step further
+        // in. The sticky copy calls this with the same depth, so scrolling
+        // keeps the row at exactly the same horizontal position.
+        tree_row_tinted(
             format!("db-{connection_id}|{database}"),
-            28.0 + depth * 16.,
-            Icon::new(AssetIcon::Database),
+            DATABASE_INDENT + depth * TREE_INDENT_STEP,
+            crate::ui::icons::database(open_now, 16.),
             database.to_string(),
             colors,
-            cx.listener(move |this, _, _, cx| this.toggle_database(&conn_id, &db_name, cx)),
+            tint,
+            selected_bg,
+            cx.listener(move |this, event: &gpui_kit::ClickEvent, _, cx| {
+                if event.click_count() >= 2 || event.mouse_position().is_none() {
+                    let was_open = this.open_databases.contains(&open_key);
+                    this.toggle_database(&conn_id, &db_name, cx);
+                    if !was_open && this.open_databases.contains(&open_key) {
+                        this.open_database_objects(&conn_id, &db_name, cx);
+                    }
+                } else {
+                    this.selected = Some(TreeSelection::Database(conn_id.clone(), db_name.clone()));
+                    cx.notify();
+                }
+            }),
         )
+        .context_menu(move |menu, window, cx| {
+            database_context_menu(
+                menu,
+                window,
+                cx,
+                menu_app.clone(),
+                menu_conn.clone(),
+                menu_db.clone(),
+            )
+        })
     }
 
     fn folder_row(&self, folder: &SidebarFolder, cx: &mut Context<Self>) -> impl IntoElement {
@@ -134,29 +188,53 @@ impl Omdbx {
         let count = folder
             .connections
             .iter()
-            .filter(|id| self.connections.iter().any(|connection| &connection.id == *id))
+            .filter(|id| {
+                self.connections
+                    .iter()
+                    .any(|connection| &connection.id == *id)
+            })
             .count();
         let id = folder.id.clone();
-        h_flex()
-            .id(SharedString::from(format!("folder-{}", folder.id)))
-            .h(px(32.))
+        let selected = self.selected.as_ref() == Some(&TreeSelection::Folder(folder.id.clone()));
+        let menu_app = cx.entity().downgrade();
+        let menu_folder = folder.id.clone();
+        let background = if selected {
+            crate::theme::tree_selection()
+        } else {
+            gpui_kit::transparent_black()
+        };
+        let hover = if selected {
+            background
+        } else {
+            colors.sidebar_accent
+        };
+        Button::new(SharedString::from(format!("folder-{}", folder.id)))
+            .custom(gpui_kit::component::button::ButtonCustomVariant::from_colors(
+                background,
+                colors.foreground,
+                hover,
+                hover,
+            ))
+            .relative()
+            .focus_ring(false)
+            .w_full()
+            .h_8()
             .flex_none()
-            .mx_2()
-            .pl(px(8.))
+            .pl(px(12.))
             .pr_2()
             .gap_2()
+            .justify_start()
             .items_center()
-            .rounded_md()
-            .cursor_pointer()
-            .text_size(px(13.))
-            .hover(|style| style.bg(colors.sidebar_accent))
+            .rounded(px(1.))
+            .text_sm()
+            .accessibility_label(folder.name.clone())
             .child(
                 Icon::new(if open {
                     AssetIcon::ChevronDown
                 } else {
                     AssetIcon::ChevronRight
                 })
-                .with_size(px(13.))
+                .with_size(px(16.))
                 .text_color(colors.muted_foreground),
             )
             .child(
@@ -165,23 +243,38 @@ impl Omdbx {
                 } else {
                     AssetIcon::Folder
                 })
-                .with_size(px(15.))
+                .with_size(px(16.))
                 .text_color(colors.muted_foreground),
             )
             .child(div().min_w_0().truncate().child(folder.name.clone()))
             .child(div().flex_1())
             .child(
                 div()
-                    .text_size(px(10.5))
+                    .text_xs()
                     .text_color(colors.muted_foreground)
                     .child(count.to_string()),
             )
-            .on_click(cx.listener(move |this, _, _, cx| {
-                if !this.open_folders.remove(&id) {
-                    this.open_folders.insert(id.clone());
-                }
-                cx.notify();
-            }))
+            .on_click(
+                cx.listener(move |this, event: &gpui_kit::ClickEvent, _, cx| {
+                    if event.click_count() >= 2 || event.mouse_position().is_none() {
+                        if !this.open_folders.remove(&id) {
+                            this.open_folders.insert(id.clone());
+                        }
+                        cx.notify();
+                    } else {
+                        this.selected = Some(TreeSelection::Folder(id.clone()));
+                        cx.notify();
+                    }
+                }),
+            )
+            .on_key_down(|event, window, cx| match event.keystroke.key.as_str() {
+                "down" => window.focus_next(cx),
+                "up" => window.focus_prev(cx),
+                _ => {}
+            })
+            .context_menu(move |menu, _, cx| {
+                folder_context_menu(menu, cx, menu_app.clone(), menu_folder.clone())
+            })
     }
 
     fn append_connection_rows(
@@ -195,7 +288,9 @@ impl Omdbx {
         cx: &mut Context<Self>,
     ) {
         let colors = cx.theme().colors;
-        let conn_match = text_matches(filter, &connection.name) || text_matches(filter, &connection.db_type);
+        let child_tint = connection_child_tint(connection);
+        let conn_match =
+            text_matches(filter, &connection.name) || text_matches(filter, &connection.db_type);
         let mut children = Vec::new();
         let mut child_entries = Vec::new();
 
@@ -221,13 +316,25 @@ impl Omdbx {
 
             let db_open = self.open_databases.contains(&key) || searching;
             children.push(
-                self.database_row(&connection.id, &database, depth, cx)
+                self.database_row(&connection.id, &database, depth, child_tint, cx)
                     .into_any_element(),
             );
             child_entries.push(TreeEntry::Database(connection.id.clone(), database.clone()));
             if !db_open {
                 continue;
             }
+
+            children.push(
+                div()
+                    .w_full()
+                    .pl(px(TABLE_INDENT + depth * TREE_INDENT_STEP))
+                    .pt_1()
+                    .pb_1()
+                    .text_xs()
+                    .text_color(colors.muted_foreground)
+                    .child("TABLES")
+                    .into_any_element(),
+            );
 
             for table in tables {
                 if searching && !conn_match && !db_match && !text_matches(filter, &table) {
@@ -236,30 +343,104 @@ impl Omdbx {
                 let conn_id = connection.id.clone();
                 let db_name = database.clone();
                 let table_name = table.clone();
+                let selected = self.selected.as_ref()
+                    == Some(&TreeSelection::Table(
+                        connection.id.clone(),
+                        database.clone(),
+                        table.clone(),
+                    ));
+                let selected_bg = selected.then(crate::theme::tree_selection);
+                let size_text = self
+                    .table_sizes
+                    .get(&format!("{}|{}|{}", connection.id, database, table))
+                    .cloned()
+                    .unwrap_or_default();
+                let menu_app = cx.entity().downgrade();
+                let menu_conn = connection.id.clone();
+                let menu_db = database.clone();
+                let menu_table = table.clone();
+                let menu_profiles = self
+                    .connection_profiles
+                    .get(&connection.id)
+                    .cloned()
+                    .unwrap_or_default();
+                let menu_active = self.active_profiles.get(&connection.id).cloned();
                 children.push(
-                    tree_row(
+                    tree_row_tinted(
                         format!("t-{}|{}|{}", connection.id, database, table),
-                        44.0 + depth * 16.,
-                        Icon::new(AssetIcon::Table2),
+                        TABLE_INDENT + depth * TREE_INDENT_STEP,
+                        crate::ui::icons::table(selected, 16.),
                         table.clone(),
                         colors,
-                        cx.listener(move |this, _, window, cx| {
-                            this.open_table(&conn_id, &db_name, &table_name, window, cx)
+                        child_tint,
+                        selected_bg,
+                        cx.listener(move |this, event: &gpui_kit::ClickEvent, window, cx| {
+                            if event.click_count() >= 2 {
+                                this.open_table(&conn_id, &db_name, &table_name, window, cx);
+                            } else {
+                                this.selected = Some(TreeSelection::Table(
+                                    conn_id.clone(),
+                                    db_name.clone(),
+                                    table_name.clone(),
+                                ));
+                                cx.notify();
+                            }
                         }),
                     )
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_xs()
+                            .font_family(crate::fonts::active(cx).data_family.clone())
+                            .text_color(colors.muted_foreground)
+                            .child(size_text),
+                    )
+                    .context_menu(move |menu, window, cx| {
+                        table_context_menu(
+                            menu,
+                            window,
+                            cx,
+                            menu_app.clone(),
+                            menu_conn.clone(),
+                            menu_db.clone(),
+                            menu_table.clone(),
+                            menu_profiles.clone(),
+                            menu_active.clone(),
+                        )
+                    })
                     .into_any_element(),
                 );
-                child_entries.push(TreeEntry::Table(
-                    connection.id.clone(),
-                    database.clone(),
-                ));
+                child_entries.push(TreeEntry::Table(connection.id.clone(), database.clone()));
             }
+        }
+
+        if !searching && crate::views::user_admin::entry_visible(connection) {
+            let conn_id = connection.id.clone();
+            children.push(
+                tree_row_tinted(
+                    format!("user-admin-{}", connection.id),
+                    DATABASE_INDENT + depth * TREE_INDENT_STEP,
+                    Icon::new(AssetIcon::UserGroup),
+                    tr("用户与权限").to_string(),
+                    colors,
+                    child_tint,
+                    None,
+                    cx.listener(move |this, _, window, cx| {
+                        this.open_user_admin_tab(&conn_id, window, cx);
+                    }),
+                )
+                .into_any_element(),
+            );
+            child_entries.push(TreeEntry::UserAdmin(connection.id.clone()));
         }
 
         if searching && !conn_match && children.is_empty() {
             return;
         }
-        rows.push(self.connection_row(connection, depth, cx).into_any_element());
+        rows.push(
+            self.connection_row(connection, depth, cx)
+                .into_any_element(),
+        );
         entries.push(TreeEntry::Connection(connection.id.clone()));
         if self.open_connections.contains(&connection.id) || searching {
             rows.extend(children);
@@ -295,31 +476,34 @@ impl Omdbx {
         }
 
         let mut placed = HashSet::new();
+        // A folder is a row of its own now: it can be collapsed, and its
+        // connections are one tree step in. Even a collapsed folder still
+        // claims its connections so they do not fall through to the ungrouped
+        // list at the bottom.
         for folder in &self.folders {
+            let open = self.open_folders.contains(&folder.id);
             rows.push(self.folder_row(folder, cx).into_any_element());
             entries.push(TreeEntry::Folder(folder.id.clone()));
-            if !self.open_folders.contains(&folder.id) {
-                placed.extend(folder.connections.iter().cloned());
-                continue;
-            }
             for connection_id in &folder.connections {
                 if !placed.insert(connection_id.clone()) {
                     continue;
                 }
-                if let Some(connection) = self
-                    .connections
-                    .iter()
-                    .find(|connection| &connection.id == connection_id)
-                {
-                    self.append_connection_rows(
-                        connection,
-                        1.0,
-                        false,
-                        &filter,
-                        &mut rows,
-                        &mut entries,
-                        cx,
-                    );
+                if open {
+                    if let Some(connection) = self
+                        .connections
+                        .iter()
+                        .find(|connection| &connection.id == connection_id)
+                    {
+                        self.append_connection_rows(
+                            connection,
+                            1.0,
+                            false,
+                            &filter,
+                            &mut rows,
+                            &mut entries,
+                            cx,
+                        );
+                    }
                 }
             }
         }
@@ -340,6 +524,29 @@ impl Omdbx {
         (rows, entries)
     }
 
+    /// Index of the row at the top of the tree viewport, with the scroll
+    /// offset clamped to its valid range. `ScrollHandle::top_item` follows the
+    /// elastic overscroll past the end, which used to make the sticky row jump
+    /// to the last group while the list itself had nowhere left to go.
+    fn tree_top_index(&self, count: usize) -> usize {
+        if count == 0 {
+            return 0;
+        }
+        let handle = &self.tree_scroll;
+        let max = f32::from(handle.max_offset().y).max(0.);
+        let scrolled = (-f32::from(handle.offset().y)).clamp(0., max);
+        let top = f32::from(handle.bounds().top()) + scrolled;
+        for index in 0..count {
+            let Some(bounds) = handle.bounds_for_item(index) else {
+                continue;
+            };
+            if top < f32::from(bounds.bottom()) {
+                return index;
+            }
+        }
+        self.tree_scroll.top_item().min(count - 1)
+    }
+
     /// Rows pinned above the scrolling tree: the open connection, plus its
     /// database when the visible list is inside that database.
     pub(crate) fn sticky_rows(
@@ -351,7 +558,7 @@ impl Omdbx {
             return Vec::new();
         }
         // Nothing is scrolled past the first row: keep the list unadorned.
-        let top_index = self.tree_scroll.top_item();
+        let top_index = self.tree_top_index(entries.len());
         if top_index == 0 {
             return Vec::new();
         }
@@ -365,6 +572,7 @@ impl Omdbx {
             Some(TreeEntry::Connection(connection_id)) => (connection_id, None),
             Some(TreeEntry::Database(connection_id, database)) => (connection_id, Some(database)),
             Some(TreeEntry::Table(connection_id, database)) => (connection_id, Some(database)),
+            Some(TreeEntry::UserAdmin(connection_id)) => (connection_id, None),
             Some(TreeEntry::Folder(_)) => return Vec::new(),
             None => return Vec::new(),
         };
@@ -375,21 +583,24 @@ impl Omdbx {
         else {
             return Vec::new();
         };
+        // Keep the pinned connection at the same indent it has in the tree:
+        // one step in when it belongs to a group.
         let depth = if self
             .folders
             .iter()
-            .any(|folder| folder.connections.iter().any(|id| id == connection_id))
+            .any(|folder| folder.connections.contains(connection_id))
         {
             1.0
         } else {
             0.0
         };
+        let child_tint = connection_child_tint(connection);
         let mut rows = vec![self
             .connection_row(connection, depth, cx)
             .into_any_element()];
         if let Some(database) = database {
             rows.push(
-                self.database_row(connection_id, database, depth, cx)
+                self.database_row(connection_id, database, depth, child_tint, cx)
                     .into_any_element(),
             );
         }
@@ -398,136 +609,24 @@ impl Omdbx {
 
     pub(crate) fn sidebar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = cx.theme().colors;
+        let menu_app = cx.entity().downgrade();
         v_flex()
             .w_full()
             .h_full()
             .bg(colors.sidebar)
-            .pb(px(8.))
-            // transparent titlebar: the traffic lights sit over this strip, the
-            // collapse toggle hugs its right edge
-            .child(
-                div()
-                    .relative()
-                    .h(px(44.))
-                    .flex_none()
-                    .child(TitleBar::new().h(px(44.)).bg(colors.sidebar))
-                    .child(
-                        h_flex()
-                            .absolute()
-                            .top_0()
-                            .left(px(80.))
-                            .h(px(44.))
-                            .items_center()
-                            .child(self.sidebar_toggle(cx)),
-                    ),
-            )
-            .child(
-                v_flex()
-                    .flex_none()
-                    .pt_2()
-                    .gap(px(2.))
-                    .child(tree_row(
-                        "menu-add-connection".to_string(),
-                        12.,
-                        Icon::new(AssetIcon::Cable),
-                        "新增连接".to_string(),
-                        colors,
-                        cx.listener(|this, _, window, cx| {
-                            this.open_connection_dialog(window, cx)
-                        }),
-                    ))
-                    .child(tree_row(
-                        "menu-new-query".to_string(),
-                        12.,
-                        Icon::new(AssetIcon::SquarePen),
-                        "新增查询".to_string(),
-                        colors,
-                        cx.listener(|this, _, window, cx| this.open_query(window, cx)),
-                    ))
-                    .child(
-                        Popover::new("tools-menu")
-                            .open(self.tools_open)
-                            .on_open_change({
-                                let weak = cx.entity().downgrade();
-                                move |open, _, cx| {
-                                    let _ = weak.update(cx, |this, cx| {
-                                        this.tools_open = *open;
-                                        cx.notify();
-                                    });
-                                }
-                            })
-                            .trigger(MenuTrigger(
-                                tree_row(
-                                    "menu-tools".to_string(),
-                                    12.,
-                                    Icon::new(AssetIcon::Toolbox),
-                                    "常用工具".to_string(),
-                                    colors,
-                                    |_, _, _| {},
-                                )
-                                .child(
-                                    Icon::new(if self.tools_open {
-                                        IconName::ChevronDown
-                                    } else {
-                                        IconName::ChevronRight
-                                    })
-                                    .with_size(px(16.))
-                                    .text_color(colors.muted_foreground),
-                                ),
-                            ))
-                            .content({
-                                let weak = cx.entity().downgrade();
-                                move |_, _, _| {
-                                    v_flex()
-                                        .w(px(196.))
-                                        .gap(px(1.))
-                                        .child(tool_menu_row(
-                                            "tool-transfer",
-                                            AssetIcon::ArrowLeftRight,
-                                            "数据传输",
-                                            "数据传输未完成",
-                                            weak.clone(),
-                                            colors,
-                                        ))
-                                        .child(tool_menu_row(
-                                            "tool-backup",
-                                            AssetIcon::DatabaseBackup,
-                                            "数据备份",
-                                            "数据备份未完成",
-                                            weak.clone(),
-                                            colors,
-                                        ))
-                                        .child(tool_menu_row(
-                                            "tool-compare-schema",
-                                            AssetIcon::GitCompare,
-                                            "比较结构",
-                                            "比较结构未完成",
-                                            weak.clone(),
-                                            colors,
-                                        ))
-                                        .child(tool_menu_row(
-                                            "tool-compare-data",
-                                            AssetIcon::GitCompareArrows,
-                                            "比较数据",
-                                            "比较数据未完成",
-                                            weak.clone(),
-                                            colors,
-                                        ))
-                                        .child(tool_menu_row(
-                                            "tool-mcp",
-                                            AssetIcon::Server,
-                                            "MCP 设置",
-                                            "MCP 设置未完成",
-                                            weak.clone(),
-                                            colors,
-                                        ))
-                                }
-                            }),
-                    )
-                    .child(self.connections_header(cx)),
-            )
+            .child(self.connections_header(cx))
             .child({
-                let (tree_rows, tree_entries) = self.tree(cx);
+                let (mut tree_rows, tree_entries) = self.tree(cx);
+                // Leave one row of breathing room under the last item. Without
+                // it the final row can stop half-clipped at the viewport edge
+                // when the scroll metrics settle a frame before the new rows.
+                tree_rows.push(
+                    div()
+                        .h(px(96.))
+                        .w_full()
+                        .flex_none()
+                        .into_any_element(),
+                );
                 if self.tree_row_count.get() != tree_rows.len() {
                     self.tree_row_count.set(tree_rows.len());
                     // Scroll metrics come from the previous frame's prepaint;
@@ -540,23 +639,114 @@ impl Omdbx {
                         let _ = weak.update(cx, |_, cx| cx.notify());
                     })
                     .detach();
+                    if let Ok(mut log) = std::fs::OpenOptions::new()
+                        .create(true)
+                        .append(true)
+                        .open("/tmp/omdb-sidebar-debug.log")
+                    {
+                        use std::io::Write as _;
+                        let tail: Vec<String> = tree_entries
+                            .iter()
+                            .rev()
+                            .take(6)
+                            .map(|entry| match entry {
+                                TreeEntry::Connection(id) => format!("conn:{id}"),
+                                TreeEntry::Database(id, db) => format!("db:{id}/{db}"),
+                                TreeEntry::Table(id, db) => format!("table:{id}/{db}"),
+                                TreeEntry::UserAdmin(id) => format!("admin:{id}"),
+                                TreeEntry::Folder(id) => format!("folder:{id}"),
+                            })
+                            .collect();
+                        let _ = writeln!(
+                            log,
+                            "ROWS rows={} entries={} max={:?} offset={:?} bounds={:?} tail={:?}",
+                            tree_rows.len(),
+                            tree_entries.len(),
+                            self.tree_scroll.max_offset(),
+                            self.tree_scroll.offset(),
+                            self.tree_scroll.bounds(),
+                            tail
+                        );
+                    }
                 }
                 let sticky = self.sticky_rows(&tree_entries, cx);
-                let max_offset = self.tree_scroll.max_offset().y;
-                let at_bottom = -self.tree_scroll.offset().y >= max_offset - px(1.);
                 div()
                     .relative()
                     .w_full()
                     .flex_1()
                     .min_h_0()
+                    // The pinned rows float over the list instead of reserving a
+                    // band above it. Reserving one made every row below jump by
+                    // 32px the moment the first sticky row appeared (a one-pixel
+                    // scroll was enough), which read as the tree moving under
+                    // the pointer. The band carries the frost so the rows
+                    // behind it do not show through.
                     .child(
                         v_flex()
                             .id("sidebar-tree")
-                            .size_full()
+                            .w_full()
+                            .h_full()
                             .overflow_y_scroll()
+                            // A tree never scrolls sideways. Without this a
+                            // stray horizontal trackpad delta could slide the
+                            // whole list right under the pointer, header
+                            // staying put, which reads as rows changing place.
+                            .overflow_x_hidden()
+                            // No gutter either: a scrollbar appearing after
+                            // the first scroll must not narrow the viewport,
+                            // because the fixed-width rows would then appear
+                            // to move sideways.
+                            .scrollbar_width(px(0.))
                             .track_scroll(&self.tree_scroll)
-                            .on_scroll(cx.listener(|_, _, _, cx| cx.notify()))
-                            .pb_2()
+                            .on_scroll(cx.listener(|this, _, _, cx| {
+                                let offset = this.tree_scroll.offset();
+                                if offset.x != px(0.) {
+                                    this.tree_scroll
+                                        .set_offset(gpui_kit::point(px(0.), offset.y));
+                                }
+                                let max = this.tree_scroll.max_offset();
+                                if offset.y <= -(max.y - px(4.)) {
+                                    if let Ok(mut log) = std::fs::OpenOptions::new()
+                                        .create(true)
+                                        .append(true)
+                                        .open("/tmp/omdb-sidebar-debug.log")
+                                    {
+                                        use std::io::Write as _;
+                                        let last: Vec<(&str, String)> = this
+                                            .connections
+                                            .iter()
+                                            .rev()
+                                            .take(4)
+                                            .map(|connection| {
+                                                (connection.name.as_str(), connection.id.clone())
+                                            })
+                                            .collect();
+                                        let count = this.tree_row_count.get();
+                                        let tail_bounds: Vec<_> = (count.saturating_sub(3)..count)
+                                            .map(|index| this.tree_scroll.bounds_for_item(index))
+                                            .collect();
+                                        let _ = writeln!(
+                                            log,
+                                            "BOTTOM offset={:?} max={:?} bounds={:?} count={} tail={:?} conns={:?}",
+                                            offset,
+                                            max,
+                                            this.tree_scroll.bounds(),
+                                            count,
+                                            tail_bounds,
+                                            last
+                                        );
+                                    }
+                                }
+                                cx.notify();
+                            }))
+                            .context_menu(move |menu, window, cx| {
+                                sidebar_context_menu(menu, window, cx, menu_app.clone())
+                            })
+                            // The rows must stay direct children of the scroll
+                            // surface: the sticky computation looks up their
+                            // bounds by index, and an extra wrapper makes every
+                            // index resolve to the whole list (so nothing is
+                            // ever reported as scrolled past).
                             .children(tree_rows),
                     )
                     .when(!sticky.is_empty(), |this| {
@@ -568,121 +758,72 @@ impl Omdbx {
                                 .right_0()
                                 .child(
                                     v_flex()
-                                        .bg(colors.sidebar)
+                                        // The band is an overlay now, so it
+                                        // needs a fill: frost is the sidebar
+                                        // tone at mask strength.
+                                        .w_full()
+                                        .bg(crate::theme::frost())
                                         .border_b_1()
                                         .border_color(colors.border.opacity(0.4))
                                         .children(sticky),
                                 )
-                                .child(
-                                    div().h(px(6.)).w_full().bg(gpui_kit::linear_gradient(
-                                        180.,
-                                        gpui_kit::linear_color_stop(
-                                            gpui_kit::hsla(0., 0., 0., 0.06),
-                                            0.,
-                                        ),
-                                        gpui_kit::linear_color_stop(
-                                            gpui_kit::hsla(0., 0., 0., 0.),
-                                            1.,
-                                        ),
-                                    )),
-                                ),
-                        )
-                    })
-                    .when(max_offset > px(0.) && !at_bottom, |this| {
-                        this.child(
-                            div()
-                                .absolute()
-                                .bottom_0()
-                                .left_0()
-                                .right_0()
-                                .h(px(8.))
-                                .bg(gpui_kit::linear_gradient(
+                                .child(div().h(px(6.)).w_full().bg(gpui_kit::linear_gradient(
                                     180.,
                                     gpui_kit::linear_color_stop(
-                                        gpui_kit::hsla(0., 0., 0., 0.),
+                                        gpui_kit::hsla(0., 0., 0., 0.06),
                                         0.,
                                     ),
-                                    gpui_kit::linear_color_stop(
-                                        gpui_kit::hsla(0., 0., 0., 0.06),
-                                        1.,
-                                    ),
-                                )),
+                                    gpui_kit::linear_color_stop(gpui_kit::hsla(0., 0., 0., 0.), 1.),
+                                ))),
                         )
                     })
+                // The bottom fade is gone: on a glass theme the wash it
+                // paints is a tint of its own over the frost, so it reads as
+                // a floating strip at the foot of the tree rather than as
+                // the list ending.
             })
-            .child(
-                h_flex()
-                    .h(px(32.))
-                    .flex_none()
-                    .px_3()
-                    .items_center()
-                    .border_t_1()
-                    .border_color(colors.border)
-                    .justify_between()
-                    .child({
-                        let weak = cx.entity().downgrade();
-                        let language = self.language.clone();
-                        Button::new("settings")
-                            .ghost()
-                            .with_size(gpui_kit::component::Size::Small)
-                            .icon(
-                                Icon::new(AssetIcon::Settings)
-                                    .with_size(px(16.))
-                                    .text_color(colors.muted_foreground),
-                            )
-                            .dropdown_menu_with_anchor(
-                                gpui_kit::Anchor::BottomLeft,
-                                move |menu, window, cx| {
-                                    let weak = weak.clone();
-                                    let language = language.clone();
-                                    app_menu(menu, cx).min_w(px(180.)).submenu(
-                                        "语言 / Language",
-                                        window,
-                                        cx,
-                                        move |menu, _, _cx| {
-                                            let mut menu = menu;
-                                            for (code, label) in SUPPORTED_LANGUAGES {
-                                                let weak = weak.clone();
-                                                let selected = language == code;
-                                                menu = menu.item(
-                                                    PopupMenuItem::new(label)
-                                                        .checked(selected)
-                                                        .on_click(move |_, _, cx| {
-                                                            let _ = weak.update(
-                                                                cx,
-                                                                |this, cx| {
-                                                                    this.set_language(code, cx)
-                                                                },
-                                                            );
-                                                        }),
-                                                );
-                                            }
-                                            menu
-                                        },
-                                    )
-                                },
-                            )
-                    })
-                    // no update, no icon
-                    .when_some(self.update.clone(), |this, update| {
-                        let color = update.level.color();
-                        this.child(ui::button::icon_button(
-                            "update",
-                            Icon::new(AssetIcon::CircleArrowUp)
-                                .with_size(px(16.))
-                                .text_color(color)
-                                .into_any_element(),
-                            colors,
-                            cx.listener(move |this, _, _, cx| {
-                                this.show_notice(
-                                    &format!("新版本 {} 可用", update.version),
-                                    cx,
-                                )
-                            }),
-                        ))
-                    }),
-            )
     }
+}
 
 
+/// Right-click menu for the empty part of the sidebar tree. Row menus are
+/// attached to the rows themselves and take precedence; this one only runs
+/// when the pointer is over the list's background.
+fn sidebar_context_menu(
+    menu: PopupMenu,
+    _window: &mut Window,
+    cx: &mut Context<PopupMenu>,
+    app: gpui_kit::WeakEntity<Omdb>,
+) -> PopupMenu {
+    let mut menu = app_menu(menu, cx).max_w(px(240.));
+
+    let weak = app.clone();
+    menu = menu.item(PopupMenuItem::new(tr("新建连接")).on_click(
+        move |_, window, cx| {
+            let _ = weak.update(cx, |this, cx| this.open_connection_dialog(window, cx));
+        },
+    ));
+    let weak = app.clone();
+    menu = menu.item(PopupMenuItem::new(tr("关闭所有连接")).on_click(
+        move |_, _, cx| {
+            let _ = weak.update(cx, |this, cx| this.close_all_connections(cx));
+        },
+    ));
+    let weak = app.clone();
+    menu = menu.item(PopupMenuItem::new(tr("管理连接…")).on_click(
+        move |_, window, cx| {
+            let _ = weak.update(cx, |this, cx| this.open_connection_manager(window, cx));
+        },
+    ));
+    menu = menu.separator();
+    let weak = app.clone();
+    menu = menu.item(PopupMenuItem::new(tr("新建组")).on_click(
+        move |_, window, cx| {
+            let _ = weak.update(cx, |this, cx| this.open_new_folder_prompt(window, cx));
+        },
+    ));
+    menu = menu.separator();
+    menu.item(
+        PopupMenuItem::new(tr("刷新")).action(Box::new(RefreshConnections)),
+    )
 }

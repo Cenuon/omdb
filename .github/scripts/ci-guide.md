@@ -47,13 +47,13 @@ token and explicit base/head, so its selection matches `scripts/ci-plan.mjs`
 rather than a mutable PR file list. An unavailable push diff keeps conservative
 planner coverage. Renames include both paths and deleted paths remain visible. Rust package
 selection follows reverse dependencies, including build and test dependencies.
-Connection-type descriptors belong to `dbx-types`; dialect descriptors belong to
-`dbx-sql`. A changed core dependency also selects the standalone DuckDB Agent tests,
-whose development dependency is `dbx-core`.
+Connection-type descriptors belong to `omdb-types`; dialect descriptors belong to
+`omdb-sql`. A changed core dependency also selects the standalone DuckDB Agent tests,
+whose development dependency is `omdb-core`.
 
 - Ordinary Rust PRs select foundation, driver, and application test groups from
   `scripts/ci-config.mjs`. Each group contains several packages, not one runner per
-  crate. The application group includes `dbx-tauri-consul` and `dbx-tauri-schema`.
+  crate. The application group includes `omdb-tauri-consul` and `omdb-tauri-schema`.
   At most three Rust test groups run concurrently; a contract checks the groups
   against actual workspace metadata so extracted crates cannot silently force
   every PR into the full-workspace fallback.
@@ -172,7 +172,7 @@ Main uploads each new artifact for 30 days. PRs do not upload copies.
 Run `node .github/scripts/find-win7-prebuilt-artifact.mjs --help` for lookup usage.
 
 Clippy, nextest and native Agent nextest builds emit Cargo HTML timing reports.
-Their `DBX-*-cargo-timings` artifacts are retained for three days, including after
+Their `Omdb-*-cargo-timings` artifacts are retained for three days, including after
 failures when a report exists, but uploads do not delay cancelled runs. Inspect
 these reports alongside sccache statistics: its hit rate excludes unsupported
 crate types and does not measure the time spent compiling and linking test binaries.

@@ -118,10 +118,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "dbx-plugin-cli"
+name = "omdb-plugin-cli"
 version = "0.1.9"
 dependencies = [
- "dbx-plugin-packager",
+ "omdb-plugin-packager",
  "semver",
  "serde",
  "serde_json",
@@ -130,7 +130,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "dbx-plugin-packager"
+name = "omdb-plugin-packager"
 version = "0.1.0"
 dependencies = [
  "base64",

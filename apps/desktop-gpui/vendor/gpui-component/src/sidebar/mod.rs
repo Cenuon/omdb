@@ -435,12 +435,13 @@ impl<E: SidebarItem> RenderOnce for Sidebar<E> {
             })
             .when_some(self.header.take(), |this, header| {
                 this.child(
+                    // No inset around the header: the settings window's search
+                    // row is full width and shares its hairline with the page
+                    // header on the content side.
                     h_flex()
                         .id("header")
-                        .pt_3()
-                        .px_3()
                         .gap_2()
-                        .when(layout.icon_collapsed, |this| this.pt_2().px_2())
+                        .when(layout.icon_collapsed, |this| this.pt_1().px_1())
                         .child(header),
                 )
             })
@@ -449,8 +450,8 @@ impl<E: SidebarItem> RenderOnce for Sidebar<E> {
                     v_flex()
                         .id("inner")
                         .size_full()
-                        .px_3()
-                        .gap_y_3()
+                        .px_2()
+                        .gap_y_2()
                         .when(layout.icon_collapsed, |this| this.p_2())
                         .child(gpui_base::ScrollBounce::new(
                             "bounce",
@@ -471,8 +472,8 @@ impl<E: SidebarItem> RenderOnce for Sidebar<E> {
                                                     .into_any_element(),
                                             )
                                         })
-                                        .when(is_first, |this| this.pt_3())
-                                        .when(is_last, |this| this.pb_3())
+                                        .when(is_first, |this| this.pt_2())
+                                        .when(is_last, |this| this.pb_2())
                                         .into_any_element()
                                 }
                             })
@@ -485,10 +486,10 @@ impl<E: SidebarItem> RenderOnce for Sidebar<E> {
                 this.child(
                     h_flex()
                         .id("footer")
-                        .pb_3()
-                        .px_3()
+                        .pb_2()
+                        .px_2()
                         .gap_2()
-                        .when(layout.icon_collapsed, |this| this.pt_2().px_2())
+                        .when(layout.icon_collapsed, |this| this.pt_1().px_1())
                         .child(footer),
                 )
             });

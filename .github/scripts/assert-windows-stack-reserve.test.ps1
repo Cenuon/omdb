@@ -2,7 +2,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 $audit = Join-Path $PSScriptRoot "assert-windows-stack-reserve.ps1"
 $temporaryRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
-$directory = Join-Path $temporaryRoot "dbx-stack-reserve-tests-$([guid]::NewGuid())"
+$directory = Join-Path $temporaryRoot "omdb-stack-reserve-tests-$([guid]::NewGuid())"
 New-Item -ItemType Directory -Path $directory | Out-Null
 $passed = 0
 
@@ -81,6 +81,6 @@ try {
   Write-Host "Windows stack reserve audit tests passed: $passed cases"
 } finally {
   $resolved = [IO.Path]::GetFullPath($directory)
-  if (!$resolved.StartsWith((Join-Path $temporaryRoot "dbx-stack-reserve-tests-"), [StringComparison]::OrdinalIgnoreCase)) { throw "Unexpected cleanup path: $resolved" }
+  if (!$resolved.StartsWith((Join-Path $temporaryRoot "omdb-stack-reserve-tests-"), [StringComparison]::OrdinalIgnoreCase)) { throw "Unexpected cleanup path: $resolved" }
   Remove-Item -LiteralPath $resolved -Recurse -Force
 }

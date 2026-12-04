@@ -1,22 +1,20 @@
 use crate::*;
+use gpui_kit::component::FocusableExt as _;
 
-impl Omdbx {
-    pub(crate) fn tab_bar(&self, leading_toggle: bool, cx: &mut Context<Self>) -> impl IntoElement {
+impl Omdb {
+    pub(crate) fn tab_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = cx.theme().colors;
         h_flex()
-            .h(px(44.))
+            .h_9()
             .flex_none()
             .w_full()
             .min_w_0()
             .items_center()
             .gap_1()
-            .when(leading_toggle, |this| {
-                this.pl(px(80.))
-                    .child(self.sidebar_toggle(cx))
-                    .child(div().w(px(4.)))
-            })
-            .when(!leading_toggle, |this| this.pl(px(12.)))
-            .pr(px(12.))
+            .pl_2()
+            .pr(px(ui::tokens::RAIL_WIDTH))
+            .border_b_1()
+            .border_color(colors.border)
             .child(
                 h_flex()
                     .id("tab-scroll")
@@ -31,24 +29,70 @@ impl Omdbx {
                         let is_active = Some(index) == self.active && !self.show_query;
                         let title = item.title.clone();
                         let close_index = index;
+                        let icon = match item.kind {
+                            TabKind::Table => {
+                                crate::ui::icons::table(is_active, 16.).into_any_element()
+                            }
+                            TabKind::Database => {
+                                // Inactive database tabs take the same gray as
+                                // the tree's collapsed databases; only the tab
+                                // in front carries the active blue.
+                                crate::ui::icons::database(is_active, 16.).into_any_element()
+                            }
+                            TabKind::Keymap => Icon::new(AssetIcon::KeyRound)
+                                .with_size(px(16.))
+                                .text_color(if is_active {
+                                    colors.blue
+                                } else {
+                                    colors.muted_foreground
+                                })
+                                .into_any_element(),
+                            TabKind::UserAdmin => Icon::new(AssetIcon::UserGroup)
+                                .with_size(px(16.))
+                                .text_color(if is_active {
+                                    // `accent` is the library's hover wash in
+                                    // this palette, not the accent ink; the
+                                    // theme's accent is pushed as `blue`.
+                                    colors.blue
+                                } else {
+                                    colors.muted_foreground
+                                })
+                                .into_any_element(),
+                        };
+                        let tint = self
+                            .connections
+                            .iter()
+                            .find(|connection| connection.id == item.connection_id)
+                            .and_then(|connection| {
+                                connection.color().and_then(connection_color_value)
+                            });
                         self.tab_chip(
                             format!("tab-{}", item.key),
-                            AssetIcon::Table2,
+                            icon,
                             title,
                             is_active,
                             Some(CloseTarget::Table(close_index)),
+                            tint,
                             colors,
                             cx,
                         )
                     }))
                     .children(self.queries.iter().enumerate().map(|(index, query)| {
                         let is_active = self.show_query && self.active_query == Some(index);
+                        let tint = self
+                            .connections
+                            .iter()
+                            .find(|connection| connection.id == query.connection_id)
+                            .and_then(|connection| {
+                                connection.color().and_then(connection_color_value)
+                            });
                         self.tab_chip(
                             format!("tab-{}", query.key),
-                            AssetIcon::SquareTerminal,
+                            crate::ui::icons::query(is_active, 16.),
                             query.title.clone(),
                             is_active,
                             Some(CloseTarget::Query(index)),
+                            tint,
                             colors,
                             cx,
                         )
@@ -64,89 +108,126 @@ impl Omdbx {
                             }),
                     ),
             )
-            .child(ui::button::icon_button(
-                "new-query",
-                Icon::new(AssetIcon::Plus)
-                    .with_size(px(16.))
-                    .text_color(colors.muted_foreground)
-                    .into_any_element(),
-                colors,
-                cx.listener(|this, _, window, cx| this.open_query(window, cx)),
-            ))
             .when(!self.show_query && self.active.is_some(), |this| {
-                this.child(ui::button::icon_button(
-                    "props-toggle-top",
-                    Self::props_glyph(self.props_open, colors.muted_foreground)
-                        .into_any_element(),
-                    colors,
-                    cx.listener(|this, _, window, cx| this.toggle_props(window, cx)),
-                ))
+                let show_props = self
+                    .active
+                    .and_then(|index| self.tabs.get(index))
+                    .is_some_and(|tab| tab.kind == TabKind::Table);
+                if show_props {
+                    this.child(
+                        ui::button::icon_button(
+                            "props-toggle-top",
+                            Self::props_glyph(self.props_open, colors.muted_foreground)
+                                .into_any_element(),
+                            colors,
+                            cx.listener(|this, _, window, cx| this.toggle_props(window, cx)),
+                        )
+                        .omdb_tooltip(if self.props_open {
+                            tr("隐藏属性")
+                        } else {
+                            tr("显示属性")
+                        }),
+                    )
+                } else {
+                    this
+                }
             })
     }
 
     pub(crate) fn main_pane(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = cx.theme().colors;
         let tab = self.active.and_then(|index| self.tabs.get(index)).cloned();
+        let is_database_tab = tab
+            .as_ref()
+            .is_some_and(|tab| tab.kind == TabKind::Database);
+        let is_user_admin_tab = tab
+            .as_ref()
+            .is_some_and(|tab| tab.kind == TabKind::UserAdmin);
+        let is_keymap_tab = tab
+            .as_ref()
+            .is_some_and(|tab| tab.kind == TabKind::Keymap);
 
         v_flex()
             .flex_1()
             .h_full()
             .min_w_0()
-            .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| {
-                let Some(grid) = this.grid.clone() else {
-                    return;
-                };
-                let editor = grid
-                    .read(cx)
-                    .delegate()
-                    .editing
-                    .as_ref()
-                    .map(|edit| edit.editor.clone());
-                match editor {
-                    Some(CellEditor::Text(input)) => {
-                        this.finish_edit(&grid, &input, cx);
-                    }
-                    Some(_) => {
-                        grid.update(cx, |table, cx| {
-                            table.delegate_mut().editing = None;
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| {
+                    let Some(grid) = this.grid.clone() else {
+                        return;
+                    };
+                    let editor = grid
+                        .read(cx)
+                        .delegate()
+                        .editing
+                        .as_ref()
+                        .map(|edit| edit.editor.clone());
+                    match editor {
+                        Some(CellEditor::Text(input)) => {
+                            this.finish_edit(&grid, &input, cx);
+                        }
+                        Some(_) => {
+                            grid.update(cx, |table, cx| {
+                                table.delegate_mut().editing = None;
+                                cx.notify();
+                            });
                             cx.notify();
-                        });
-                        cx.notify();
+                        }
+                        None => {}
                     }
-                    None => {}
-                }
-            }))
+                }),
+            )
             // filter bar for table tabs; the query page has its own toolbar
-            .when(!self.show_query && self.filters_visible, |this| {
-                this.child(self.table_filter_bar(cx))
-            })
+            .when(
+                !self.show_query
+                    && self.filters_visible
+                    && !is_database_tab
+                    && !is_user_admin_tab
+                    && !is_keymap_tab
+                    && tab.is_some(),
+                |this| this.child(self.table_filter_bar(cx)),
+            )
             // body
             .child(if self.show_query {
                 self.query_pane(&tab, cx).into_any_element()
+            } else if is_user_admin_tab {
+                match &tab {
+                    Some(tab) => self.user_admin_pane(tab, cx),
+                    None => div().into_any_element(),
+                }
+            } else if is_keymap_tab {
+                match &tab {
+                    Some(tab) => self.keymap_pane(tab, cx),
+                    None => div().into_any_element(),
+                }
+            } else if is_database_tab {
+                match &tab {
+                    Some(tab) => self.database_pane(tab, cx).into_any_element(),
+                    None => div().into_any_element(),
+                }
             } else {
                 match &tab {
                     None => Self::empty_state(
-                        "选择一张表",
+                        tr("选择一张表"),
                         match &self.error {
-                            Some(message) => format!("读取失败：{message}"),
-                            None => "展开左侧连接和库，点表名打开".to_string(),
+                            Some(message) => format!("{message}"),
+                            None => tr("展开左侧连接和库，点表名打开").to_string(),
                         },
                         colors,
                     )
                     .into_any_element(),
-                    Some(_) if self.columns.is_empty() && self.rows.is_empty() => {
-                        match &self.error {
-                            Some(message) => {
-                                Self::empty_state("查询失败", message.clone(), colors)
-                            }
-                            None => Self::empty_state(
-                                "这张表是空的",
-                                "再选一张表看看".to_string(),
-                                colors,
-                            ),
-                        }
-                        .into_any_element()
+                    Some(_) if self.loading => {
+                        Self::loading_state(tr("正在加载表数据…"), colors).into_any_element()
                     }
+                    Some(_) if self.columns.is_empty() && self.rows.is_empty() => match &self.error
+                    {
+                        Some(message) => Self::empty_state(tr("查询失败"), message.clone(), colors),
+                        None => {
+                            Self::empty_state(tr("这张表是空的"), tr("再选一张表看看").to_string(), colors)
+                        }
+                    }
+                    .into_any_element(),
                     Some(_) => match self.grid.clone() {
                         Some(grid) => div()
                             .flex_1()
@@ -154,12 +235,10 @@ impl Omdbx {
                             .child(self.table_frame(&grid, colors, cx))
                             .into_any_element(),
                         None => match &self.error {
-                            Some(message) => {
-                                Self::empty_state("查询失败", message.clone(), colors)
-                            }
+                            Some(message) => Self::empty_state(tr("查询失败"), message.clone(), colors),
                             None => Self::empty_state(
-                                "这张表是空的",
-                                "再选一张表看看".to_string(),
+                                tr("这张表是空的"),
+                                tr("再选一张表看看").to_string(),
                                 colors,
                             ),
                         }
@@ -167,47 +246,61 @@ impl Omdbx {
                     },
                 }
             })
-            .when(!self.show_query && tab.is_some(), |this| {
-                this.child(self.table_footer(cx))
-            })
+    }
+
+    pub(crate) fn user_admin_pane(
+        &self,
+        tab: &Tab,
+        _cx: &mut Context<Self>,
+    ) -> gpui_kit::AnyElement {
+        match self.user_admin_tabs.get(&tab.key) {
+            Some(view) => div()
+                .flex_1()
+                .min_h_0()
+                .w_full()
+                .child(view.clone())
+                .into_any_element(),
+            None => div().into_any_element(),
+        }
     }
 
     pub(crate) fn query_summary_panel(&self, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
         let colors = cx.theme().colors;
         let muted = colors.muted_foreground;
-        let mono = cx.theme().mono_font_family.clone();
+        let query_fonts = crate::fonts::active(cx);
+        let mono = query_fonts.query_family.clone();
         let Some(info) = &self.query_info else {
             return v_flex()
                 .flex_1()
                 .items_center()
                 .justify_center()
-                .text_size(px(12.))
+                .text_xs()
                 .text_color(muted)
-                .child("运行查询查看摘要")
+                .child(tr("运行查询查看摘要"))
                 .into_any_element();
         };
         let (status, status_color): (&str, Hsla) = match info.status {
-            QueryStatus::Running => ("执行中", colors.primary),
-            QueryStatus::Success => ("成功", gpui_kit::rgb(0x2F9E44).into()),
-            QueryStatus::Failed => ("失败", colors.danger_foreground),
-            QueryStatus::Cancelled => ("已取消", muted),
+            QueryStatus::Running => (tr("执行中"), colors.primary),
+            QueryStatus::Success => (tr("成功"), colors.success),
+            QueryStatus::Failed => (tr("失败"), colors.danger),
+            QueryStatus::Cancelled => (tr("已取消"), muted),
         };
         let card = |label: &'static str, value: String| {
             v_flex()
                 .flex_1()
                 .p_3()
                 .gap_1()
-                .rounded(px(8.))
+                .rounded(px(1.))
                 .border_1()
                 .border_color(colors.border)
                 .bg(colors.secondary.opacity(0.35))
                 .child(
                     div()
-                        .text_size(px(20.))
+                        .text_base()
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(value),
                 )
-                .child(div().text_size(px(11.)).text_color(muted).child(label))
+                .child(div().text_xs().text_color(muted).child(label))
         };
         let detail = |label: &'static str, value: String, color: Hsla| {
             h_flex()
@@ -216,13 +309,13 @@ impl Omdbx {
                 .py_1()
                 .border_b_1()
                 .border_color(colors.border.opacity(0.6))
-                .child(div().text_size(px(12.)).text_color(muted).child(label))
+                .child(div().text_xs().text_color(muted).child(label))
                 .child(
                     div()
                         .max_w(px(520.))
                         .text_right()
                         .font_family(mono.clone())
-                        .text_size(px(12.))
+                        .text_xs()
                         .text_color(color)
                         .child(value),
                 )
@@ -237,17 +330,17 @@ impl Omdbx {
             .gap_3()
             .child(
                 div()
-                    .text_size(px(14.))
+                    .text_sm()
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child("查询摘要"),
+                    .child(tr("查询摘要")),
             )
             .child(
                 h_flex()
                     .gap_2()
-                    .child(card("返回行数", info.rows.to_string()))
-                    .child(card("列数", info.columns.to_string()))
+                    .child(card(tr("返回行数"), info.rows.to_string()))
+                    .child(card(tr("列数"), info.columns.to_string()))
                     .child(card(
-                        "耗时",
+                        tr("耗时"),
                         info.elapsed_ms
                             .map(|ms| format!("{ms} ms"))
                             .unwrap_or_else(|| "—".to_string()),
@@ -257,25 +350,22 @@ impl Omdbx {
                 v_flex()
                     .gap_1()
                     .child(detail(
-                        "查询目标",
-                        format!(
-                            "{} / {} / {}",
-                            info.connection, info.database, info.schema
-                        ),
+                        tr("查询目标"),
+                        format!("{} / {} / {}", info.connection, info.database, info.schema),
                         colors.foreground,
                     ))
-                    .child(detail("状态", status.to_string(), status_color)),
+                    .child(detail(tr("状态"), status.to_string(), status_color)),
             )
             .when_some(info.error.clone(), |this, error| {
                 this.child(
                     div()
                         .p_3()
-                        .rounded(px(8.))
+                        .rounded(px(1.))
                         .border_1()
-                        .border_color(colors.danger_foreground.opacity(0.35))
-                        .bg(colors.danger_foreground.opacity(0.06))
-                        .text_size(px(12.))
-                        .text_color(colors.danger_foreground)
+                        .border_color(colors.danger.opacity(0.35))
+                        .bg(colors.danger.opacity(0.06))
+                        .text_xs()
+                        .text_color(colors.danger)
                         .child(error),
                 )
             })
@@ -285,22 +375,23 @@ impl Omdbx {
     pub(crate) fn query_info_panel(&self, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
         let colors = cx.theme().colors;
         let muted = colors.muted_foreground;
-        let mono = cx.theme().mono_font_family.clone();
+        let query_fonts = crate::fonts::active(cx);
+        let mono = query_fonts.query_family.clone();
         let Some(info) = &self.query_info else {
             return v_flex()
                 .flex_1()
                 .items_center()
                 .justify_center()
-                .text_size(px(12.))
+                .text_xs()
                 .text_color(muted)
-                .child("运行查询查看信息")
+                .child(tr("运行查询查看信息"))
                 .into_any_element();
         };
         let (status, status_color): (&str, Hsla) = match info.status {
-            QueryStatus::Running => ("执行中", colors.primary),
-            QueryStatus::Success => ("成功", gpui_kit::rgb(0x2F9E44).into()),
-            QueryStatus::Failed => ("失败", colors.danger_foreground),
-            QueryStatus::Cancelled => ("已取消", muted),
+            QueryStatus::Running => (tr("执行中"), colors.primary),
+            QueryStatus::Success => (tr("成功"), colors.success),
+            QueryStatus::Failed => (tr("失败"), colors.danger),
+            QueryStatus::Cancelled => (tr("已取消"), muted),
         };
         let _detail = |label: &'static str, value: String, color: Hsla| {
             h_flex()
@@ -309,13 +400,13 @@ impl Omdbx {
                 .py_1()
                 .border_b_1()
                 .border_color(colors.border.opacity(0.6))
-                .child(div().text_size(px(12.)).text_color(muted).child(label))
+                .child(div().text_xs().text_color(muted).child(label))
                 .child(
                     div()
                         .max_w(px(560.))
                         .text_right()
                         .font_family(mono.clone())
-                        .text_size(px(12.))
+                        .text_xs()
                         .text_color(color)
                         .child(value),
                 )
@@ -332,7 +423,7 @@ impl Omdbx {
                 h_flex()
                     .gap_2()
                     .items_center()
-                    .text_size(px(12.))
+                    .text_xs()
                     .child(
                         div()
                             .font_weight(FontWeight::MEDIUM)
@@ -350,35 +441,41 @@ impl Omdbx {
                             )),
                     )
                     .child(div().text_color(colors.border).child("·"))
-                    .child(div().text_color(muted).child(
-                        info.elapsed_ms
-                            .map(|ms| format!("{ms} ms"))
-                            .unwrap_or_else(|| "—".to_string()),
-                    ))
+                    .child(
+                        div().text_color(muted).child(
+                            info.elapsed_ms
+                                .map(|ms| format!("{ms} ms"))
+                                .unwrap_or_else(|| "—".to_string()),
+                        ),
+                    )
                     .child(div().text_color(colors.border).child("·"))
                     .child(
                         div()
                             .text_color(muted)
-                            .child(format!("{} 行 / {} 列", info.rows, info.columns)),
+                            .child(trf("{} 行 / {} 列", &[("", info.rows.to_string()), ("", info.columns.to_string())])),
                     ),
             )
             .child(
                 div()
-                    .text_size(px(12.))
+                    .text_xs()
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(muted)
-                    .child("执行的 SQL"),
+                    .child(tr("执行的 SQL")),
             )
             .child(
                 div()
+                    .id("query-info-sql")
+                    .w_full()
+                    .min_w_0()
                     .p_3()
-                    .rounded(px(8.))
+                    .rounded(px(1.))
                     .border_1()
                     .border_color(colors.border)
                     .bg(colors.secondary.opacity(0.3))
+                    .overflow_x_scroll()
                     .font_family(mono)
-                    .text_size(px(12.))
-                    .line_height(px(18.))
+                    .text_size(px(query_fonts.query_text_size()))
+                    .line_height(px(query_fonts.query_line_height()))
                     .text_color(colors.foreground)
                     .child(info.sql.clone()),
             )
@@ -386,12 +483,12 @@ impl Omdbx {
                 this.child(
                     div()
                         .p_3()
-                        .rounded(px(8.))
+                        .rounded(px(1.))
                         .border_1()
-                        .border_color(colors.danger_foreground.opacity(0.35))
-                        .bg(colors.danger_foreground.opacity(0.06))
-                        .text_size(px(12.))
-                        .text_color(colors.danger_foreground)
+                        .border_color(colors.danger.opacity(0.35))
+                        .bg(colors.danger.opacity(0.06))
+                        .text_xs()
+                        .text_color(colors.danger)
                         .child(error),
                 )
             })
@@ -402,94 +499,153 @@ impl Omdbx {
     pub(crate) fn tab_chip(
         &self,
         id: String,
-        icon: AssetIcon,
+        icon: gpui_kit::AnyElement,
         title: String,
         is_active: bool,
         close: Option<CloseTarget>,
+        tint: Option<Hsla>,
         colors: gpui_kit::component::ThemeColor,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let muted = colors.muted_foreground;
         let weak = cx.entity().downgrade();
-        let mut chip = h_flex()
-            .id(SharedString::from(id.clone()))
-            .h(px(32.))
+        // Closing commands only mean something while there is a tab for them
+        // to act on. The counts come from the same render as the chip, so a
+        // tab strip that just changed cannot leave a stale command enabled.
+        let tab_total = self.tabs.len() + self.queries.len();
+        let has_others = tab_total > 1;
+        let has_right = match close {
+            Some(CloseTarget::Table(index)) => {
+                index + 1 < self.tabs.len() || !self.queries.is_empty()
+            }
+            Some(CloseTarget::Query(index)) => index + 1 < self.queries.len(),
+            None => false,
+        };
+        let foreground = if is_active || tint.is_some() {
+            colors.foreground
+        } else {
+            muted
+        };
+        let label_variant = gpui_kit::component::button::ButtonCustomVariant::new(cx)
+            .color(gpui_kit::transparent_black())
+            .foreground(foreground)
+            .hover(if is_active || tint.is_some() {
+                gpui_kit::transparent_black()
+            } else {
+                colors.sidebar_accent
+            })
+            .active(colors.sidebar_accent)
+            .shadow(false);
+        let label = Button::new(SharedString::from(format!("tab-label-{id}")))
+            .custom(label_variant)
+            // A tab is not a form control: clicking it must not paint the
+            // keyboard focus ring around the label.
+            .focus_ring(false)
+            .h_7()
             .px_2()
             .gap_1()
-            .items_center()
-            .rounded_md()
-            .cursor_pointer()
-            .text_size(px(13.))
-            .when(is_active, |this| {
-                this.bg(colors.secondary)
-                    .text_color(colors.foreground)
-                    .border_1()
-                    .border_color(colors.border)
+            .text_sm()
+            .child(icon)
+            .child(div().max_w(px(180.)).truncate().child(title))
+            .on_key_down(|event, window, cx| match event.keystroke.key.as_str() {
+                "left" => window.focus_prev(cx),
+                "right" => window.focus_next(cx),
+                _ => {}
             })
-            .when(!is_active, |this| {
-                this.text_color(muted)
-                    .hover(|style| style.bg(colors.secondary))
-            })
-            .child(Icon::new(icon).with_size(px(16.)))
-            .child(div().max_w(px(180.)).truncate().child(title));
-        match close {
-            Some(target) => {
-                chip = chip
-                    .child(
-                        div()
-                            .id(SharedString::from(format!("close-{id}")))
-                            .size(px(18.))
-                            .flex_none()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .rounded(px(4.))
-                            .text_color(muted)
-                            .hover(|style| {
-                                style
-                                    .bg(colors.secondary_active)
-                                    .text_color(colors.foreground)
-                            })
-                            .child(Icon::new(AssetIcon::X).with_size(px(14.)))
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                cx.stop_propagation();
-                                match target {
-                                    CloseTarget::Table(index) => this.close_tab(index, window, cx),
-                                    CloseTarget::Query(index) => this.close_query(index, window, cx),
-                                }
-                            })),
-                    )
-                    .on_click(cx.listener(move |this, _, window, cx| match target {
-                        CloseTarget::Table(index) => {
-                            this.close_query_menus();
-                            this.show_query = false;
-                            this.active = Some(index);
-                            this.clear_table_filters(window, cx);
-                            this.load_active(window, cx);
-                        }
-                        CloseTarget::Query(index) => {
-                            this.cancel_running_query();
-                            this.hide_props_now(cx);
-                            this.close_query_menus();
-                            this.show_query = true;
-                            this.active_query = Some(index);
-                            cx.notify();
-                        }
-                    }));
-            }
-            None => {
-                chip = chip.on_click(cx.listener(|this, _, _, cx| {
+            .on_click(cx.listener(move |this, _, window, cx| match close {
+                Some(CloseTarget::Table(index)) => {
+                    this.activate_table_tab(index, window, cx);
+                }
+                Some(CloseTarget::Query(index)) => {
+                    this.save_active_query_result();
+                    this.save_active_table_result();
+                    this.cancel_running_query();
+                    this.hide_props_now(cx);
+                    this.close_query_menus();
+                    this.show_query = true;
+                    this.active_query = Some(index);
+                    let result = this
+                        .queries
+                        .get(index)
+                        .and_then(|query| query.result.clone());
+                    this.apply_query_result(result);
+                    this.prefetch_active_query_columns(cx);
+                    cx.notify();
+                }
+                None => {
                     this.close_query_menus();
                     this.show_query = true;
                     cx.notify();
-                }));
-            }
+                }
+            }));
+        let mut chip = h_flex()
+            .id(SharedString::from(id.clone()))
+            .h_7()
+            .gap_1()
+            .items_center()
+            .rounded(px(1.))
+            .text_sm()
+            // The tab in front wears the theme's active fill, whatever colour
+            // its connection carries: being open is a state of the window, not
+            // a property of the connection, and the theme is the only layer
+            // that knows what "in front" looks like — on glass a raised plane
+            // over the frost, on an opaque palette a step past the hover wash.
+            .when(is_active, |this| {
+                this.bg(crate::theme::tab_active_fill(cx))
+                    .text_color(colors.foreground)
+            })
+            // The tabs behind it keep the connection's colour, the same
+            // effective wash the sidebar rows land on: the rows pass a 50%
+            // tint through the native button variant, which fades custom fills
+            // to 20%, so 10% here reads as one colour with the tree. No
+            // gradient and no extra border: the reference separates tabs by
+            // fill alone.
+            .when(!is_active, |this| {
+                this.when_some(tint, |this, accent| {
+                    this.bg(accent.opacity(0.10))
+                        .text_color(colors.foreground)
+                })
+                .when(tint.is_none(), |this| {
+                    this.bg(crate::theme::tab_idle_fill(cx))
+                        .text_color(muted)
+                        .hover(|style| style.bg(colors.sidebar_accent))
+                })
+            })
+            .child(label);
+        if let Some(target) = close {
+            let close_variant = gpui_kit::component::button::ButtonCustomVariant::new(cx)
+                .color(gpui_kit::transparent_black())
+                .foreground(muted)
+                .hover(colors.sidebar_accent)
+                .active(colors.sidebar_accent)
+                .shadow(false);
+            chip = chip.child(
+                Button::new(SharedString::from(format!("tab-close-{id}")))
+                    .custom(close_variant)
+                    .focus_ring(false)
+                    .w(gpui_kit::rems(1.375))
+                    .h(gpui_kit::rems(1.375))
+                    .p_0()
+                    .justify_center()
+                    .rounded(px(ui::tokens::CONTROL_RADIUS))
+                    .accessibility_label(tr("关闭标签页"))
+                    .child(Icon::new(AssetIcon::X).with_size(px(16.)))
+                    .on_key_down(|event, window, cx| match event.keystroke.key.as_str() {
+                        "left" => window.focus_prev(cx),
+                        "right" => window.focus_next(cx),
+                        _ => {}
+                    })
+                    .on_click(cx.listener(move |this, _, window, cx| match target {
+                        CloseTarget::Table(index) => this.close_tab(index, window, cx),
+                        CloseTarget::Query(index) => this.close_query(index, window, cx),
+                    })),
+            );
         }
         chip.context_menu(move |menu, _, cx| {
             let mut menu = app_menu(menu, cx);
             if let Some(target) = close {
                 let weak_close = weak.clone();
-                menu = menu.item(PopupMenuItem::new("关闭").on_click(move |_, window, cx| {
+                menu = menu.item(PopupMenuItem::new(tr("关闭")).on_click(move |_, window, cx| {
                     let _ = weak_close.update(cx, |this, cx| match target {
                         CloseTarget::Table(index) => this.close_tab(index, window, cx),
                         CloseTarget::Query(index) => this.close_query(index, window, cx),
@@ -497,50 +653,53 @@ impl Omdbx {
                 }));
                 let weak_others = weak.clone();
                 menu = menu.item(
-                    PopupMenuItem::new("关闭其他选项卡").on_click(move |_, window, cx| {
-                        let _ = weak_others.update(cx, |this, cx| {
-                            this.close_others(target, window, cx)
-                        });
-                    }),
+                    PopupMenuItem::new(tr("关闭其他选项卡"))
+                        .disabled(!has_others)
+                        .on_click(move |_, window, cx| {
+                            let _ = weak_others
+                                .update(cx, |this, cx| this.close_others(target, window, cx));
+                        }),
                 );
                 let weak_right = weak.clone();
                 menu = menu.item(
-                    PopupMenuItem::new("关闭右侧的选项卡").on_click(move |_, window, cx| {
-                        let _ = weak_right.update(cx, |this, cx| {
-                            this.close_right(target, window, cx)
-                        });
-                    }),
+                    PopupMenuItem::new(tr("关闭右侧的选项卡"))
+                        .disabled(!has_right)
+                        .on_click(move |_, window, cx| {
+                            let _ = weak_right
+                                .update(cx, |this, cx| this.close_right(target, window, cx));
+                        }),
                 );
             }
             let weak_all = weak.clone();
             menu = menu
-                .item(PopupMenuItem::new("全部关闭").on_click(move |_, _, cx| {
-                    let _ = weak_all.update(cx, |this, cx| this.close_all_tabs(cx));
-                }))
-                .separator();
-            let weak_move = weak.clone();
-            menu = menu
                 .item(
-                    PopupMenuItem::new("将选项卡移动到新窗口").on_click(move |_, _, cx| {
-                        let _ = weak_move
-                            .update(cx, |this, cx| this.show_notice("移动选项卡未完成", cx));
-                    }),
+                    PopupMenuItem::new(tr("全部关闭"))
+                        .disabled(tab_total == 0)
+                        .on_click(move |_, _, cx| {
+                            let _ = weak_all.update(cx, |this, cx| this.close_all_tabs(cx));
+                        }),
                 )
                 .separator();
-            let weak_fav = weak.clone();
+            let weak_move = weak.clone();
             menu = menu.item(
-                PopupMenuItem::new("添加到收藏夹").on_click(move |_, _, cx| {
-                    let _ =
-                        weak_fav.update(cx, |this, cx| this.show_notice("收藏夹未完成", cx));
+                PopupMenuItem::new(tr("将选项卡移动到新窗口")).on_click(move |_, _, cx| {
+                    let Some(target) = close else {
+                        return;
+                    };
+                    let _ = weak_move.update(cx, |this, cx| {
+                        this.move_tab_to_new_window(target, cx);
+                    });
                 }),
             );
-            if let Some(target) = close {
+            // Only objects that exist in the tree can be revealed. A query
+            // tab has no row there, so the command would be a promise the
+            // navigation pane cannot keep.
+            if let Some(target @ CloseTarget::Table(_)) = close {
                 let weak_reveal = weak.clone();
-                menu = menu.item(
-                    PopupMenuItem::new("在导航窗格中显示").on_click(move |_, window, cx| {
-                        let _ = weak_reveal.update(cx, |this, cx| {
-                            this.reveal_in_tree(target, window, cx)
-                        });
+                menu = menu.separator().item(
+                    PopupMenuItem::new(tr("在导航窗格中显示")).on_click(move |_, window, cx| {
+                        let _ = weak_reveal
+                            .update(cx, |this, cx| this.reveal_in_tree(target, window, cx));
                     }),
                 );
             }

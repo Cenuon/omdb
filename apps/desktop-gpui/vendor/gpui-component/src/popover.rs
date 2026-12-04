@@ -90,15 +90,25 @@ pub(crate) fn dropdown_popup(
     let travel: f32 = DROPDOWN_ENTER_OFFSET.into();
     // Read out here: the animation runs long after `cx` is gone.
     let ring = popover_ring(cx);
+    // Glass cards are translucent by design. A drop shadow is painted as a
+    // full rect under the surface, so it shows through the fill as a grey slab
+    // — the very thing `popover_style` avoids on glass. Use the card's
+    // hairline there and keep the shadow for opaque themes.
+    let glass = cx.theme().popover.a < 1.0;
 
     dropdown_positioner(bounds).child(surface.with_animation(
         id,
         Animation::new(DROPDOWN_ENTER_DURATION).with_easing(ease_out_cubic),
         move |surface, delta| {
+            let shadow = if glass {
+                Vec::new()
+            } else {
+                popover_shadow(ring, delta * delta * delta)
+            };
             surface
                 .top(px(travel * (1. - delta)))
                 .opacity(delta)
-                .shadow(popover_shadow(ring, delta * delta * delta))
+                .shadow(shadow)
         },
     ))
 }

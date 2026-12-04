@@ -3,7 +3,7 @@ plugins {
     id 'com.gradleup.shadow' version '9.6.1'
 }
 
-group = 'app.dbx'
+group = 'app.omdb'
 version = '0.1.51'
 
 java {
@@ -52,12 +52,12 @@ tasks.named('test') {
 }
 
 tasks.named('shadowJar') {
-    archiveBaseName = 'dbx-jdbc-plugin'
+    archiveBaseName = 'omdb-jdbc-plugin'
     archiveVersion = ''
     archiveClassifier = 'all'
     mergeServiceFiles()
     manifest {
-        attributes 'Main-Class': 'app.dbx.jdbc.DbxJdbcPlugin'
+        attributes 'Main-Class': 'app.omdb.jdbc.OmdbJdbcPlugin'
     }
 }
 

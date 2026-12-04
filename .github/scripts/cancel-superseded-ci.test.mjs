@@ -5,7 +5,7 @@ import test from "node:test";
 const workflow = readFileSync(new URL("../workflows/cancel-superseded-ci.yml", import.meta.url), "utf8").replaceAll("\r\n", "\n");
 const script = workflow.split("          script: |\n")[1].replace(/^            /gm, "");
 const execute = new (Object.getPrototypeOf(async function () {}).constructor)("github", "context", "core", script);
-const repo = { owner: "upstream", repo: "dbx" };
+const repo = { owner: "upstream", repo: "omdb" };
 const pull = {
   number: 42,
   state: "open",

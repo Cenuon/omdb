@@ -8,7 +8,7 @@ $ErrorActionPreference = "Stop"
 $repositoryRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 $audit = Join-Path $PSScriptRoot "assert-windows-stack-reserve.ps1"
 $temporaryRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
-$directory = Join-Path $temporaryRoot "dbx-stack-reserve-probe-$([guid]::NewGuid())"
+$directory = Join-Path $temporaryRoot "omdb-stack-reserve-probe-$([guid]::NewGuid())"
 New-Item -ItemType Directory -Path (Join-Path $directory "src") | Out-Null
 $originalRustflags = [Environment]::GetEnvironmentVariable("RUSTFLAGS", "Process")
 $originalEncodedRustflags = [Environment]::GetEnvironmentVariable("CARGO_ENCODED_RUSTFLAGS", "Process")
@@ -64,6 +64,6 @@ try {
   Restore-RustflagEnvironment
   Pop-Location
   $resolved = [IO.Path]::GetFullPath($directory)
-  if (!$resolved.StartsWith((Join-Path $temporaryRoot "dbx-stack-reserve-probe-"), [StringComparison]::OrdinalIgnoreCase)) { throw "Unexpected cleanup path: $resolved" }
+  if (!$resolved.StartsWith((Join-Path $temporaryRoot "omdb-stack-reserve-probe-"), [StringComparison]::OrdinalIgnoreCase)) { throw "Unexpected cleanup path: $resolved" }
   Remove-Item -LiteralPath $resolved -Recurse -Force
 }

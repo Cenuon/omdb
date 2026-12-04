@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-export const mcpIdentifier = "com.dbx.app.mcp";
+export const mcpIdentifier = "com.omdb.app.mcp";
 
 export function mcpRequirement(team) {
   if (!/^[A-Z0-9]{10}$/.test(team ?? "")) throw new Error("A valid APPLE_TEAM_ID is required.");
@@ -74,7 +74,7 @@ export async function signMcp(binary, options = {}) {
     .filter((line) => line.trim())
     .map((line) => JSON.parse(line.trim()));
   if (!originalKeychains.every((keychain) => typeof keychain === "string")) throw new Error("Invalid keychain search list.");
-  const directory = mkdtempSync(join(ctx.env.RUNNER_TEMP || ctx.env.TMPDIR || tmpdir(), "dbx-mcp-signing-"));
+  const directory = mkdtempSync(join(ctx.env.RUNNER_TEMP || ctx.env.TMPDIR || tmpdir(), "omdb-mcp-signing-"));
   chmodSync(directory, 0o700);
   const keychain = join(directory, "signing.keychain-db");
   const certificate = join(directory, "certificate.p12");

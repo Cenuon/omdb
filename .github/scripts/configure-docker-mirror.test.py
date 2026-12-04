@@ -74,7 +74,7 @@ class DockerMirrorTests(unittest.TestCase):
         self.path.chmod(0o600)
         mode = self.path.stat().st_mode
         module.configure(self.path)
-        backup = self.path.with_name(self.path.name + ".before-dbx-mirror")
+        backup = self.path.with_name(self.path.name + ".before-omdb-mirror")
         self.assertEqual(backup.read_bytes(), before)
         self.assertEqual(backup.stat().st_mode, mode)
         module.configure(self.path)

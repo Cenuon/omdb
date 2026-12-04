@@ -1,6 +1,6 @@
 use crate::*;
 
-impl Omdbx {
+impl Omdb {
     pub(crate) fn suggestions_for(&self, value: &str) -> Vec<Suggestion> {
         let word = last_word(value);
         if word.is_empty() {
@@ -51,7 +51,11 @@ impl Omdbx {
                 },
             ));
         }
-        ranked.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)).then(a.2.text.cmp(&b.2.text)));
+        ranked.sort_by(|a, b| {
+            a.0.cmp(&b.0)
+                .then(a.1.cmp(&b.1))
+                .then(a.2.text.cmp(&b.2.text))
+        });
         ranked
             .into_iter()
             .take(8)
@@ -98,7 +102,9 @@ impl Omdbx {
             SuggestField::Order => self.order_suppress_open = true,
         }
         let completed = format!("{base}{column}");
-        state.update(cx, |state, cx| state.set_value(completed.clone(), window, cx));
+        state.update(cx, |state, cx| {
+            state.set_value(completed.clone(), window, cx)
+        });
         // set_value does not emit Change for every input mode; keep the
         // painted layer in step with the real value.
         match field {
@@ -145,9 +151,7 @@ impl Omdbx {
             }
             return false;
         };
-        let selected = self
-            .suggestion_selection(field)
-            .min(suggestions.len() - 1);
+        let selected = self.suggestion_selection(field).min(suggestions.len() - 1);
         match key {
             "up" => {
                 self.set_suggestion_selection(field, selected.saturating_sub(1));
@@ -179,8 +183,16 @@ impl Omdbx {
         cx: &mut Context<Self>,
     ) -> Option<gpui_kit::AnyElement> {
         let (open, value, selected) = match field {
-            SuggestField::Where => (self.where_open, self.where_value.as_str(), self.where_selected),
-            SuggestField::Order => (self.order_open, self.order_value.as_str(), self.order_selected),
+            SuggestField::Where => (
+                self.where_open,
+                self.where_value.as_str(),
+                self.where_selected,
+            ),
+            SuggestField::Order => (
+                self.order_open,
+                self.order_value.as_str(),
+                self.order_selected,
+            ),
         };
         if !open {
             return None;
@@ -192,10 +204,11 @@ impl Omdbx {
         let selected = selected.min(suggestions.len() - 1);
         let colors = cx.theme().colors;
         let muted = colors.muted_foreground;
-        let accent: Hsla = match field {
-            SuggestField::Where => gpui_kit::rgb(0x2F6BFF).into(),
-            SuggestField::Order => gpui_kit::rgb(0xE8722C).into(),
-        };
+        // The query editor's completion marks the matched run with the
+        // theme's blue, not `accent` (which this theme uses for the grey
+        // hover wash). Using the hover colour here made the first characters
+        // of every suggestion look faded instead of selected.
+        let accent = colors.blue;
         let prefix = match field {
             SuggestField::Where => "where",
             SuggestField::Order => "order",
@@ -212,78 +225,87 @@ impl Omdbx {
                     .right_0()
                     .p_1()
                     .gap(px(1.))
-                    .rounded_md()
+                    .rounded(px(ui::tokens::CONTROL_RADIUS))
                     .border_1()
                     .border_color(colors.border)
-                    .bg(colors.background)
+                    // A popup floats over the grid, not over the window
+                    // canvas: it takes the popover card, not the frost, and
+                    // frosts its own backdrop like a menu does. The frost
+                    // colour here let the rows underneath show through the
+                    // suggestion list.
+                    .bg(crate::theme::card())
+                    .when(crate::theme::active().is_glass, |this| {
+                        this.backdrop_blur(px(18.))
+                    })
                     .shadow_md()
-                    .children(suggestions.into_iter().enumerate().map(
-                        |(index, suggestion)| {
-                            let text = suggestion.text.clone();
-                            let match_at = text.to_lowercase().find(&needle);
-                            let name: gpui_kit::AnyElement = match match_at {
-                                Some(start) if !needle.is_empty() => {
-                                    let end = start + needle.len();
-                                    h_flex()
-                                        .flex_none()
-                                        .child(text[..start].to_string())
-                                        .child(
-                                            div()
-                                                .font_weight(FontWeight::SEMIBOLD)
-                                                .text_color(accent)
-                                                .child(text[start..end].to_string()),
-                                        )
-                                        .child(text[end..].to_string())
-                                        .into_any_element()
-                                }
-                                _ => div().child(text.clone()).into_any_element(),
-                            };
-                            let insert = text;
-                            h_flex()
-                                .id(SharedString::from(format!("{prefix}-{insert}")))
-                                .h(px(26.))
-                                .px_2()
-                                .gap_2()
-                                .items_center()
-                                .rounded_md()
-                                .text_size(px(12.))
-                                .when(index == selected, |this| this.bg(colors.sidebar_accent))
-                                .hover(|style| style.bg(colors.sidebar_accent))
-                                .child(name)
-                                .child(
-                                    div()
-                                        .flex_1()
-                                        .min_w_0()
-                                        .truncate()
-                                        .text_size(px(11.))
-                                        .text_color(muted)
-                                        .child(suggestion.detail),
-                                )
-                                .child(
-                                    div()
-                                        .flex_none()
-                                        .h(px(16.))
-                                        .px_1()
-                                        .flex()
-                                        .items_center()
-                                        .rounded(px(3.))
-                                        .border_1()
-                                        .border_color(colors.border)
-                                        .text_size(px(9.))
-                                        .text_color(muted)
-                                        .child("Tab"),
-                                )
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(move |this, _, window, cx| {
-                                        this.pick_suggestion(field, &insert, window, cx);
-                                    }),
-                                )
-                        },
-                    )),
+                    .children(
+                        suggestions
+                            .into_iter()
+                            .enumerate()
+                            .map(|(index, suggestion)| {
+                                let text = suggestion.text.clone();
+                                let match_at = text.to_lowercase().find(&needle);
+                                let name: gpui_kit::AnyElement = match match_at {
+                                    Some(start) if !needle.is_empty() => {
+                                        let end = start + needle.len();
+                                        h_flex()
+                                            .flex_none()
+                                            .child(text[..start].to_string())
+                                            .child(
+                                                div()
+                                                    .text_color(accent)
+                                                    .child(text[start..end].to_string()),
+                                            )
+                                            .child(text[end..].to_string())
+                                            .into_any_element()
+                                    }
+                                    _ => div().child(text.clone()).into_any_element(),
+                                };
+                                let insert = text;
+                                h_flex()
+                                    .id(SharedString::from(format!("{prefix}-{insert}")))
+                                    .h(px(26.))
+                                    .px_2()
+                                    .gap_2()
+                                    .items_center()
+                                    .rounded(px(ui::tokens::CONTROL_RADIUS))
+                                    .text_xs()
+                                    .when(index == selected, |this| this.bg(colors.sidebar_accent))
+                                    .hover(|style| style.bg(colors.sidebar_accent))
+                                    .child(name)
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .min_w_0()
+                                            .truncate()
+                                            .text_xs()
+                                            .text_color(muted)
+                                            .child(suggestion.detail),
+                                    )
+                                    .child(
+                                        div()
+                                            .flex_none()
+                                            .h(px(16.))
+                                            .px_1()
+                                            .flex()
+                                            .items_center()
+                                            .rounded(px(ui::tokens::CONTROL_RADIUS))
+                                            .border_1()
+                                            .border_color(colors.border)
+                                            .text_xs()
+                                            .text_color(muted)
+                                            .child("Tab"),
+                                    )
+                                    .on_mouse_down(
+                                        MouseButton::Left,
+                                        cx.listener(move |this, _, window, cx| {
+                                            this.pick_suggestion(field, &insert, window, cx);
+                                        }),
+                                    )
+                            }),
+                    ),
             )
             .into_any_element(),
         )
     }
-
 }

@@ -3,7 +3,7 @@ use rust_i18n::t;
 use std::ops::Range;
 
 use gpui::{
-    App, AppContext as _, Context, Empty, Entity, FocusHandle, Focusable, Half,
+    App, AppContext as _, Context, Empty, Entity, FocusHandle, Focusable,
     InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Render, Styled, Subscription,
     WeakEntity, Window, actions, div, prelude::FluentBuilder as _,
 };
@@ -343,7 +343,7 @@ impl<M: crate::input::overlay::OverlayMode> Render for SearchPanel<M> {
             .gap_1()
             .bg(cx.theme().tokens.popover)
             .border_b_1()
-            .rounded(cx.theme().radius.half())
+            .rounded(cx.theme().radius)
             .border_color(cx.theme().border)
             .child(
                 h_flex()

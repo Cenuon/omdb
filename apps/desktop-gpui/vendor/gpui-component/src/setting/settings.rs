@@ -1,19 +1,20 @@
 use std::ops::Range;
 
 use crate::{
-    Icon, IconName, Sizable, Size, StyledExt,
+    ActiveTheme as _, Icon, IconName, Sizable, Size, StyledExt,
+    button::{Button, ButtonVariants},
     empty::{Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyMediaVariant, EmptyTitle},
     group_box::GroupBoxVariant,
-    h_resizable,
-    input::{Input, InputState},
+    h_flex, h_resizable,
+    input::{Input, InputEvent, InputState},
     resizable_panel,
     setting::SettingPage,
     sidebar::{Sidebar, SidebarMenu, SidebarMenuItem},
 };
 use gpui::{
     App, AppContext as _, Axis, ElementId, Entity, InteractiveElement as _, IntoElement,
-    ParentElement as _, Pixels, RenderOnce, StyleRefinement, Styled, Window, container_query, div,
-    prelude::FluentBuilder as _, px, relative,
+    ParentElement as _, Pixels, RenderOnce, StyleRefinement, Styled, Subscription, Window,
+    container_query, div, prelude::FluentBuilder as _, px, relative,
 };
 use rust_i18n::t;
 
@@ -39,9 +40,11 @@ pub struct Settings {
     size: Size,
     sidebar_width: Pixels,
     sidebar_size_range: Range<Pixels>,
+    resizable: bool,
     sidebar_style: StyleRefinement,
     default_selected_index: SelectIndex,
     header_style: StyleRefinement,
+    content_style: StyleRefinement,
 }
 
 impl Settings {
@@ -54,9 +57,11 @@ impl Settings {
             size: Size::default(),
             sidebar_width: px(250.0),
             sidebar_size_range: px(160.0)..px(360.0),
+            resizable: true,
             sidebar_style: StyleRefinement::default(),
             default_selected_index: SelectIndex::default(),
             header_style: StyleRefinement::default(),
+            content_style: StyleRefinement::default(),
         }
     }
 
@@ -69,6 +74,13 @@ impl Settings {
     /// Set the resize range of the sidebar, default is `160px..360px`.
     pub fn sidebar_size_range(mut self, range: impl Into<Range<Pixels>>) -> Self {
         self.sidebar_size_range = range.into();
+        self
+    }
+
+    /// Keep the sidebar at its fixed width and drop the resize handle,
+    /// instead of rendering the two panes in a resizable group.
+    pub fn resizable(mut self, resizable: bool) -> Self {
+        self.resizable = resizable;
         self
     }
 
@@ -107,6 +119,12 @@ impl Settings {
     /// Set the style refinement for the header.
     pub fn header_style(mut self, style: &StyleRefinement) -> Self {
         self.header_style = style.clone();
+        self
+    }
+
+    /// Set the style refinement for the page panel beside the sidebar.
+    pub fn content_style(mut self, style: &StyleRefinement) -> Self {
+        self.content_style = style.clone();
         self
     }
 
@@ -167,11 +185,48 @@ impl Settings {
             .refine_style(&self.sidebar_style)
             .collapsible(false)
             .collapsed(false)
+            // The same flat search row as the new-connection picker: a
+            // magnifier, the borderless field, then an always-present clear
+            // action, all under a hairline.
             .header(
                 div()
                     .w_full()
                     .refine_style(&self.header_style)
-                    .child(Input::new(&search_input).prefix(IconName::Search)),
+                    .child(
+                        h_flex()
+                            .w_full()
+                            .h_9()
+                            .gap_2()
+                            .px_3()
+                            .border_b_1()
+                            .border_color(cx.theme().border)
+                            .child(
+                                Icon::new(IconName::Search)
+                                    .with_size(px(16.))
+                                    .text_color(cx.theme().muted_foreground),
+                            )
+                            .child(
+                                div().flex_1().min_w_0().child(
+                                    Input::new(&search_input)
+                                        .appearance(false)
+                                        .bordered(false)
+                                        .text_sm()
+                                        .cleanable(false),
+                                ),
+                            )
+                            .child({
+                                let search_input = search_input.clone();
+                                Button::new("settings-search-clear")
+                                    .ghost()
+                                    .small()
+                                    .icon(IconName::Close)
+                                    .on_click(move |_, window, cx| {
+                                        search_input.update(cx, |state, cx| {
+                                            state.set_value("", window, cx);
+                                        });
+                                    })
+                            }),
+                    ),
             )
             .child(
                 SidebarMenu::new().children(filter.visible_pages().map(|page_ix| {
@@ -290,6 +345,9 @@ pub(super) struct SettingsState {
     /// If set, defer scrolling to this group index after rendering.
     pub(super) deferred_scroll_group_ix: Option<usize>,
     pub(super) search_input: Entity<InputState>,
+    /// Re-render the shell when the search text changes, so the page list and
+    /// the page header filter as the user types (and after the clear action).
+    _search_subscription: Subscription,
 }
 
 /// Options for rendering setting item.
@@ -409,11 +467,20 @@ impl RenderOnce for Settings {
                     .placeholder(t!("Settings.search_placeholder"))
                     .default_value("")
             });
+            let search_subscription = cx.subscribe(
+                &search_input,
+                |_state: &mut SettingsState, _, event: &InputEvent, cx| {
+                    if matches!(event, InputEvent::Change) {
+                        cx.notify();
+                    }
+                },
+            );
 
             SettingsState {
                 search_input,
                 selected_index: self.default_selected_index,
                 deferred_scroll_group_ix: None,
+                _search_subscription: search_subscription,
             }
         });
 
@@ -430,28 +497,50 @@ impl RenderOnce for Settings {
         let options = RenderOptions::new()
             .with_size(self.size)
             .with_group_variant(self.group_variant);
+        let id = self.id.clone();
+        let resizable = self.resizable;
+        let sidebar_width = self.sidebar_width;
         let sidebar_size_range = self.sidebar_size_range.clone();
         let sidebar = self
             .render_sidebar(&state, &filter, window, cx)
             .into_any_element();
+        let content = div()
+            .size_full()
+            .refine_style(&self.content_style)
+            .child(container_query(move |size, window, cx| {
+                let options = options.with_layout(if size.width <= STACKED_LAYOUT_MAX_WIDTH {
+                    Axis::Vertical
+                } else {
+                    Axis::Horizontal
+                });
+                self.render_active_page(&state, &filter, &options, window, cx)
+            }));
 
-        h_resizable(self.id.clone())
-            .child(
-                resizable_panel()
-                    .size(self.sidebar_width)
-                    .size_range(sidebar_size_range)
-                    .child(sidebar),
-            )
-            .child(
-                resizable_panel().child(container_query(move |size, window, cx| {
-                    let options = options.with_layout(if size.width <= STACKED_LAYOUT_MAX_WIDTH {
-                        Axis::Vertical
-                    } else {
-                        Axis::Horizontal
-                    });
-                    self.render_active_page(&state, &filter, &options, window, cx)
-                })),
-            )
+        if resizable {
+            h_resizable(id)
+                .child(
+                    resizable_panel()
+                        .size(sidebar_width)
+                        .size_range(sidebar_size_range)
+                        .child(sidebar),
+                )
+                .child(resizable_panel().child(content))
+                .into_any_element()
+        } else {
+            h_flex()
+                .size_full()
+                .child(
+                    div()
+                        .w(sidebar_width)
+                        .flex_none()
+                        .h_full()
+                        .border_r_1()
+                        .border_color(cx.theme().border)
+                        .child(sidebar),
+                )
+                .child(div().flex_1().min_w_0().h_full().child(content))
+                .into_any_element()
+        }
     }
 }
 

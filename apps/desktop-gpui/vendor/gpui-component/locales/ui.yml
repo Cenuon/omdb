@@ -17,6 +17,8 @@ Attachment:
 Calendar:
   week.0:
     en: Su
+    ja: "日"
+    ko: "일"
     pt-BR: "Do"
     ru: "Вс"
     zh-CN: 日
@@ -25,6 +27,8 @@ Calendar:
     it: Do
   week.1:
     en: Mo
+    ja: "月"
+    ko: "월"
     pt-BR: "Se"
     ru: "Пн"
     zh-CN: 一
@@ -33,6 +37,8 @@ Calendar:
     it: Lu
   week.2:
     en: Tu
+    ja: "火"
+    ko: "화"
     pt-BR: "Te"
     ru: "Вт"
     zh-CN: 二
@@ -41,6 +47,8 @@ Calendar:
     it: Ma
   week.3:
     en: We
+    ja: "水"
+    ko: "수"
     pt-BR: "Qa"
     ru: "Ср"
     zh-CN: 三
@@ -49,6 +57,8 @@ Calendar:
     it: Me
   week.4:
     en: Th
+    ja: "木"
+    ko: "목"
     pt-BR: "Qi"
     ru: "Чт"
     zh-CN: 四
@@ -57,6 +67,8 @@ Calendar:
     it: Gi
   week.5:
     en: Fr
+    ja: "金"
+    ko: "금"
     pt-BR: "Sx"
     ru: "Пт"
     zh-CN: 五
@@ -65,6 +77,8 @@ Calendar:
     it: Ve
   week.6:
     en: Sa
+    ja: "土"
+    ko: "토"
     pt-BR: "Sá"
     ru: "Сб"
     zh-CN: 六
@@ -73,6 +87,8 @@ Calendar:
     it: Sa
   month.January:
     en: January
+    ja: "1月"
+    ko: "1월"
     pt-BR: "Janeiro"
     ru: "Январь"
     zh-CN: 一月
@@ -81,6 +97,8 @@ Calendar:
     it: Gennaio
   month.February:
     en: February
+    ja: "2月"
+    ko: "2월"
     pt-BR: "Fevereiro"
     ru: "Февраль"
     zh-CN: 二月
@@ -89,6 +107,8 @@ Calendar:
     it: Febbraio
   month.March:
     en: March
+    ja: "3月"
+    ko: "3월"
     pt-BR: "Março"
     ru: "Март"
     zh-CN: 三月
@@ -97,6 +117,8 @@ Calendar:
     it: Marzo
   month.April:
     en: April
+    ja: "4月"
+    ko: "4월"
     pt-BR: "Abril"
     ru: "Апрель"
     zh-CN: 四月
@@ -105,6 +127,8 @@ Calendar:
     it: Aprile
   month.May:
     en: May
+    ja: "5月"
+    ko: "5월"
     pt-BR: "Maio"
     ru: "Май"
     zh-CN: 五月
@@ -113,6 +137,8 @@ Calendar:
     it: Maggio
   month.June:
     en: June
+    ja: "6月"
+    ko: "6월"
     pt-BR: "Junho"
     ru: "Июнь"
     zh-CN: 六月
@@ -121,6 +147,8 @@ Calendar:
     it: Giugno
   month.July:
     en: July
+    ja: "7月"
+    ko: "7월"
     pt-BR: "Julho"
     ru: "Июль"
     zh-CN: 七月
@@ -129,6 +157,8 @@ Calendar:
     it: Luglio
   month.August:
     en: August
+    ja: "8月"
+    ko: "8월"
     pt-BR: "Agosto"
     ru: "Август"
     zh-CN: 八月
@@ -137,6 +167,8 @@ Calendar:
     it: Agosto
   month.September:
     en: September
+    ja: "9月"
+    ko: "9월"
     pt-BR: "Setembro"
     ru: "Сентябрь"
     zh-CN: 九月
@@ -145,6 +177,8 @@ Calendar:
     it: Settembre
   month.October:
     en: October
+    ja: "10月"
+    ko: "10월"
     pt-BR: "Outubro"
     ru: "Октябрь"
     zh-CN: 十月
@@ -153,6 +187,8 @@ Calendar:
     it: Ottobre
   month.November:
     en: November
+    ja: "11月"
+    ko: "11월"
     pt-BR: "Novembro"
     ru: "Ноябрь"
     zh-CN: 十一月
@@ -161,6 +197,8 @@ Calendar:
     it: Novembre
   month.December:
     en: December
+    ja: "12月"
+    ko: "12월"
     pt-BR: "Dezembro"
     ru: "Декабрь"
     zh-CN: 十二月
@@ -170,6 +208,8 @@ Calendar:
 DatePicker:
   placeholder:
     en: "Select date"
+    ja: "日付を選択"
+    ko: "날짜 선택"
     pt-BR: "Escolha uma data"
     ru: "Выберите дату"
     zh-CN: 选择日期
@@ -178,6 +218,8 @@ DatePicker:
     it: "Seleziona data"
   time:
     en: Time
+    ja: "時間"
+    ko: "시간"
     pt-BR: "Hora"
     ru: "Время"
     zh-CN: 时间
@@ -187,6 +229,8 @@ DatePicker:
 Select:
   placeholder:
     en: "Please select"
+    ja: "選択してください"
+    ko: "선택하세요"
     pt-BR: "Escolha"
     ru: "Выберите"
     zh-CN: "请选择"
@@ -196,6 +240,8 @@ Select:
 ComboBox:
   placeholder:
     en: "Please select"
+    ja: "選択してください"
+    ko: "선택하세요"
     pt-BR: "Escolha"
     ru: "Выберите"
     zh-CN: "请选择"
@@ -204,6 +250,8 @@ ComboBox:
     it: Seleziona
   search_placeholder:
     en: "Search..."
+    ja: "検索..."
+    ko: "검색..."
     pt-BR: "Buscar…"
     ru: "Поиск…"
     zh-CN: "搜索..."
@@ -212,6 +260,8 @@ ComboBox:
     it: "Cerca..."
   empty:
     en: "No results"
+    ja: "結果なし"
+    ko: "결과 없음"
     pt-BR: "Nada encontrado"
     ru: "Ничего не найдено"
     zh-CN: "暂无数据"
@@ -221,6 +271,8 @@ ComboBox:
 DropdownButton:
   more_options:
     en: More options
+    ja: "その他のオプション"
+    ko: "추가 옵션"
     pt-BR: "Mais opções"
     ru: "Другие действия"
     zh-CN: 更多选项
@@ -335,6 +387,8 @@ ColorPicker:
 Dialog:
   ok:
     en: OK
+    ja: "OK"
+    ko: "확인"
     pt-BR: "OK"
     ru: "ОК"
     zh-CN: 确定
@@ -343,6 +397,8 @@ Dialog:
     it: OK
   cancel:
     en: Cancel
+    ja: "キャンセル"
+    ko: "취소"
     pt-BR: "Cancelar"
     ru: "Отмена"
     zh-CN: 取消
@@ -378,6 +434,8 @@ List:
 Input:
   Decrement:
     en: Decrement
+    ja: "減らす"
+    ko: "감소"
     pt-BR: "Diminuir"
     ru: "Уменьшить"
     zh-CN: 减少
@@ -385,6 +443,8 @@ Input:
     zh-TW: 減少
   Increment:
     en: Increment
+    ja: "増やす"
+    ko: "증가"
     pt-BR: "Aumentar"
     ru: "Увеличить"
     zh-CN: 增加
@@ -392,6 +452,8 @@ Input:
     zh-TW: 增加
   Replace:
     en: Replace
+    ja: "置換"
+    ko: "바꾸기"
     pt-BR: "Substituir"
     ru: "Заменить"
     zh-CN: 替换
@@ -399,6 +461,8 @@ Input:
     zh-TW: 取代
   Replace All:
     en: Replace All
+    ja: "すべて置換"
+    ko: "모두 바꾸기"
     pt-BR: "Substituir tudo"
     ru: "Заменить все"
     zh-CN: 全部替换
@@ -406,6 +470,8 @@ Input:
     zh-TW: 全部取代
   Clear:
     en: Clear
+    ja: "クリア"
+    ko: "지우기"
     pt-BR: "Limpar"
     ru: "Очистить"
     zh-CN: 清除
@@ -413,6 +479,8 @@ Input:
     zh-TW: 清除
   Cut:
     en: Cut
+    ja: "切り取り"
+    ko: "잘라내기"
     pt-BR: "Recortar"
     ru: "Вырезать"
     zh-CN: 剪切
@@ -420,6 +488,8 @@ Input:
     zh-TW: 剪下
   Copy:
     en: Copy
+    ja: "コピー"
+    ko: "복사"
     pt-BR: "Copiar"
     ru: "Скопировать"
     zh-CN: 复制
@@ -427,6 +497,8 @@ Input:
     zh-TW: 複製
   Paste:
     en: Paste
+    ja: "貼り付け"
+    ko: "붙여넣기"
     pt-BR: "Colar"
     ru: "Вставить"
     zh-CN: 粘贴
@@ -434,6 +506,8 @@ Input:
     zh-TW: 貼上
   Select All:
     en: Select All
+    ja: "すべて選択"
+    ko: "모두 선택"
     pt-BR: "Selecionar tudo"
     ru: "Выбрать все"
     zh-CN: 全选
@@ -441,6 +515,8 @@ Input:
     zh-TW: 全選
   Go to Definition:
     en: Go to Definition
+    ja: "定義へ移動"
+    ko: "정의로 이동"
     pt-BR: "Ir para a definição"
     ru: "Перейти к определению"
     zh-CN: 跳转到定义
@@ -448,6 +524,8 @@ Input:
     zh-TW: 前往定義
   Show Code Actions:
     en: Show Code Actions
+    ja: "コードアクションを表示"
+    ko: "코드 작업 표시"
     pt-BR: "Mostrar ações de código"
     ru: "Показать действия с кодом"
     zh-CN: 显示代码操作
@@ -455,6 +533,8 @@ Input:
     zh-TW: 顯示程式碼動作
   Show Password:
     en: Show password
+    ja: "パスワードを表示"
+    ko: "비밀번호 표시"
     pt-BR: "Mostrar senha"
     ru: "Показать пароль"
     zh-CN: 显示密码
@@ -462,6 +542,8 @@ Input:
     zh-TW: 顯示密碼
   Hide Password:
     en: Hide password
+    ja: "パスワードを隠す"
+    ko: "비밀번호 숨기기"
     pt-BR: "Esconder senha"
     ru: "Скрыть пароль"
     zh-CN: 隐藏密码

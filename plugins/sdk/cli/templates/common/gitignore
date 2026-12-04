@@ -1,5 +1,5 @@
 /dist/
-/.dbx-dev/
-.dbx-repository-signing-key.env
+/.omdb-dev/
+.omdb-repository-signing-key.env
 .DS_Store
 *.log

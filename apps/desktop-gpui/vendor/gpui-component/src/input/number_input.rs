@@ -1,7 +1,7 @@
 use crate::theme::ActiveTheme;
 use gpui::{
     AnyElement, App, Entity, FocusHandle, Focusable, InteractiveElement as _,
-    StatefulInteractiveElement as _, Window, div, px,
+    StatefulInteractiveElement as _, Window, div,
 };
 use gpui::{
     IntoElement, ParentElement, RenderOnce, SharedString, StyleRefinement, Styled, TextAlign,
@@ -136,11 +136,7 @@ impl RenderOnce for NumberInput {
         let button_size = self.size;
         // The buttons sit inside the 1px frame, so their corners are a pixel
         // tighter than the frame's, or they paint over its inner curve.
-        let button_radius = if self.appearance {
-            (cx.theme().radius - px(1.)).max(px(0.))
-        } else {
-            cx.theme().radius
-        };
+        let button_radius = cx.theme().radius;
         let base_state = self.state.clone();
         let content = BaseNumberInput::new(&base_state)
             .disabled(self.disabled)

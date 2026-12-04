@@ -3,7 +3,7 @@ use crate::{
     scroll::ScrollbarMode, sheet::SheetSettings,
 };
 use gpui::{
-    App, Global, Hsla, IsZero as _, Pixels, SharedString, Window, WindowAppearance,
+    App, Global, Hsla, Pixels, SharedString, Window, WindowAppearance,
     prelude::FluentBuilder as _, px,
 };
 pub use gpui_base::{
@@ -59,6 +59,7 @@ fn default_true() -> bool {
 /// The radius that rounds a shape as far as its own size allows, giving a
 /// circle or a pill. Any value past half the shorter side is clamped by the
 /// renderer, so this is simply "as round as it goes".
+#[allow(dead_code)] // only the theme tests still name the historical pill radius
 const RADIUS_FULL: Pixels = px(9999.);
 
 /// How long a chart's data takes to draw in the first time it is painted.
@@ -420,38 +421,50 @@ impl Theme {
             .with_motion(scrollbar_motion(self.scrollbar_mode))
             .with_styles(
                 gpui_base::ScrollbarStyles::default()
-                    .track(|style| style.bg(self.scrollbar))
-                    .track_hover(|style| style.bg(self.scrollbar))
-                    .track_active(|style| style.bg(self.scrollbar).border_color(self.border))
+                    // omdb patch: overlay bars, not a painted gutter. The
+                    // track stays transparent in every state; only the thumb
+                    // shows, inset from the edge like the platform's own.
+                    .track(|style| style.bg(gpui::transparent_black()))
+                    .track_hover(|style| style.bg(gpui::transparent_black()))
+                    .track_active(|style| style.bg(gpui::transparent_black()))
                     .thumb(|style| {
                         style
                             .bg(self.tokens.scrollbar_thumb)
-                            .radius(self.radius)
+                            .radius(gpui::px(3.))
                             .when(gpui_base::is_mobile(), |style| {
                                 style
                                     .width(MOBILE_SCROLLBAR_THUMB_WIDTH)
                                     .inset(MOBILE_SCROLLBAR_THUMB_INSET)
-                                    .radius(RADIUS_FULL)
+                                    .radius(self.radius)
+                            })
+                            .when(!gpui_base::is_mobile(), |style| {
+                                style.width(gpui::px(6.)).inset(gpui::px(2.))
                             })
                     })
                     .thumb_hover(|style| {
                         style
                             .bg(self.tokens.scrollbar_thumb_hover)
-                            .radius(self.radius)
+                            .radius(gpui::px(3.))
                             .when(gpui_base::is_mobile(), |style| {
                                 style
                                     .width(SCROLLBAR_THUMB_HOVER_WIDTH)
                                     .inset(SCROLLBAR_THUMB_INSET)
                             })
+                            .when(!gpui_base::is_mobile(), |style| {
+                                style.width(gpui::px(8.)).inset(gpui::px(1.))
+                            })
                     })
                     .thumb_active(|style| {
                         style
                             .bg(self.tokens.scrollbar_thumb_hover)
-                            .radius(self.radius)
+                            .radius(gpui::px(3.))
                             .when(gpui_base::is_mobile(), |style| {
                                 style
                                     .width(SCROLLBAR_THUMB_ACTIVE_WIDTH)
                                     .inset(SCROLLBAR_THUMB_INSET)
+                            })
+                            .when(!gpui_base::is_mobile(), |style| {
+                                style.width(gpui::px(8.)).inset(gpui::px(1.))
                             })
                     }),
             );
@@ -555,11 +568,9 @@ impl Theme {
     /// [`gpui::Styled::rounded_full`], or reach for
     /// [`crate::ThemeStyled::rounded_full_style`] when styling an element.
     pub fn radius_full(&self) -> Pixels {
-        if self.radius.is_zero() {
-            px(0.)
-        } else {
-            RADIUS_FULL
-        }
+        // One radius governs the whole UI, including shapes that used to be
+        // pills or circles. A zero radius still squares everything off.
+        self.radius
     }
 
     /// Returns the next surface radius above the existing `xl` theme tier.
@@ -567,26 +578,26 @@ impl Theme {
     /// Larger surface tiers derive from the same application-controlled base
     /// radius, so adjusting or squaring the theme updates every tier together.
     pub fn radius_2xl(&self) -> Pixels {
-        self.radius * 2.5
+        self.radius
     }
 
     /// Returns the surface radius above [`Self::radius_2xl`].
     pub fn radius_3xl(&self) -> Pixels {
-        self.radius * 3.
+        self.radius
     }
 
     /// Returns the surface radius above [`Self::radius_3xl`].
     pub fn radius_4xl(&self) -> Pixels {
-        self.radius * 3.5
+        self.radius
     }
 
     pub fn radius_tokens(&self) -> RadiusTokens {
         let mut radius = RadiusTokens::default();
         radius.none = px(0.);
-        radius.sm = self.radius / 2.;
+        radius.sm = self.radius;
         radius.md = self.radius;
         radius.lg = self.radius_lg;
-        radius.xl = self.radius * 2.;
+        radius.xl = self.radius;
         radius.full = self.radius_full();
         radius
     }

@@ -240,46 +240,46 @@ impl SettingPage {
         v_flex()
             .id(ix)
             .size_full()
+            // One compact row like the new-connection picker's content header:
+            // the page title, its description trailing it on the same line.
             .child(
-                v_flex()
-                    .p_4()
-                    .gap_3()
+                h_flex()
+                    .w_full()
+                    .h_9()
+                    .flex_none()
+                    .items_center()
+                    .gap_2()
+                    .px_3()
                     .border_b_1()
                     .border_color(cx.theme().border)
                     .refine_style(&self.header_style)
-                    .child(
-                        h_flex()
-                            .justify_between()
-                            .child(
-                                h_flex()
-                                    .gap_1()
-                                    .child(self.title.clone())
-                                    .when_some(self.title_suffix.clone(), |this, suffix| {
-                                        this.child(suffix(window, cx))
-                                    }),
-                            )
-                            .when(self.is_resettable(&query, cx), |this| {
-                                this.child(
-                                    Button::new("reset")
-                                        .icon(IconName::Undo2)
-                                        .ghost()
-                                        .small()
-                                        .tooltip(t!("Settings.Reset All"))
-                                        .on_click({
-                                            let page = self.clone();
-                                            let query = query.clone();
-                                            move |_, window, cx| {
-                                                page.reset_all(&query, window, cx);
-                                            }
-                                        }),
-                                )
-                            }),
-                    )
+                    .child(Label::new(self.title.clone()).text_sm())
+                    .when_some(self.title_suffix.clone(), |this, suffix| {
+                        this.child(suffix(window, cx))
+                    })
                     .when_some(self.description.clone(), |this, description| {
                         this.child(
-                            Label::new(description)
-                                .text_sm()
-                                .text_color(cx.theme().muted_foreground),
+                            div().min_w_0().truncate().child(
+                                Label::new(description)
+                                    .text_xs()
+                                    .text_color(cx.theme().muted_foreground),
+                            ),
+                        )
+                    })
+                    .when(self.is_resettable(&query, cx), |this| {
+                        this.child(
+                            Button::new("reset")
+                                .icon(IconName::Undo2)
+                                .ghost()
+                                .small()
+                                .tooltip(t!("Settings.Reset All"))
+                                .on_click({
+                                    let page = self.clone();
+                                    let query = query.clone();
+                                    move |_, window, cx| {
+                                        page.reset_all(&query, window, cx);
+                                    }
+                                }),
                         )
                     }),
             )
@@ -300,8 +300,8 @@ impl SettingPage {
                                 // so focus rings can extend beyond the group's edges.
                                 div()
                                     .w_full()
-                                    .px_4()
-                                    .child(group.py_4().render(
+                                    .px_3()
+                                    .child(group.py_3().render(
                                         &query,
                                         &options.with_page_ix(ix).with_group_ix(group_ix),
                                         window,

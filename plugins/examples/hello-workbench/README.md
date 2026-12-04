@@ -1,18 +1,18 @@
-# DBX Hello Workbench plugin
+# Omdb Hello Workbench plugin
 
 This example exercises the complete manifest v1 path instead of mocking a contribution preview:
 
-- native Rust sidecar built with `dbx-plugin-sdk`;
+- native Rust sidecar built with `omdb-plugin-sdk`;
 - protocol handshake and concurrent JSON-RPC requests;
 - saved `connection-provider` with common/config/secret field bindings;
 - test, connect, and disconnect lifecycle;
 - per-connection backend registry;
 - asynchronous connection/progress events;
-- sandboxed workbench UI using `window.dbxPlugin`;
+- sandboxed workbench UI using `window.omdbPlugin`;
 - declarative AI recommendation chips for the active workbench resource;
-- workbench-to-sidecar RPC plus a read-only filesystem contribution rendered by DBX's host-owned file manager;
-- `mcp/tools` / `mcp/call` tools for the built-in DBX AI assistant: `hello_greet` is declared read-only, `hello_set_greeting` changes state and therefore asks the user first;
-- unsigned `.dbxp` candidate packaging plus separate repository signing;
+- workbench-to-sidecar RPC plus a read-only filesystem contribution rendered by Omdb's host-owned file manager;
+- `mcp/tools` / `mcp/call` tools for the built-in Omdb AI assistant: `hello_greet` is declared read-only, `hello_set_greeting` changes state and therefore asks the user first;
+- unsigned `.omdbp` candidate packaging plus separate repository signing;
 - automated install-to-uninstall smoke runner.
 
 ## Files
@@ -29,11 +29,11 @@ hello-workbench/
 └── smoke.mjs              # package + lifecycle smoke test
 ```
 
-The reusable smoke executables live at `crates/dbx-core/examples/plugin_package_smoke.rs` (package lifecycle) and `crates/dbx-core/examples/plugin_ai_tools_smoke.rs` (AI tool discovery and calls through the host) so they share DBX's workspace lockfile and dependency patches.
+The reusable smoke executables live at `crates/omdb-core/examples/plugin_package_smoke.rs` (package lifecycle) and `crates/omdb-core/examples/plugin_ai_tools_smoke.rs` (AI tool discovery and calls through the host) so they share Omdb's workspace lockfile and dependency patches.
 
 ## Build an unsigned development package
 
-From the DBX repository root:
+From the Omdb repository root:
 
 ```bash
 node plugins/examples/hello-workbench/package.mjs
@@ -43,17 +43,17 @@ The package is written to:
 
 ```text
 plugins/examples/hello-workbench/dist/
-  dbx.example.hello-1.0.0-<target>.dbxp
-  dbx.example.hello-1.0.0-<target>.artifact.json
+  omdb.example.hello-1.0.0-<target>.omdbp
+  omdb.example.hello-1.0.0-<target>.artifact.json
 ```
 
 The `.artifact.json` file contains the target, candidate URL, package SHA-256, and size used by review and multi-platform release aggregation. It intentionally contains no `signingKeyId`.
 
-In DBX, open **Plugin Center**, enable **Allow unsigned development package**, and install the `.dbxp`.
+In Omdb, open **Plugin Center**, enable **Allow unsigned development package**, and install the `.omdbp`.
 
 ## Use the example
 
-1. Select **DBX Hello Workbench** in the plugin center.
+1. Select **Omdb Hello Workbench** in the plugin center.
 2. Create a **Hello connection**.
 3. Fill the host, port, greeting, and optional example token.
 4. Click **Test**.
@@ -93,30 +93,30 @@ To reuse an already-built package:
 
 ```bash
 node plugins/examples/hello-workbench/smoke.mjs \
-  plugins/examples/hello-workbench/dist/dbx.example.hello-1.0.0-darwin-arm64.dbxp
+  plugins/examples/hello-workbench/dist/omdb.example.hello-1.0.0-darwin-arm64.omdbp
 ```
 
 To verify a repository-signed package with marketplace policy, provide the trusted repository public keys:
 
 ```bash
-DBX_PLUGIN_SMOKE_TRUSTED_KEYS_JSON='{"example-repository":"BASE64_32_BYTE_ED25519_PUBLIC_KEY"}' \
+OMDB_PLUGIN_SMOKE_TRUSTED_KEYS_JSON='{"example-repository":"BASE64_32_BYTE_ED25519_PUBLIC_KEY"}' \
 node plugins/examples/hello-workbench/smoke.mjs \
-  plugins/examples/hello-workbench/dist/dbx.example.hello-1.0.0-darwin-arm64.signed.dbxp
+  plugins/examples/hello-workbench/dist/omdb.example.hello-1.0.0-darwin-arm64.signed.omdbp
 ```
 
 ## Sign as a custom repository operator
 
-Official plugin authors skip this section because DBX Store signs approved candidates. To exercise the custom-repository flow, generate or load a repository key and sign the already-built candidate:
+Official plugin authors skip this section because Omdb Store signs approved candidates. To exercise the custom-repository flow, generate or load a repository key and sign the already-built candidate:
 
 ```bash
-dbx-plugin keygen example-repository
-source .dbx-repository-signing-key.env
+omdb-plugin keygen example-repository
+source .omdb-repository-signing-key.env
 node plugins/examples/hello-workbench/repository-sign.mjs
 ```
 
-The script writes a `.signed.dbxp`, creates final artifact metadata containing `signingKeyId`, and refreshes the example catalog entry. Add the corresponding Base64 public key under **Plugin Center → Custom repository trust** before installing from that catalog.
+The script writes a `.signed.omdbp`, creates final artifact metadata containing `signingKeyId`, and refreshes the example catalog entry. Add the corresponding Base64 public key under **Plugin Center → Custom repository trust** before installing from that catalog.
 
-Do not put the private seed in the repository or package. Distribute the repository public key through a channel independent from the `.dbxp` download.
+Do not put the private seed in the repository or package. Distribute the repository public key through a channel independent from the `.omdbp` download.
 
 Run the complete temporary-key flow without modifying the example catalog:
 
@@ -126,23 +126,23 @@ node plugins/examples/hello-workbench/repository-smoke.mjs
 
 This builds an unsigned candidate, generates an ephemeral repository key outside the workspace, signs the reviewed candidate, installs it with strict signature policy, exercises assets/actions/connections/filesystem/events, uninstalls it, and removes temporary keys and Cargo targets.
 
-Set `DBX_PLUGIN_OUTPUT_DIR` when automation should place candidate outputs outside the example `dist/` directory.
+Set `OMDB_PLUGIN_OUTPUT_DIR` when automation should place candidate outputs outside the example `dist/` directory.
 
 ## Connection request shape
 
-The backend lifecycle receives the hydrated connection and the final DBX transport endpoint:
+The backend lifecycle receives the hydrated connection and the final Omdb transport endpoint:
 
 ```json
 {
   "provider": {
-    "id": "dbx.example.hello.connection",
+    "id": "omdb.example.hello.connection",
     "databaseType": "hello"
   },
   "connection": {
     "id": "saved-connection-id",
     "db_type": "plugin",
-    "plugin_id": "dbx.example.hello",
-    "plugin_connection_provider": "dbx.example.hello.connection",
+    "plugin_id": "omdb.example.hello",
+    "plugin_connection_provider": "omdb.example.hello.connection",
     "plugin_connection_type": "hello",
     "external_config": {
       "greeting": "Hello"
@@ -163,7 +163,7 @@ The workbench context is intentionally smaller:
 ```json
 {
   "connectionId": "saved-connection-id",
-  "providerId": "dbx.example.hello.connection",
+  "providerId": "omdb.example.hello.connection",
   "connectionType": "hello"
 }
 ```
@@ -171,5 +171,5 @@ The workbench context is intentionally smaller:
 ## Adapt it for a real plugin
 
 - SSH/SFTP: switch to `stdio-framed`, keep PTY/SFTP sessions in a backend registry, and use binary channels for terminal/transfer data.
-- OpenDAL: keep credentials in the connection provider, implement filesystem methods in the backend, and let DBX own generic file-manager UI.
-- Other tools: add contributions rather than adding a new DBX database enum variant or importing plugin Vue code into the main window.
+- OpenDAL: keep credentials in the connection provider, implement filesystem methods in the backend, and let Omdb own generic file-manager UI.
+- Other tools: add contributions rather than adding a new Omdb database enum variant or importing plugin Vue code into the main window.

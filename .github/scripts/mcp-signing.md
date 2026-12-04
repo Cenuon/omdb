@@ -4,7 +4,7 @@
 
 `sign-mcp-macos.mjs` imports that identity into a unique temporary keychain with a random password. Only the imported key receives the CI signing access settings. The helper restores the entire original user keychain search list, deletes only its temporary keychain, and removes the PKCS12 material on success, error or handled interruption. Cleanup errors fail the release. Like other process cleanup, this cannot run after SIGKILL or loss of the runner; use disposable CI runners for release signing.
 
-The dedicated identifier is `com.dbx.app.mcp`. Its designated requirement binds the identifier to Apple's anchor, the Developer ID intermediate and Application certificate markers, and the configured Team ID. It follows Apple's Developer ID requirement generation and intentionally contains neither a build hash nor an individual certificate fingerprint. Renewal or rotation to another valid Developer ID Application certificate for the same team preserves that identity; update the configured signing identity when its name or fingerprint changes. A different team requires an explicit identity migration and renewed user authorization.
+The dedicated identifier is `com.omdb.app.mcp`. Its designated requirement binds the identifier to Apple's anchor, the Developer ID intermediate and Application certificate markers, and the configured Team ID. It follows Apple's Developer ID requirement generation and intentionally contains neither a build hash nor an individual certificate fingerprint. Renewal or rotation to another valid Developer ID Application certificate for the same team preserves that identity; update the configured signing identity when its name or fingerprint changes. A different team requires an explicit identity migration and renewed user authorization.
 
 Signing requires a secure timestamp (`--timestamp`). An unavailable timestamp service, expired signing identity, missing credentials, incorrect team/identifier, weaker designated requirement, or invalid signature blocks publication. There is no ad-hoc fallback. Verification checks all architectures with `--strict` and the expected certificate requirement, as well as the embedded identifier, team, timestamp and designated requirement.
 
@@ -22,7 +22,7 @@ For a native check, use a disposable macOS runner with Xcode command-line tools,
 bash .github/scripts/test-mcp-signing-macos.sh
 ```
 
-The bounded probe compiles two distinct inert executables for each architecture, signs them with the production helper, checks the second against the first's requirement, verifies archive preservation, rejects tampering/ad-hoc signatures, and compares the keychain search list before/after. It never executes those binaries or reads any DBX secret-store item. A real Developer ID release and a consenting user's Keychain upgrade check remain separate release validation; no production credentials are required for the Linux regression tests.
+The bounded probe compiles two distinct inert executables for each architecture, signs them with the production helper, checks the second against the first's requirement, verifies archive preservation, rejects tampering/ad-hoc signatures, and compares the keychain search list before/after. It never executes those binaries or reads any Omdb secret-store item. A real Developer ID release and a consenting user's Keychain upgrade check remain separate release validation; no production credentials are required for the Linux regression tests.
 
 ## Apple references
 

@@ -1,7 +1,10 @@
-//! OMDBX desktop, Rust + GPUI, styled with GPUI Kit.
-//! Talks to the existing `dbx-web` sidecar over HTTP so all connection and query
-//! logic is shared with the Electron build.
+#![recursion_limit = "512"]
 
+//! omdb (Oh My Database) desktop, Rust + GPUI, styled with GPUI Kit.
+//! Runs `omdb-core` inside this process; the same storage and connection
+//! machinery as the Tauri build, without a localhost sidecar.
+
+use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -17,19 +20,20 @@ use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::date_picker::{
     DatePicker, DatePickerEvent, DatePickerState, DateTime,
 };
+use gpui_kit::component::color_picker::ColorPickerState;
 use gpui_kit::component::time_field::{
     TimeField, TimeFieldEvent, TimeFieldState, TimePrecision,
 };
-use gpui_kit::component::input::{Editor, EditorState, Input, InputEvent, InputState, Enter, IndentInline, MoveDown, MoveUp};
+use gpui_kit::component::input::{EditorState, Input, InputEditsEvent, InputEvent, InputState, Enter, IndentInline, MoveDown, MoveUp};
 use gpui_kit::component::menu::{ContextMenuExt, DropdownMenu, PopupMenu, PopupMenuItem};
-use gpui_kit::component::popover::Popover;
 use gpui_kit::component::Selectable;
 use gpui_kit::component::table::{Column, DataTable, TableDelegate, TableEvent, TableState};
+use gpui_kit::component::ThemeStyled as _;
 use gpui_kit::component::{
-    h_flex, v_flex, ActiveTheme, Icon, IconName, Sizable, Theme, ThemeMode, TitleBar,
+    h_flex, v_flex, ActiveTheme, Icon, IconName, Sizable, TitleBar,
 };
 use gpui_kit::assets::IconName as AssetIcon;
-use gpui_kit::base::{h_resizable, resizable_panel, ElementExt, ResizeHandleRenderer};
+use gpui_kit::base::{resizable_panel, ElementExt};
 use gpui_kit::prelude::*;
 use gpui_kit::Focusable;
 use gpui_kit::{
@@ -40,21 +44,37 @@ use gpui_kit::{
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-gpui_kit::actions!(omdbx, [RefreshConnections, NewQuery, ConfirmTab, ConfirmEnter, SuggestUp, SuggestDown]);
+gpui_kit::actions!(omdb, [RefreshConnections, NewQuery, RunQuery, OpenSettings, OpenKeymap, OpenThemeSettings, ConfirmTab, ConfirmEnter, SuggestUp, SuggestDown, UserAdminEdit, UserAdminCreate, UserAdminDuplicate]);
 
 #[macro_use]
 mod actions;
+mod api;
+mod approval;
 mod backend;
+mod connection_form;
 mod connections;
+mod fonts;
 mod grid;
+mod keymap;
+mod mcp;
+mod sql_completion;
+mod theme;
 mod ui;
 mod views;
+
+// One tooltip style, reachable from every module that does `use crate::*`.
+pub(crate) use ui::strings::{tr, trf};
+pub(crate) use ui::tooltip::{WithNativeTooltip as _, WithTooltip};
 
 use grid::GridDelegate;
 use ui::menu::app_menu;
 
 use backend::API;
 const ROW_LIMIT: usize = 1000;
+/// Tables open one page at a time. A page of a wide table (large JSON/TEXT
+/// columns) can be tens of megabytes even though the row count is small, so the
+/// browser starts at 100 and lets the pager raise it deliberately.
+const TABLE_PAGE_SIZE: usize = 100;
 
 const GRID_ZOOM_LEVELS: &[(&str, f32)] = &[
     ("50%", 0.5),
@@ -70,59 +90,285 @@ const GRID_ZOOM_LEVELS: &[(&str, f32)] = &[
     ("500%", 5.0),
 ];
 
-const SUPPORTED_LANGUAGES: [(&str, &str); 7] = [
+const SUPPORTED_LANGUAGES: [(&str, &str); 6] = [
+    ("system", "系统默认"),
     ("zh-CN", "简体中文"),
-    ("zh-TW", "繁體中文（台灣）"),
-    ("zh-HK", "繁體中文（香港）"),
     ("en", "English"),
-    ("pt-BR", "Português (Brasil)"),
+    ("ja", "日本語"),
     ("ru", "Русский"),
-    ("it", "Italiano"),
+    ("ko", "한국어"),
 ];
 
+/// The language to start in when nothing has been chosen: the system's own,
+/// mapped onto the locales this app ships. Reading `AppleLanguages` is the only
+/// answer that is right for a GUI process, whose `LANG` is whatever the shell
+/// that launched it happened to export.
+fn system_language() -> String {
+    let raw = std::process::Command::new("defaults")
+        .args(["read", "-g", "AppleLanguages"])
+        .output()
+        .ok()
+        .filter(|output| output.status.success())
+        .and_then(|output| String::from_utf8(output.stdout).ok())
+        .unwrap_or_default();
+    let preferred = raw
+        .lines()
+        .map(|line| line.trim().trim_matches(|c| c == '"' || c == ',' || c == '(' || c == ')'))
+        .find(|line| !line.is_empty())
+        .map(str::to_string)
+        .or_else(|| std::env::var("LANG").ok());
+    match preferred {
+        Some(tag) => match_language(&tag),
+        None => "en".to_string(),
+    }
+}
+
+/// Map a BCP-47-ish tag onto a locale the app has strings for.
+fn match_language(tag: &str) -> String {
+    let tag = tag.replace('_', "-");
+    let lower = tag.to_lowercase();
+    let exact = SUPPORTED_LANGUAGES
+        .iter()
+        .find(|(code, _)| *code != "system" && code.eq_ignore_ascii_case(&tag));
+    if let Some((code, _)) = exact {
+        return (*code).to_string();
+    }
+    if lower.starts_with("zh") {
+        return "zh-CN".to_string();
+    }
+    for code in ["en", "ja", "ru", "ko"] {
+        if lower.starts_with(code) {
+            return code.to_string();
+        }
+    }
+    "en".to_string()
+}
+
 fn default_language() -> String {
-    "zh-CN".to_string()
+    "system".to_string()
+}
+
+/// Turn the stored choice into the concrete locale the UI runs in.
+fn resolved_language(choice: &str) -> String {
+    if choice == "system" {
+        system_language()
+    } else if SUPPORTED_LANGUAGES.iter().any(|(code, _)| *code == choice) {
+        choice.to_string()
+    } else {
+        system_language()
+    }
 }
 
 #[derive(Deserialize)]
 struct AppSettings {
     #[serde(default = "default_language")]
     language: String,
+    #[serde(default)]
+    theme: theme::ThemeChoice,
+    /// The name of an imported theme, when the user picked one of those instead
+    /// of one of the four built-in choices. Both are kept, so switching back to
+    /// a choice does not forget which theme file they were using.
+    #[serde(default)]
+    theme_name: Option<String>,
+    #[serde(default = "default_ui_font_family")]
+    ui_font_family: String,
+    #[serde(default = "default_ui_font_size")]
+    ui_font_size: f32,
+    #[serde(default = "default_data_font_family")]
+    data_font_family: String,
+    #[serde(default = "default_data_font_size")]
+    data_font_size: f32,
+    #[serde(default = "default_query_font_family")]
+    query_font_family: String,
+    #[serde(default = "default_query_font_size")]
+    query_font_size: f32,
+    /// Interface zoom, 1.0 = 100%. The three font sizes above stay as typed;
+    /// this scales them and every rem-derived dimension together.
+    #[serde(default = "default_ui_zoom")]
+    ui_zoom: f32,
+    /// Whether the data grid draws each column's type under its name.
+    #[serde(default = "default_true")]
+    grid_show_types: bool,
+    /// Whether the data grid draws the column comment as a second line.
+    #[serde(default = "default_true")]
+    show_comments: bool,
+    /// Data grid zoom, shared by every table and kept across restarts.
+    #[serde(default = "default_grid_zoom")]
+    grid_zoom: f32,
+    /// Default connect timeout for new connections that inherit the global value.
+    #[serde(default = "default_global_connect_timeout_secs")]
+    global_connect_timeout_secs: u64,
+    /// Default query timeout for new connections that inherit the global value.
+    #[serde(default = "default_global_query_timeout_secs")]
+    global_query_timeout_secs: u64,
+}
+
+fn default_global_connect_timeout_secs() -> u64 {
+    10
+}
+
+fn default_global_query_timeout_secs() -> u64 {
+    30
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn default_grid_zoom() -> f32 {
+    1.0
+}
+
+fn default_ui_zoom() -> f32 {
+    1.0
+}
+
+fn default_ui_font_family() -> String {
+    fonts::DEFAULT_UI_FAMILY.to_string()
+}
+
+fn default_data_font_family() -> String {
+    fonts::DEFAULT_DATA_FAMILY.to_string()
+}
+
+fn default_query_font_family() -> String {
+    fonts::DEFAULT_QUERY_FAMILY.to_string()
+}
+
+fn default_ui_font_size() -> f32 {
+    fonts::DEFAULT_UI_SIZE
+}
+
+fn default_data_font_size() -> f32 {
+    fonts::DEFAULT_DATA_SIZE
+}
+
+fn default_query_font_size() -> f32 {
+    fonts::DEFAULT_QUERY_SIZE
+}
+
+impl AppSettings {
+    fn fonts(&self) -> fonts::Fonts {
+        fonts::Fonts {
+            ui_family: self.ui_font_family.clone().into(),
+            ui_size: self.ui_font_size,
+            data_family: self.data_font_family.clone().into(),
+            data_size: self.data_font_size,
+            query_family: self.query_font_family.clone().into(),
+            query_size: self.query_font_size,
+            ui_zoom: self.ui_zoom,
+        }
+        .sanitized()
+    }
 }
 
 fn settings_path() -> Option<PathBuf> {
     let home = std::env::var_os("HOME")?;
-    Some(PathBuf::from(home).join("Library/Application Support/omdbx-gpui/settings.json"))
+    Some(PathBuf::from(home).join("Library/Application Support/Omdb/settings.json"))
 }
 
-fn load_language() -> String {
-    let Some(text) = settings_path().and_then(|path| std::fs::read_to_string(path).ok()) else {
-        return default_language();
-    };
-    let settings: AppSettings = serde_json::from_str(&text).unwrap_or(AppSettings {
+fn load_settings() -> AppSettings {
+    let fallback = AppSettings {
         language: default_language(),
-    });
+        theme: theme::ThemeChoice::default(),
+        theme_name: None,
+        ui_font_family: default_ui_font_family(),
+        ui_font_size: default_ui_font_size(),
+        data_font_family: default_data_font_family(),
+        data_font_size: default_data_font_size(),
+        query_font_family: default_query_font_family(),
+        query_font_size: default_query_font_size(),
+        ui_zoom: default_ui_zoom(),
+        grid_show_types: true,
+        show_comments: true,
+        grid_zoom: 1.0,
+        global_connect_timeout_secs: default_global_connect_timeout_secs(),
+        global_query_timeout_secs: default_global_query_timeout_secs(),
+    };
+    let Some(text) = settings_path().and_then(|path| std::fs::read_to_string(path).ok()) else {
+        return fallback;
+    };
+    let mut settings: AppSettings = serde_json::from_str(&text).unwrap_or(fallback);
+    // The built-in palettes used to be called "DBDelve …"; a saved name from
+    // then is rewritten now that lookups use the Omdb spelling.
+    if let Some(name) = settings.theme_name.as_deref() {
+        if theme::find(name).is_none() {
+            let renamed = theme::canonical_name(name);
+            if theme::find(&renamed).is_some() {
+                settings.theme_name = Some(renamed);
+            }
+        }
+    }
     if SUPPORTED_LANGUAGES
         .iter()
         .any(|(code, _)| *code == settings.language)
     {
-        settings.language
+        settings
     } else {
-        default_language()
+        AppSettings {
+            language: "system".to_string(),
+            ..settings
+        }
     }
 }
 
-fn save_language(language: &str) {
+fn load_language() -> String {
+    resolved_language(&load_settings().language)
+}
+
+fn save_settings(
+    language: &str,
+    theme: theme::ThemeChoice,
+    theme_name: Option<&str>,
+    fonts: &fonts::Fonts,
+    grid_show_types: bool,
+    show_comments: bool,
+    grid_zoom: f32,
+) {
     let Some(path) = settings_path() else {
         return;
     };
     if let Some(parent) = path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
+    let existing = load_settings();
     let _ = std::fs::write(
         path,
-        serde_json::to_string_pretty(&json!({ "language": language })).unwrap_or_default(),
+        serde_json::to_string_pretty(&json!({
+            "language": language,
+            "theme": theme,
+            "theme_name": theme_name,
+            "ui_font_family": fonts.ui_family.to_string(),
+            "ui_font_size": fonts.ui_size,
+            "data_font_family": fonts.data_family.to_string(),
+            "data_font_size": fonts.data_size,
+            "query_font_family": fonts.query_family.to_string(),
+            "query_font_size": fonts.query_size,
+            "ui_zoom": fonts.ui_zoom,
+            "grid_show_types": grid_show_types,
+            "show_comments": show_comments,
+            "grid_zoom": grid_zoom,
+            "global_connect_timeout_secs": existing.global_connect_timeout_secs,
+            "global_query_timeout_secs": existing.global_query_timeout_secs,
+        }))
+        .unwrap_or_default(),
     );
+}
+
+fn save_global_timeouts(connect_timeout_secs: u64, query_timeout_secs: u64) {
+    let Some(path) = settings_path() else {
+        return;
+    };
+    let mut value: serde_json::Value = std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_else(|| json!({}));
+    value["global_connect_timeout_secs"] = json!(connect_timeout_secs);
+    value["global_query_timeout_secs"] = json!(query_timeout_secs);
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let _ = std::fs::write(path, serde_json::to_string_pretty(&value).unwrap_or_default());
 }
 
 fn date_picker_format(language: &str, with_time: bool) -> String {
@@ -139,67 +385,53 @@ fn date_picker_format(language: &str, with_time: bool) -> String {
     }
 }
 
-/// Upper bound for a whole-table export; the sidecar keeps the rest of the
+/// Upper bound for a whole-table export; the backend keeps the rest of the
 /// table out of the response.
 const EXPORT_MAX_ROWS: usize = 1_000_000;
 
-// ---------------------------------------------------------------- http
-
-fn agent() -> ureq::Agent {
-    // localhost must never go through the user's HTTP proxy, and a hung sidecar
-    // should not freeze the UI thread.
-    ureq::AgentBuilder::new()
-        .try_proxy_from_env(false)
-        .timeout_connect(Duration::from_secs(2))
-        .timeout_read(Duration::from_secs(10))
-        .build()
-}
+// ---------------------------------------------------------------- backend
 
 fn get_json(url: &str) -> Result<serde_json::Value, String> {
-    let body = agent()
-        .get(url)
-        .call()
-        .map_err(|error| error.to_string())?
-        .into_string()
-        .map_err(|error| error.to_string())?;
-    serde_json::from_str(&body).map_err(|error| error.to_string())
-}
-
-fn backend_error_message(body: &str, status: u16) -> String {
-    if let Ok(value) = serde_json::from_str::<serde_json::Value>(body) {
-        for key in ["detail", "message", "error"] {
-            if let Some(message) = value.get(key).and_then(serde_json::Value::as_str) {
-                if !message.trim().is_empty() {
-                    return message.to_string();
-                }
-            }
-        }
-    }
-    let body = body.trim();
-    if body.is_empty() {
-        format!("请求失败（HTTP {status}）")
-    } else {
-        body.to_string()
-    }
+    crate::backend::get(url)
 }
 
 fn post_json(url: &str, payload: &serde_json::Value) -> Result<serde_json::Value, String> {
-    let response = agent()
-        .post(url)
-        .set("Content-Type", "application/json")
-        .send_string(&payload.to_string());
-    let response = match response {
-        Ok(response) => response,
-        Err(ureq::Error::Status(status, response)) => {
-            let body = response.into_string().unwrap_or_default();
-            return Err(backend_error_message(&body, status));
+    crate::backend::post(url, payload)
+}
+
+/// A connection cleanup can outlive the request that triggered it: while the
+/// previous transport is being retired, the next preparation is rejected with
+/// "the connection is being cleaned up". That window closes by itself, so a
+/// freshly opened tab retries instead of freezing the one-off error into its
+/// empty state.
+const TRANSIENT_RETRY_DELAYS_MS: [u64; 5] = [80, 160, 320, 640, 1000];
+
+fn is_transient_transport_error(message: &str) -> bool {
+    let message = message.to_ascii_lowercase();
+    [
+        "is being cleaned up",
+        "wait before preparing its transport",
+        "cleanup is still in progress",
+        "transport operation is still in progress",
+        "superseded before pool publication",
+    ]
+    .iter()
+    .any(|needle| message.contains(needle))
+}
+
+/// Retries only the cleanup races above. Reads are safe to repeat; callers must
+/// not wrap statements that mutate data.
+fn retry_transient<T>(mut call: impl FnMut() -> Result<T, String>) -> Result<T, String> {
+    for delay in TRANSIENT_RETRY_DELAYS_MS {
+        match call() {
+            Ok(value) => return Ok(value),
+            Err(error) if is_transient_transport_error(&error) => {
+                std::thread::sleep(Duration::from_millis(delay));
+            }
+            Err(error) => return Err(error),
         }
-        Err(error) => return Err(error.to_string()),
-    };
-    let body = response
-        .into_string()
-        .map_err(|error| error.to_string())?;
-    serde_json::from_str(&body).map_err(|error| error.to_string())
+    }
+    call()
 }
 
 fn test_connection_config(config: &serde_json::Value) -> Result<String, String> {
@@ -211,7 +443,7 @@ fn test_connection_config(config: &serde_json::Value) -> Result<String, String> 
         .as_str()
         .map(str::to_string)
         .or_else(|| value.get("message").and_then(|message| message.as_str()).map(str::to_string))
-        .unwrap_or_else(|| "连接成功".to_string()))
+        .unwrap_or_else(|| tr("连接成功").to_string()))
 }
 
 fn save_connection_config(config: &serde_json::Value) -> Result<(), String> {
@@ -235,6 +467,17 @@ impl Render for FilterDividerDrag {
 struct PropsDividerDrag;
 
 impl Render for PropsDividerDrag {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+    }
+}
+
+/// The users drawer's resize handle, kept apart from the inspector's so a
+/// drag started on one is never answered by the other.
+#[derive(Clone)]
+struct UserAdminDividerDrag;
+
+impl Render for UserAdminDividerDrag {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         div()
     }
@@ -321,6 +564,12 @@ fn connection_type_for_config(config: &serde_json::Value) -> DatabaseTypeSpec {
         .get("db_type")
         .and_then(serde_json::Value::as_str)
         .unwrap_or_default();
+    if db_type == "oceanbase-oracle" {
+        return database_type("oceanbase");
+    }
+    if matches!(db_type, "gbase8s" | "gbase8c") {
+        return database_type("gbase");
+    }
     DATABASE_TYPES
         .iter()
         .find(|spec| !profile.is_empty() && spec.key == profile)
@@ -424,17 +673,34 @@ fn fetch_update() -> Option<UpdateInfo> {
     })
 }
 
+/// JSON `null` is not a missing field: the server can report an absent name,
+/// type, comment or flag as null, and the schema structs must treat that as
+/// the empty value instead of failing the whole column list.
+fn string_or_default<'de, D>(deserializer: D) -> Result<String, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Ok(Option::<String>::deserialize(deserializer)?.unwrap_or_default())
+}
+
+fn bool_or_default<'de, D>(deserializer: D) -> Result<bool, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Ok(Option::<bool>::deserialize(deserializer)?.unwrap_or_default())
+}
+
 #[derive(Debug, Clone, Default, Deserialize)]
 struct ColumnMeta {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "string_or_default")]
     name: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "string_or_default")]
     data_type: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "string_or_default")]
     comment: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "bool_or_default")]
     is_primary_key: bool,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "bool_or_default")]
     is_nullable: bool,
     #[serde(default)]
     column_default: Option<String>,
@@ -485,12 +751,8 @@ fn fetch_table_props(
     })
 }
 
-fn fetch_databases(connection_id: &str) -> Result<Vec<String>, String> {
-    let value = get_json(&format!(
-        "{API}/api/schema/databases?connection_id={}",
-        encode(connection_id)
-    ))?;
-    Ok(value
+fn parse_database_names(value: &serde_json::Value) -> Vec<String> {
+    value
         .as_array()
         .map(|items| {
             items
@@ -499,15 +761,39 @@ fn fetch_databases(connection_id: &str) -> Result<Vec<String>, String> {
                 .map(str::to_string)
                 .collect()
         })
-        .unwrap_or_default())
+        .unwrap_or_default()
+}
+
+fn fetch_databases(connection_id: &str) -> Result<Vec<String>, String> {
+    let value = retry_transient(|| {
+        get_json(&format!(
+            "{API}/api/schema/databases?connection_id={}",
+            encode(connection_id)
+        ))
+    })?;
+    Ok(parse_database_names(&value))
+}
+
+/// Lists databases for a connection that has not been saved yet, by probing
+/// the form's current config in the backend under a temporary id.
+fn fetch_draft_databases(config: serde_json::Value) -> Result<Vec<String>, String> {
+    let value = retry_transient(|| {
+        post_json(
+            &format!("{API}/api/schema/databases/draft"),
+            &json!({ "config": config.clone() }),
+        )
+    })?;
+    Ok(parse_database_names(&value))
 }
 
 fn fetch_schemas(connection_id: &str, database: &str) -> Result<Vec<String>, String> {
-    let value = get_json(&format!(
-        "{API}/api/schema/schemas?connection_id={}&database={}",
-        encode(connection_id),
-        encode(database)
-    ))?;
+    let value = retry_transient(|| {
+        get_json(&format!(
+            "{API}/api/schema/schemas?connection_id={}&database={}",
+            encode(connection_id),
+            encode(database)
+        ))
+    })?;
     Ok(value
         .as_array()
         .map(|items| {
@@ -521,12 +807,14 @@ fn fetch_schemas(connection_id: &str, database: &str) -> Result<Vec<String>, Str
 }
 
 fn fetch_tables(connection_id: &str, database: &str, schema: &str) -> Result<Vec<String>, String> {
-    let value = get_json(&format!(
-        "{API}/api/schema/tables?connection_id={}&database={}&schema={}",
-        encode(connection_id),
-        encode(database),
-        encode(schema)
-    ))?;
+    let value = retry_transient(|| {
+        get_json(&format!(
+            "{API}/api/schema/tables?connection_id={}&database={}&schema={}",
+            encode(connection_id),
+            encode(database),
+            encode(schema)
+        ))
+    })?;
     Ok(value
         .as_array()
         .map(|items| {
@@ -546,6 +834,228 @@ struct TableData {
     has_more: bool,
 }
 
+const OBJECT_LIST_LIMIT: usize = 5000;
+
+/// MySQL-family servers expose table statistics through information_schema.
+fn has_mysql_table_stats(db_type: &str) -> bool {
+    matches!(
+        db_type.to_ascii_lowercase().as_str(),
+        "mysql" | "mariadb" | "goldendb"
+    )
+}
+
+fn object_cell(row: &[String], index: usize) -> String {
+    row.get(index)
+        .filter(|value| value.as_str() != "NULL")
+        .cloned()
+        .unwrap_or_default()
+}
+
+fn format_row_count(text: &str) -> String {
+    let Ok(value) = text.trim().parse::<u64>() else {
+        return text.to_string();
+    };
+    let digits = value.to_string();
+    let mut out = String::with_capacity(digits.len() + digits.len() / 3);
+    for (index, ch) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(ch);
+    }
+    out
+}
+
+fn format_storage_size(bytes: i64) -> String {
+    const KB: f64 = 1024.;
+    const MB: f64 = KB * 1024.;
+    const GB: f64 = MB * 1024.;
+    let value = bytes as f64;
+    if value >= GB {
+        format!("{:.1} GB", value / GB)
+    } else if value >= MB {
+        format!("{:.1} MB", value / MB)
+    } else if value >= KB {
+        format!("{:.1} KB", value / KB)
+    } else {
+        format!("{bytes} B")
+    }
+}
+
+fn format_byte_size(text: &str) -> String {
+    let Ok(bytes) = text.trim().parse::<f64>() else {
+        return text.to_string();
+    };
+    const KB: f64 = 1024.;
+    const MB: f64 = KB * 1024.;
+    const GB: f64 = MB * 1024.;
+    if bytes >= GB {
+        format!("{:.1} GB", bytes / GB)
+    } else if bytes >= MB {
+        format!("{:.1} MB", bytes / MB)
+    } else if bytes >= KB {
+        format!("{:.0} KB", bytes / KB)
+    } else {
+        format!("{:.0} B", bytes)
+    }
+}
+
+/// The object list shown in a database tab. MySQL-family servers give the full
+/// metadata; every other driver falls back to the table names the schema API
+/// already returns.
+fn fetch_database_objects(
+    connection: &Connection,
+    database: &str,
+    schema: &str,
+) -> Result<Vec<ObjectRow>, String> {
+    if !has_mysql_table_stats(&connection.db_type) {
+        return Ok(fetch_tables(&connection.id, database, schema)?
+            .into_iter()
+            .map(|name| ObjectRow {
+                name,
+                ..Default::default()
+            })
+            .collect());
+    }
+    let escaped = database.replace('\'', "''");
+    let sql = format!(
+        "SELECT TABLE_NAME, TABLE_ROWS, DATA_LENGTH, ENGINE, CREATE_TIME, UPDATE_TIME, \
+         TABLE_COLLATION, TABLE_COMMENT FROM information_schema.TABLES \
+         WHERE TABLE_SCHEMA = '{escaped}' AND TABLE_TYPE = 'BASE TABLE' ORDER BY TABLE_NAME"
+    );
+    let data = retry_transient(|| run_sql(connection, database, schema, &sql, OBJECT_LIST_LIMIT, None))?;
+    Ok(data
+        .rows
+        .iter()
+        .map(|row| ObjectRow {
+            name: object_cell(row, 0),
+            rows: format_row_count(&object_cell(row, 1)),
+            data_length: format_byte_size(&object_cell(row, 2)),
+            engine: object_cell(row, 3),
+            created_at: object_cell(row, 4),
+            updated_at: object_cell(row, 5),
+            collation: object_cell(row, 6),
+            comment: object_cell(row, 7),
+        })
+        .collect())
+}
+
+fn fetch_ddl(
+    connection_id: &str,
+    database: &str,
+    schema: &str,
+    table: &str,
+) -> Result<String, String> {
+    let value = retry_transient(|| {
+        get_json(&format!(
+            "{API}/api/schema/ddl?connection_id={}&database={}&schema={}&table={}",
+            encode(connection_id),
+            encode(database),
+            encode(schema),
+            encode(table)
+        ))
+    })?;
+    Ok(value.as_str().unwrap_or_default().to_string())
+}
+
+const DUMP_ROW_LIMIT: usize = 10_000;
+
+fn sql_string_literal(value: &str) -> String {
+    if value == "NULL" {
+        return "NULL".to_string();
+    }
+    format!("'{}'", value.replace('\'', "''"))
+}
+
+/// Whole-database SQL dump used by the database context menu: table DDL, and
+/// optionally INSERT statements capped at [`DUMP_ROW_LIMIT`] rows per table.
+fn dump_database_sql(
+    connection: &Connection,
+    database: &str,
+    schema: &str,
+    with_data: bool,
+) -> Result<String, String> {
+    let tables = fetch_tables(&connection.id, database, schema)?;
+    let mut sql = format!("-- omdb dump of {database}\n\n");
+    for table in &tables {
+        let ddl = fetch_ddl(&connection.id, database, schema, table)?;
+        sql.push_str(&format!(
+            "DROP TABLE IF EXISTS {};\n",
+            connection.quote(table)
+        ));
+        sql.push_str(ddl.trim().trim_end_matches(';'));
+        sql.push_str(";\n\n");
+        if !with_data {
+            continue;
+        }
+        let query = format!("SELECT * FROM {}", connection.quote(table));
+        let data = run_sql(connection, database, schema, &query, DUMP_ROW_LIMIT, None)?;
+        if data.rows.is_empty() {
+            continue;
+        }
+        let columns = data
+            .columns
+            .iter()
+            .map(|column| connection.quote(column))
+            .collect::<Vec<_>>()
+            .join(", ");
+        for row in &data.rows {
+            let values = row
+                .iter()
+                .map(|value| sql_string_literal(value))
+                .collect::<Vec<_>>()
+                .join(", ");
+            sql.push_str(&format!(
+                "INSERT INTO {} ({columns}) VALUES ({values});\n",
+                connection.quote(table)
+            ));
+        }
+        sql.push('\n');
+    }
+    Ok(sql)
+}
+
+fn dump_table_sql(
+    connection: &Connection,
+    database: &str,
+    schema: &str,
+    table: &str,
+    with_data: bool,
+) -> Result<String, String> {
+    let mut sql = format!("-- omdb dump of {database}.{table}\n\n");
+    let ddl = fetch_ddl(&connection.id, database, schema, table)?;
+    sql.push_str(&format!(
+        "DROP TABLE IF EXISTS {};\n",
+        connection.quote(table)
+    ));
+    sql.push_str(ddl.trim().trim_end_matches(';'));
+    sql.push_str(";\n\n");
+    if with_data {
+        let query = format!("SELECT * FROM {}", connection.quote(table));
+        let data = run_sql(connection, database, schema, &query, DUMP_ROW_LIMIT, None)?;
+        if !data.rows.is_empty() {
+            let columns = data
+                .columns
+                .iter()
+                .map(|column| connection.quote(column))
+                .collect::<Vec<_>>()
+                .join(", ");
+            for row in &data.rows {
+                let values = row
+                    .iter()
+                    .map(|value| sql_string_literal(value))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                sql.push_str(&format!(
+                    "INSERT INTO {} ({columns}) VALUES ({values});\n",
+                    connection.quote(table)
+                ));
+            }
+        }
+    }
+    Ok(sql)
+}
+
 fn fetch_rows(
     connection: &Connection,
     database: &str,
@@ -554,10 +1064,11 @@ fn fetch_rows(
     where_clause: &str,
     order_clause: &str,
     row_offset: usize,
+    limit: usize,
     execution_id: Option<&str>,
 ) -> Result<TableData, String> {
     let sql = select_sql(connection, table, where_clause, order_clause);
-    let fetch = ROW_LIMIT + 1;
+    let fetch = limit + 1;
     let db_type = connection.db_type.to_ascii_lowercase();
     let sql = match db_type.as_str() {
         "sqlserver" => {
@@ -582,9 +1093,9 @@ fn fetch_rows(
         }
         _ => format!("{sql} LIMIT {fetch} OFFSET {row_offset}"),
     };
-    let mut data = run_sql(connection, database, schema, &sql, fetch, execution_id)?;
-    let has_more = data.rows.len() > ROW_LIMIT;
-    data.rows.truncate(ROW_LIMIT);
+    let mut data = retry_transient(|| run_sql(connection, database, schema, &sql, fetch, execution_id))?;
+    let has_more = data.rows.len() > limit;
+    data.rows.truncate(limit);
     data.has_more = has_more;
     Ok(data)
 }
@@ -700,7 +1211,7 @@ fn run_sql(
             .get("detail")
             .or_else(|| error.get("message"))
             .and_then(|message| message.as_str())
-            .unwrap_or("查询失败");
+            .unwrap_or(tr("查询失败"));
         return Err(message.to_string());
     }
     Ok(TableData {
@@ -765,34 +1276,171 @@ fn format_sql_text(sql: &str, db_type: &str) -> String {
     sqlformat::format(sql, &sqlformat::QueryParams::None, &options)
 }
 
-fn sql_spans(value: &str) -> Vec<gpui_kit::AnyElement> {
-    let mut segments: Vec<(String, bool)> = Vec::new();
-    let mut buffer = String::new();
-    let mut is_word = false;
-    for ch in value.chars() {
-        let next_is_word = ch.is_alphanumeric() || ch == '_';
-        if !buffer.is_empty() && next_is_word != is_word {
-            segments.push((buffer, is_word));
-            buffer = String::new();
+/// What a line of SQL carries into the next one: a block comment that has not
+/// been closed. Everything else is decided within a line.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct SqlLex {
+    pub in_block_comment: bool,
+}
+
+pub(crate) fn sql_spans(value: &str) -> Vec<gpui_kit::AnyElement> {
+    let mut lex = SqlLex::default();
+    sql_spans_lex(value, &mut lex)
+}
+
+/// Colour a line of SQL: strings, numbers, comments, keywords, operators, and
+/// the name of a function when a call follows it.
+pub(crate) fn sql_spans_lex(value: &str, lex: &mut SqlLex) -> Vec<gpui_kit::AnyElement> {
+    use crate::theme::SyntaxRole;
+
+    let chars: Vec<char> = value.chars().collect();
+    let mut tokens: Vec<(String, Option<SyntaxRole>)> = Vec::new();
+    let mut index = 0;
+
+    while index < chars.len() {
+        let ch = chars[index];
+
+        // Inside a block comment that the previous line opened.
+        if lex.in_block_comment {
+            let mut text = String::new();
+            while index < chars.len() {
+                let c = chars[index];
+                text.push(c);
+                index += 1;
+                if c == '*' && chars.get(index) == Some(&'/') {
+                    text.push('/');
+                    index += 1;
+                    lex.in_block_comment = false;
+                    break;
+                }
+            }
+            tokens.push((text, Some(SyntaxRole::Comment)));
+            continue;
         }
-        buffer.push(ch);
-        is_word = next_is_word;
+
+        // A line comment runs to the end of the line.
+        if ch == '-' && chars.get(index + 1) == Some(&'-') {
+            tokens.push((chars[index..].iter().collect(), Some(SyntaxRole::Comment)));
+            break;
+        }
+
+        // A block comment, which may be closed here or on a later line.
+        if ch == '/' && chars.get(index + 1) == Some(&'*') {
+            let mut text = String::from("/*");
+            index += 2;
+            let mut closed = false;
+            while index < chars.len() {
+                let c = chars[index];
+                text.push(c);
+                index += 1;
+                if c == '*' && chars.get(index) == Some(&'/') {
+                    text.push('/');
+                    index += 1;
+                    closed = true;
+                    break;
+                }
+            }
+            lex.in_block_comment = !closed;
+            tokens.push((text, Some(SyntaxRole::Comment)));
+            continue;
+        }
+
+        // Quoted text: a string, or an identifier in "..." or `...`.
+        if ch == '\'' || ch == '"' || ch == '`' {
+            let quote = ch;
+            let mut text = String::new();
+            while index < chars.len() {
+                let c = chars[index];
+                text.push(c);
+                index += 1;
+                if c == quote {
+                    // A doubled quote is an escaped one, not the end.
+                    if chars.get(index) == Some(&quote) {
+                        text.push(quote);
+                        index += 1;
+                        continue;
+                    }
+                    break;
+                }
+            }
+            let role = match quote {
+                '\'' => Some(SyntaxRole::String),
+                _ => None,
+            };
+            tokens.push((text, role));
+            continue;
+        }
+
+        // Numbers.
+        if ch.is_ascii_digit() {
+            let mut text = String::new();
+            while index < chars.len() {
+                let c = chars[index];
+                if c.is_ascii_alphanumeric() || c == '.' || c == '_' {
+                    text.push(c);
+                    index += 1;
+                } else {
+                    break;
+                }
+            }
+            tokens.push((text, Some(SyntaxRole::Number)));
+            continue;
+        }
+
+        // Words: a keyword, the name of a function, or a plain identifier.
+        if ch.is_alphabetic() || ch == '_' {
+            let mut word = String::new();
+            while index < chars.len() {
+                let c = chars[index];
+                if c.is_alphanumeric() || c == '_' {
+                    word.push(c);
+                    index += 1;
+                } else {
+                    break;
+                }
+            }
+            let upper = word.to_uppercase();
+            let is_keyword = SQL_KEYWORDS.iter().any(|keyword| *keyword == upper);
+            // A call: the next thing that is not a space is a parenthesis.
+            let calls = chars[index..]
+                .iter()
+                .find(|c| !c.is_whitespace())
+                .map(|c| *c == '(')
+                .unwrap_or(false);
+            let role = match (is_keyword, calls) {
+                (true, _) => Some(SyntaxRole::Keyword),
+                (false, true) => Some(SyntaxRole::Function),
+                _ => None,
+            };
+            tokens.push((word, role));
+            continue;
+        }
+
+        // Operators, and punctuation and whitespace as they were written.
+        let role = match ch {
+            '+' | '-' | '*' | '/' | '%' | '=' | '<' | '>' | '!' | '|' | '&' => {
+                Some(SyntaxRole::Operator)
+            }
+            _ => None,
+        };
+        tokens.push((ch.to_string(), role));
+        index += 1;
     }
-    if !buffer.is_empty() {
-        segments.push((buffer, is_word));
+
+    // One element per run, so a word is not one element per character.
+    let mut runs: Vec<(String, Option<SyntaxRole>)> = Vec::new();
+    for (text, role) in tokens {
+        match runs.last_mut() {
+            Some((last, last_role)) if *last_role == role => last.push_str(&text),
+            _ => runs.push((text, role)),
+        }
     }
-    segments
-        .into_iter()
-        .map(|(text, word)| {
-            let keyword = word
-                && SQL_KEYWORDS
-                    .iter()
-                    .any(|keyword| keyword.eq_ignore_ascii_case(&text));
+
+    runs.into_iter()
+        .map(|(text, role)| {
+            let ink = role.map(crate::theme::syntax_ink);
             div()
-                .when(keyword, |this| {
-                    this.text_color(gpui_kit::rgb(0x2F6BFF))
-                        .font_weight(FontWeight::SEMIBOLD)
-                })
+                .when_some(ink, |this, ink| this.text_color(ink))
                 .child(text)
                 .into_any_element()
         })
@@ -951,10 +1599,10 @@ fn update_row_sql(
     keys: &[(String, String, String)],
 ) -> Result<String, String> {
     if assignments.is_empty() {
-        return Err("没有需要保存的修改".to_string());
+        return Err(tr("没有需要保存的修改").to_string());
     }
     if keys.is_empty() {
-        return Err("这张表没有主键，暂不支持编辑".to_string());
+        return Err(tr("这张表没有主键，暂不支持编辑").to_string());
     }
     let assignments = assignments
         .iter()
@@ -994,7 +1642,7 @@ fn delete_row_sql(
     keys: &[(String, String, String)],
 ) -> Result<String, String> {
     if keys.is_empty() {
-        return Err("这张表没有主键，无法删除".to_string());
+        return Err(tr("这张表没有主键，无法删除").to_string());
     }
     let predicates = keys
         .iter()
@@ -1051,7 +1699,7 @@ fn insert_row_sql(
                 connection.quote(table)
             ))
         } else if db_type == "oracle" {
-            Err("Oracle 新增行需要至少填写一个字段".to_string())
+            Err(tr("Oracle 新增行需要至少填写一个字段").to_string())
         } else {
             Ok(format!(
                 "INSERT INTO {} DEFAULT VALUES",
@@ -1246,32 +1894,6 @@ struct PendingEdit {
     keys: Vec<(String, String, String)>,
 }
 
-fn data_type_color(data_type: &str, muted: Hsla) -> Hsla {
-    let ty = data_type.to_ascii_lowercase();
-    if ["int", "decimal", "numeric", "float", "double", "real", "bit"]
-        .iter()
-        .any(|needle| ty.contains(needle))
-    {
-        gpui_kit::rgb(0x6B9BD8).into()
-    } else if ["char", "text", "enum", "set", "json", "blob", "binary"]
-        .iter()
-        .any(|needle| ty.contains(needle))
-    {
-        gpui_kit::rgb(0x63B3A6).into()
-    } else if ["date", "time", "year"]
-        .iter()
-        .any(|needle| ty.contains(needle))
-    {
-        gpui_kit::rgb(0xC9A15E).into()
-    } else {
-        muted
-    }
-}
-
-fn is_temporal_type(data_type: &str) -> bool {
-    let ty = data_type.to_ascii_lowercase();
-    ["date", "time", "year"].iter().any(|needle| ty.contains(needle))
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum TemporalKind {
@@ -1353,6 +1975,46 @@ struct QueryTab {
     connection_id: String,
     database: String,
     schema: String,
+    table: String,
+    /// The result this tab last showed. The shared grid/columns/rows fields are
+    /// a single surface that every tab borrows while active, so switching away
+    /// saves the snapshot here and switching back restores it.
+    result: Option<QueryResultState>,
+}
+
+#[derive(Clone)]
+struct QueryResultState {
+    grid: Option<Entity<TableState<GridDelegate>>>,
+    columns: Vec<String>,
+    column_meta: Vec<ColumnMeta>,
+    rows: Vec<Vec<String>>,
+    error: Option<String>,
+    query_ms: Option<u128>,
+    query_info: Option<QueryInfo>,
+    query_edit: Option<QueryEditTarget>,
+    result_tab: ResultTab,
+}
+
+/// One table tab's loaded surface. Keeping the grid entity preserves rows,
+/// sorting, column widths and selections; the surrounding fields preserve the
+/// page, filters and pending edits the toolbar and status bar read.
+#[derive(Clone)]
+struct TableResultState {
+    grid: Option<Entity<TableState<GridDelegate>>>,
+    columns: Vec<String>,
+    column_meta: Vec<ColumnMeta>,
+    rows: Vec<Vec<String>>,
+    table_has_more: bool,
+    table_page: usize,
+    selected_row: usize,
+    selected_column: usize,
+    where_value: String,
+    order_value: String,
+    filters_visible: bool,
+    query_ms: Option<u128>,
+    pending_edits: HashMap<(usize, usize), PendingEdit>,
+    new_rows: HashSet<usize>,
+    pending_deletes: HashMap<usize, Vec<(String, String, String)>>,
 }
 
 #[derive(Clone)]
@@ -1389,6 +2051,7 @@ enum QueryStatus {
     Cancelled,
 }
 
+#[derive(Clone)]
 struct QueryInfo {
     sql: String,
     connection: String,
@@ -1427,7 +2090,7 @@ fn default_show_empty_databases() -> bool {
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
-struct OmdbxSidebarSettings {
+struct OmdbSidebarSettings {
     #[serde(default)]
     folders: Vec<SidebarFolder>,
     #[serde(default)]
@@ -1440,7 +2103,7 @@ struct OmdbxSidebarSettings {
     show_empty_databases: bool,
 }
 
-impl Default for OmdbxSidebarSettings {
+impl Default for OmdbSidebarSettings {
     fn default() -> Self {
         Self {
             folders: Vec::new(),
@@ -1456,6 +2119,10 @@ enum PromptAction {
     NewFolder,
     RenameFolder(String),
     NewProfile(String),
+    NewDatabase(String),
+    FindInDatabase(String, String),
+    NewTable(String, String),
+    RenameTable(String, String, String),
 }
 
 struct TextPromptDialog {
@@ -1466,9 +2133,12 @@ struct TextPromptDialog {
     error: Option<String>,
 }
 
+#[derive(Clone)]
 enum ConfirmAction {
     DeleteConnection(String),
     DeleteFolder(String),
+    DeleteDatabase(String, String),
+    DeleteTable(String, String, String),
 }
 
 struct ConfirmDialog {
@@ -1478,14 +2148,79 @@ struct ConfirmDialog {
     action: ConfirmAction,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TabKind {
+    Table,
+    Database,
+    UserAdmin,
+    Keymap,
+}
+
+/// What a newly opened shell window should show once its connection list has
+/// arrived. Used by "move tab to new window": the tab contents travel as data
+/// because the two windows are separate views with separate state.
+#[derive(Clone)]
+pub(crate) enum InitialTab {
+    Table {
+        connection_id: String,
+        database: String,
+        table: String,
+    },
+    Database {
+        connection_id: String,
+        database: String,
+    },
+    Query {
+        connection_id: String,
+        database: String,
+        schema: String,
+        title: String,
+        sql: String,
+    },
+}
+
+impl InitialTab {
+    /// The window title this content should carry. The detached window has no
+    /// tab strip, so the title is the only thing naming what is on screen.
+    fn window_title(&self) -> String {
+        match self {
+            InitialTab::Table { table, .. } => table.clone(),
+            InitialTab::Database { database, .. } => database.clone(),
+            InitialTab::Query { title, .. } => title.clone(),
+        }
+    }
+}
+
 #[derive(Clone)]
 struct Tab {
+    kind: TabKind,
     key: String,
     title: String,
     connection_id: String,
     database: String,
     schema: String,
     table: String,
+}
+
+/// One row of a database's object list (the tab opened by double-clicking a
+/// database in the sidebar).
+#[derive(Clone, Default)]
+struct ObjectRow {
+    name: String,
+    rows: String,
+    data_length: String,
+    engine: String,
+    created_at: String,
+    updated_at: String,
+    collation: String,
+    comment: String,
+}
+
+#[derive(Clone, Default)]
+struct DatabaseObjects {
+    loaded: bool,
+    error: Option<String>,
+    rows: Vec<ObjectRow>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1622,9 +2357,35 @@ struct Suggestion {
     detail: String,
 }
 
-const SQL_KEYWORDS: [&str; 20] = [
-    "AND", "OR", "NOT", "NULL", "LIKE", "IN", "IS", "BETWEEN", "EXISTS", "CASE", "WHEN",
-    "THEN", "ELSE", "END", "ASC", "DESC", "TRUE", "FALSE", "REGEXP", "DISTINCT",
+/// The words of SQL this application colours and completes.
+///
+/// One list for both, so a word cannot be highlighted as a keyword and missing
+/// from the offers — which is what a twenty-word list did to `SELECT`.
+const SQL_KEYWORDS: [&str; 152] = [
+    // Statements and clauses.
+    "SELECT", "FROM", "WHERE", "GROUP", "BY", "HAVING", "ORDER", "LIMIT", "OFFSET",
+    "INSERT", "INTO", "VALUES", "UPDATE", "SET", "DELETE", "REPLACE", "MERGE",
+    "CREATE", "ALTER", "DROP", "TRUNCATE", "RENAME", "TABLE", "VIEW", "INDEX",
+    "DATABASE", "SCHEMA", "TRIGGER", "PROCEDURE", "FUNCTION", "TEMPORARY", "TEMP",
+    "IF", "EXISTS", "NOT", "AND", "OR", "XOR", "IS", "NULL", "LIKE", "IN", "BETWEEN",
+    "EXISTS", "ANY", "ALL", "SOME", "AS", "ON", "USING", "JOIN", "INNER", "LEFT",
+    "RIGHT", "FULL", "OUTER", "CROSS", "NATURAL", "UNION", "INTERSECT", "EXCEPT",
+    "DISTINCT", "ALL", "CASE", "WHEN", "THEN", "ELSE", "END", "ASC", "DESC",
+    "WITH", "RECURSIVE", "OVER", "PARTITION", "WINDOW", "ROWS", "RANGE", "PRECEDING",
+    "FOLLOWING", "CURRENT", "ROW", "UNBOUNDED",
+    // Transactions.
+    "BEGIN", "COMMIT", "ROLLBACK", "SAVEPOINT", "TRANSACTION", "START",
+    // Constraints and types.
+    "PRIMARY", "KEY", "FOREIGN", "REFERENCES", "UNIQUE", "CHECK", "DEFAULT",
+    "CONSTRAINT", "CASCADE", "RESTRICT", "AUTO_INCREMENT", "AUTOINCREMENT",
+    "INT", "INTEGER", "BIGINT", "SMALLINT", "TINYINT", "DECIMAL", "NUMERIC",
+    "FLOAT", "DOUBLE", "REAL", "CHAR", "VARCHAR", "TEXT", "BLOB", "DATE", "TIME",
+    "DATETIME", "TIMESTAMP", "BOOLEAN", "BOOL", "JSON", "UUID", "ENUM",
+    "UNSIGNED", "ZEROFILL", "CHARSET", "COLLATE", "ENGINE", "COMMENT",
+    // Values and control.
+    "TRUE", "FALSE", "UNKNOWN", "CAST", "CONVERT", "INTERVAL", "USING",
+    "EXPLAIN", "ANALYZE", "DESCRIBE", "SHOW", "USE", "GRANT", "REVOKE", "LOCK",
+    "UNLOCK", "SHARE", "MODE", "FOR", "OF", "NOWAIT", "SKIP", "LOCKED",
 ];
 
 /// What each flat tree row represents, used to pin ancestors while scrolling.
@@ -1633,6 +2394,17 @@ enum TreeEntry {
     Connection(String),
     Database(String, String),
     Table(String, String),
+    UserAdmin(String),
+}
+
+/// Which sidebar row is selected by a single click. Actions (expand, open)
+/// only run on double click, so a single click just parks the selection here.
+#[derive(Clone, PartialEq, Eq)]
+enum TreeSelection {
+    Folder(String),
+    Connection(String),
+    Database(String, String),
+    Table(String, String, String),
 }
 
 #[derive(Clone, Copy)]
@@ -1658,15 +2430,15 @@ enum DatabaseCategory {
 impl DatabaseCategory {
     fn label(self) -> &'static str {
         match self {
-            Self::Sql => "关系型数据库",
-            Self::Analytics => "数仓分析",
-            Self::Domestic => "国产数据库",
-            Self::Lightweight => "轻量数据库",
-            Self::Document => "文档/缓存/检索",
-            Self::GraphAi => "图谱/向量",
-            Self::Timeseries => "时序数据库",
-            Self::MessageQueue => "消息队列",
-            Self::RegistryConfig => "注册与配置",
+            Self::Sql => tr("关系型数据库"),
+            Self::Analytics => tr("数仓分析"),
+            Self::Domestic => tr("国产数据库"),
+            Self::Lightweight => tr("轻量数据库"),
+            Self::Document => tr("文档/缓存/检索"),
+            Self::GraphAi => tr("图谱/向量"),
+            Self::Timeseries => tr("时序数据库"),
+            Self::MessageQueue => tr("消息队列"),
+            Self::RegistryConfig => tr("注册与配置"),
         }
     }
 }
@@ -1771,15 +2543,37 @@ fn database_type(key: &str) -> DatabaseTypeSpec {
         .unwrap_or(DATABASE_TYPES[0])
 }
 
+struct ProductionDatabasePicker {
+    databases: Vec<String>,
+    selected: std::collections::HashSet<String>,
+    loading: bool,
+    error: Option<String>,
+    search: Entity<InputState>,
+}
+
 struct WidthDialog {
     target: WidthTarget,
     input: Entity<InputState>,
     error: Option<String>,
 }
 
+struct ConnectionColorDialog {
+    connection_id: String,
+    picker: Entity<ColorPickerState>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum ConnectionDialogStep {
     Pick,
     Form,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ConnectionFormTab {
+    Basic,
+    Tls,
+    Transport,
+    Advanced,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1788,10 +2582,44 @@ enum ConnectionDialogBusy {
     Save,
 }
 
+#[derive(Clone, PartialEq, Eq)]
+struct ConnectionFormSnapshot {
+    type_key: String,
+    name: String,
+    host: String,
+    port: String,
+    username: String,
+    password: String,
+    database: String,
+    ssl: bool,
+    save_password: bool,
+    nacos_implementation: String,
+    nacos_version: String,
+    nacos_api_plane: String,
+    nacos_server: String,
+    nacos_auth: String,
+    nacos_username: String,
+    nacos_password: String,
+    nacos_context_path: String,
+    nacos_page_size: String,
+    nacos_metrics_mode: String,
+    nacos_metrics_url: String,
+    nacos_tls_skip_verify: bool,
+    nacos_history_enabled: bool,
+    nacos_console_addr: String,
+    nacos_console_auth: String,
+    nacos_console_username: String,
+    nacos_console_password: String,
+    fields: Vec<(String, String)>,
+    salesforce_access_token: String,
+    salesforce_refresh_token: String,
+}
+
 struct NewConnectionDialog {
     id: String,
     editing_config: Option<serde_json::Value>,
     step: ConnectionDialogStep,
+    form_tab: ConnectionFormTab,
     category: DatabaseCategory,
     selected: DatabaseTypeSpec,
     search: Entity<InputState>,
@@ -1803,11 +2631,37 @@ struct NewConnectionDialog {
     database: Entity<InputState>,
     ssl: bool,
     save_password: bool,
+    nacos_implementation: String,
+    nacos_version: String,
+    nacos_api_plane: String,
+    nacos_server: Entity<InputState>,
+    nacos_auth: String,
+    nacos_username: Entity<InputState>,
+    nacos_password: Entity<InputState>,
+    nacos_context_path: Entity<InputState>,
+    nacos_page_size: Entity<InputState>,
+    nacos_metrics_mode: String,
+    nacos_metrics_url: Entity<InputState>,
+    nacos_tls_skip_verify: bool,
+    nacos_history_enabled: bool,
+    nacos_console_addr: Entity<InputState>,
+    nacos_console_auth: String,
+    nacos_console_username: Entity<InputState>,
+    nacos_console_password: Entity<InputState>,
+    fields: Vec<connection_form::FormFieldState>,
+    salesforce_access_token: String,
+    salesforce_refresh_token: String,
+    salesforce_device_code: Option<String>,
+    salesforce_user_code: Option<String>,
+    salesforce_verification_uri: Option<String>,
+    salesforce_status: Option<String>,
+    salesforce_busy: bool,
+    original: ConnectionFormSnapshot,
     busy: Option<ConnectionDialogBusy>,
     result: Option<(bool, String)>,
 }
 
-struct Omdbx {
+struct Omdb {
     connections: Vec<Connection>,
     folders: Vec<SidebarFolder>,
     open_folders: HashSet<String>,
@@ -1817,23 +2671,43 @@ struct Omdbx {
     sidebar_layout_root: serde_json::Value,
     show_empty_databases: bool,
     database_has_tables: HashMap<String, bool>,
+    /// Sizes returned by omdb-core, keyed as `connection|database|table`.
+    table_sizes: HashMap<String, String>,
     error: Option<String>,
     open_connections: HashSet<String>,
     databases: HashMap<String, Vec<String>>,
     open_databases: HashSet<String>,
     tables: HashMap<String, Vec<String>>,
+    database_objects: HashMap<String, DatabaseObjects>,
+    selected: Option<TreeSelection>,
     tabs: Vec<Tab>,
     active: Option<usize>,
     columns: Vec<String>,
     rows: Vec<Vec<String>>,
     loading: bool,
+    /// Bumped whenever a new tree snapshot is requested; late responses from
+    /// an older request are dropped instead of overwriting fresh state.
+    load_epoch: u64,
     running_query: Option<String>,
     cancel_requested: Option<String>,
     grid: Option<Entity<TableState<GridDelegate>>>,
+    /// Loaded table surfaces, keyed by tab. Switching tabs restores one of
+    /// these instead of fetching the same page again.
+    table_results: HashMap<String, TableResultState>,
     queries: Vec<QueryTab>,
     active_query: Option<usize>,
     next_query: u64,
     show_query: bool,
+    /// The file import wizard, while its window is open.
+    import_wizard: Option<crate::views::import_wizard::ImportWizard>,
+    /// The import wizard's own window, when one is open.
+    import_window: Option<gpui_kit::AnyWindowHandle>,
+    /// Tab content a fresh window should open once its connections arrive.
+    /// Taken on the first render that can act on it.
+    pending_initial: Option<InitialTab>,
+    /// A window created by "move tab to new window" shows the tab's page
+    /// alone, without the sidebar, the tab strip or the window rails.
+    detached: bool,
     schemas: HashMap<String, Vec<String>>,
     result_tab: ResultTab,
     query_info: Option<QueryInfo>,
@@ -1842,8 +2716,14 @@ struct Omdbx {
     query_bounds: Rc<Cell<gpui_kit::Bounds<gpui_kit::Pixels>>>,
     query_connection_open: bool,
     query_database_open: bool,
-    query_schema_open: bool,
+    query_table_open: bool,
     search: Entity<InputState>,
+    /// The theme picker's search field and scroll position, plus whether the
+    /// picker popover is showing.
+    theme_search: Entity<InputState>,
+    theme_picker_open: bool,
+    /// In-process MCP confirmations waiting for the person's answer.
+    pending_approvals: Vec<approval::PendingApproval>,
     filter: String,
     sidebar_open: bool,
     notice: Option<String>,
@@ -1855,10 +2735,46 @@ struct Omdbx {
     grid_show_types: bool,
     grid_zoom: f32,
     grid_row_height: f32,
+    /// Header height follows the data font, not the user's row-height choice.
+    grid_header_height: f32,
     grid_viewport: Rc<Cell<f32>>,
-    column_vis_open: bool,
+    /// What the SQL editor can complete: keywords, tables and columns, as
+    /// (text, detail) pairs. Shared with the editor rather than pushed into it,
+    /// so a table opened in another tab is completable here without a message.
+    sql_suggestions: std::rc::Rc<std::cell::RefCell<Vec<(String, String)>>>,
+    /// Columns already fetched for tables named in a query, keyed by
+    /// (connection, database, schema, table). The query editor asks for these
+    /// as soon as a FROM/JOIN name appears, before the query ever runs.
+    table_columns: HashMap<(String, String, String, String), Vec<ColumnMeta>>,
+    /// The same keys currently being fetched, so typing a table name does not
+    /// launch one request per keystroke.
+    table_columns_loading: HashSet<(String, String, String, String)>,
+    /// (tables known, columns known, cached query tables, active query), to
+    /// rebuild the completion list only when one of those sets changed. The
+    /// pane rebuilds a frame's list from the live state, so a database fetched
+    /// by the sidebar is completable without any code path having to remember
+    /// to say so.
+    sql_suggestions_signature: std::cell::Cell<(usize, usize, usize, u64)>,
+    /// How many rows a query run asks for. The results toolbar offers a few
+    /// sizes, the way every database client does.
+    query_limit: usize,
+    /// Rows per page for table data, independent of the query limit.
+    table_page_size: usize,
+    /// The main workspace window, used to host the connection form dialog
+    /// while the type-picker window is closed.
+    main_window: Option<gpui_kit::AnyWindowHandle>,
+    /// The open settings window, if any. Clicking the gear again focuses it.
+    settings_window: Option<gpui_kit::AnyWindowHandle>,
+    /// The open new/edit connection window, if any.
+    connection_window: Option<gpui_kit::AnyWindowHandle>,
     width_dialog: Option<WidthDialog>,
+    connection_color_dialog: Option<ConnectionColorDialog>,
     connection_dialog: Option<NewConnectionDialog>,
+    production_database_picker: Option<ProductionDatabasePicker>,
+    user_admin_tabs: HashMap<String, Entity<crate::views::user_admin::UserAdminView>>,
+    keymap_tabs: HashMap<String, Entity<crate::views::keymap::KeymapView>>,
+    /// Group that receives the next connection created from its “新建连接”.
+    new_connection_folder: Option<String>,
     text_prompt: Option<TextPromptDialog>,
     confirm_dialog: Option<ConfirmDialog>,
     pending_edits: HashMap<(usize, usize), PendingEdit>,
@@ -1871,26 +2787,43 @@ struct Omdbx {
     filter_split: f32,
     filter_bounds: Rc<Cell<gpui_kit::Bounds<gpui_kit::Pixels>>>,
     props_open: bool,
-    props_anim: f32,
-    props_anim_epoch: u64,
+    /// Bumped by `hide_props_now` so the spring remounts at its resting value
+    /// instead of animating a previous tab's open/closed state.
+    props_instant_epoch: u64,
     props_split: f32,
+    /// True once the user dragged the inspector split. Until then the split
+    /// follows the 460pt default as the window resizes.
+    props_split_custom: bool,
     content_bounds: Rc<Cell<gpui_kit::Bounds<gpui_kit::Pixels>>>,
     props_tab: PropsTab,
+    /// The inspector strip's second half toggles between the selected row's
+    /// fields and the table structure; true shows the structure tabs.
     props_loading: bool,
     props_error: Option<String>,
     props: TableProps,
     props_editor: Option<Entity<EditorState>>,
     props_target: Option<String>,
+    /// The stored preference: `system` or one of the concrete locale codes.
+    language_choice: String,
+    /// The concrete locale the UI is running in, after resolving `system`.
     language: String,
+    theme: theme::ThemeChoice,
+    /// The imported theme in force, if any: set when the user picks one from the
+    /// theme list, and cleared when they pick one of the built-in choices.
+    theme_name: Option<String>,
+    /// See [`PendingTheme`].
+    pub(crate) pending_theme: Option<PendingTheme>,
     focus_handle: FocusHandle,
     tree_scroll: ScrollHandle,
     tab_scroll: ScrollHandle,
-    props_tab_scroll: ScrollHandle,
     tree_row_count: std::cell::Cell<usize>,
     table_where: Entity<InputState>,
     table_order: Entity<InputState>,
     table_page: usize,
     table_has_more: bool,
+    /// Cell shown in the reference-style row inspector.
+    selected_row: usize,
+    selected_column: usize,
     where_value: String,
     where_open: bool,
     where_suppress_open: bool,
@@ -1901,12 +2834,310 @@ struct Omdbx {
     order_selected: usize,
 }
 
-fn split_handle() -> ResizeHandleRenderer {
-    Rc::new(|_, _, _| Some(div().into_any_element()))
+/// A theme picked from the menu, waiting to be applied.
+///
+/// The settings menu is a window of its own, and `WeakEntity::update_in` looks
+/// up the window a view lives in (`entity_map.rs:819`): called from the menu's
+/// window it finds no `Omdb` window and returns an error, which the menu had no
+/// choice but to swallow. So the pick is recorded here and applied by the window
+/// that owns the view, on its next frame.
+#[derive(Clone, Debug)]
+pub(crate) struct PendingTheme {
+    pub(crate) choice: Option<theme::ThemeChoice>,
+    pub(crate) name: Option<String>,
 }
 
-impl Render for Omdbx {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+impl Omdb {
+    /// Modal asking the person to allow one high-risk MCP call. The MCP server
+    /// is blocked on this answer inside the process, so the modal always wins
+    /// focus and never dismisses without an explicit choice.
+    pub(crate) fn approval_overlay(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = cx.theme().colors;
+        let mono = cx.theme().mono_font_family.clone();
+        let Some(pending) = self.pending_approvals.first() else {
+            return div().into_any_element();
+        };
+        let (title, meta, detail, is_sql) = match &pending.kind {
+            approval::ApprovalKind::Sql {
+                connection_id,
+                database,
+                sql,
+            } => {
+                let name = self
+                    .connections
+                    .iter()
+                    .find(|connection| &connection.id == connection_id)
+                    .map(|connection| connection.name.clone())
+                    .unwrap_or_else(|| connection_id.clone());
+                let meta = if database.is_empty() {
+                    name
+                } else {
+                    format!("{name} · {database}")
+                };
+                (
+                    tr("允许执行这段高风险 SQL？").to_string(),
+                    meta,
+                    sql.clone(),
+                    true,
+                )
+            }
+            approval::ApprovalKind::Tool { request } => {
+                let name = request
+                    .connection_id
+                    .as_ref()
+                    .and_then(|id| {
+                        self.connections
+                            .iter()
+                            .find(|connection| &connection.id == id)
+                            .map(|connection| connection.name.clone())
+                    });
+                let meta = match (name, request.database.clone(), request.plugin.clone()) {
+                    (Some(connection), Some(database), _) => format!("{connection} · {database}"),
+                    (Some(connection), None, _) => connection,
+                    (None, _, Some(plugin)) => plugin,
+                    _ => String::new(),
+                };
+                (
+                    trf("允许 MCP 调用 {tool}？", &[("tool", request.tool.clone())]),
+                    meta,
+                    request.detail.clone(),
+                    false,
+                )
+            }
+        };
+        let queue = self.pending_approvals.len();
+        let deny = cx.entity().downgrade();
+        let allow = cx.entity().downgrade();
+        div()
+            .absolute()
+            .inset_0()
+            .child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .bg(gpui_kit::black().opacity(0.45))
+                    .occlude(),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(
+                        v_flex()
+                            .w(px(560.))
+                            .max_h(px(600.))
+                            .occlude()
+                            .popover_style(cx)
+                            .overflow_hidden()
+                            .p_4()
+                            .gap_3()
+                            .child(
+                                h_flex()
+                                    .w_full()
+                                    .items_center()
+                                    .gap_2()
+                                    .child(
+                                        div()
+                                            .text_sm()
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .child(title),
+                                    ),
+                            )
+                            .when(!meta.is_empty(), |this| {
+                                this.child(
+                                    div()
+                                        .w_full()
+                                        .text_xs()
+                                        .text_color(colors.muted_foreground)
+                                        .child(meta),
+                                )
+                            })
+                            .child(
+                                div()
+                                    .id("approval-detail")
+                                    .w_full()
+                                    .max_h(px(320.))
+                                    .overflow_y_scroll()
+                                    .rounded(px(6.))
+                                    .border_1()
+                                    .border_color(colors.border)
+                                    .p_2()
+                                    .font_family(mono)
+                                    .text_xs()
+                                    .child(detail),
+                            )
+                            .child(
+                                h_flex()
+                                    .w_full()
+                                    .items_center()
+                                    .justify_end()
+                                    .gap_3()
+                                    .when(queue > 1, |this| {
+                                        this.child(
+                                            div()
+                                                .flex_1()
+                                                .text_xs()
+                                                .text_color(colors.muted_foreground)
+                                                .child(trf(
+                                                    "还有 {count} 个请求",
+                                                    &[("count", (queue - 1).to_string())],
+                                                )),
+                                        )
+                                    })
+                                    .child(
+                                        Button::new("mcp-approval-deny")
+                                            .outline()
+                                            .with_size(ui::tokens::CONTROL_SIZE)
+                                            .label(tr("拒绝"))
+                                            .on_click(move |_, _, cx| {
+                                                let _ = deny.update(cx, |view, cx| {
+                                                    view.resolve_approval(false, cx)
+                                                });
+                                            }),
+                                    )
+                                    .child(
+                                        Button::new("mcp-approval-allow")
+                                            .primary()
+                                            .with_size(ui::tokens::CONTROL_SIZE)
+                                            .label(if is_sql {
+                                                tr("允许执行")
+                                            } else {
+                                                tr("允许")
+                                            })
+                                            .on_click(move |_, _, cx| {
+                                                let _ = allow.update(cx, |view, cx| {
+                                                    view.resolve_approval(true, cx)
+                                                });
+                                            }),
+                                    ),
+                            ),
+                    ),
+            )
+            .into_any_element()
+    }
+
+    pub(crate) fn resolve_approval(&mut self, allow: bool, cx: &mut Context<Self>) {
+        if self.pending_approvals.is_empty() {
+            return;
+        }
+        let pending = self.pending_approvals.remove(0);
+        pending.resolve(allow);
+        cx.notify();
+    }
+
+    /// The whole window for a tab moved out of the shell: a title strip that
+    /// keeps the traffic lights clear, then that tab's page and pager. No
+    /// sidebar, no tab strip, no inspector.
+    fn detached_window(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = cx.theme().colors;
+        let title = self.detached_title();
+        // The content card is the table page plus the inspector it toggles.
+        // Without it the "table properties" button in the filter bar would
+        // flip a flag nothing draws.
+        let body: gpui_kit::AnyElement = if self.tabs.is_empty() && self.queries.is_empty() {
+            Self::loading_state(tr("正在打开…"), colors).into_any_element()
+        } else {
+            self.content_card(cx).into_any_element()
+        };
+        v_flex()
+            .size_full()
+            .text_sm()
+            .bg(crate::theme::pane(cx))
+            .text_color(colors.foreground)
+            // The shell's root owns this shortcut; a query moved into its own
+            // window still has to run from the editor.
+            .on_action(cx.listener(|this, _: &RunQuery, window, cx| {
+                if this.show_query {
+                    this.run_query(window, cx);
+                }
+            }))
+            .child(
+                h_flex()
+                    .id("detached-titlebar")
+                    .h(px(ui::tokens::TITLEBAR_HEIGHT))
+                    .flex_none()
+                    .w_full()
+                    .items_center()
+                    .pl(px(ui::tokens::TITLEBAR_LEADING_INSET))
+                    .pr_2()
+                    .gap_2()
+                    .bg(colors.sidebar)
+                    .border_b_1()
+                    .border_color(colors.border)
+                    // Same behaviour as the main titlebar: drag to move,
+                    // double-click to zoom.
+                    .on_mouse_down(MouseButton::Left, |_, window, _| window.start_window_move())
+                    .on_click(|event, window, _| {
+                        if event.click_count() >= 2 {
+                            window.zoom_window();
+                        }
+                    })
+                    .child(div().min_w_0().truncate().child(title)),
+            )
+            .child(body)
+            .when(self.grid.is_some(), |this| {
+                this.child(self.reference_statusbar(cx))
+            })
+            .when(!self.pending_approvals.is_empty(), |this| {
+                this.child(self.approval_overlay(cx))
+            })
+    }
+
+    fn detached_title(&self) -> String {
+        if let Some(initial) = &self.pending_initial {
+            return initial.window_title();
+        }
+        if self.show_query {
+            self.active_query
+                .and_then(|index| self.queries.get(index))
+                .map(|query| query.title.clone())
+        } else {
+            self.active
+                .and_then(|index| self.tabs.get(index))
+                .map(|tab| tab.title.clone())
+        }
+        .unwrap_or_else(|| "Omdb".to_string())
+    }
+}
+
+impl Render for Omdb {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // A window opened by "move tab to new window" starts empty and learns
+        // its tab here: the connection list arrives asynchronously, so the
+        // content can only be opened once that list names the connection.
+        let initial_ready = match &self.pending_initial {
+            Some(InitialTab::Table { connection_id, .. })
+            | Some(InitialTab::Database { connection_id, .. }) => self
+                .connections
+                .iter()
+                .any(|connection| &connection.id == connection_id),
+            Some(InitialTab::Query { connection_id, .. }) => {
+                connection_id.is_empty()
+                    || self
+                        .connections
+                        .iter()
+                        .any(|connection| &connection.id == connection_id)
+            }
+            None => false,
+        };
+        if initial_ready {
+            if let Some(initial) = self.pending_initial.take() {
+                self.open_initial_tab(initial, window, cx);
+            }
+        }
+        if let Some(pending) = self.pending_theme.take() {
+            match (pending.choice, pending.name) {
+                (_, Some(name)) => self.set_theme_named(&name, window, cx),
+                (Some(choice), None) => self.set_theme(choice, window, cx),
+                (None, None) => {}
+            }
+        }
+        if self.detached {
+            return self.detached_window(cx).into_any_element();
+        }
         let colors = cx.theme().colors;
         let shell: gpui_kit::AnyElement = if self.sidebar_open {
             h_flex()
@@ -1914,12 +3145,11 @@ impl Render for Omdbx {
                 .bg(colors.sidebar)
                 .text_color(colors.foreground)
                 .child(
-                    h_resizable("shell")
-                        .with_handle_appearance(split_handle())
+                    gpui_kit::component::h_resizable("shell")
                         .child(
                             resizable_panel()
-                                .size(px(280.))
-                                .size_range(px(180.)..px(420.))
+                                .size(px(ui::tokens::SIDEBAR_DEFAULT_WIDTH))
+                                .size_range(px(ui::tokens::SIDEBAR_MIN_WIDTH)..px(ui::tokens::SIDEBAR_MAX_WIDTH))
                                 .fixed()
                                 .child(self.sidebar(cx)),
                         )
@@ -1928,12 +3158,14 @@ impl Render for Omdbx {
                                 .flex_1()
                                 .h_full()
                                 .min_w_0()
-                                // no tabs yet: no empty strip and no +, the card
-                                // starts at the top of the window
-                                .when(!self.tabs.is_empty() || !self.queries.is_empty(), |this| {
-                                    this.child(self.tab_bar(false, cx))
-                                })
+                                .child(self.tab_bar(cx))
                                 .child(self.content_card(cx))
+                                // No table, no table controls: the bar belongs to
+                                // the grid, and on the empty state it is a row of
+                                // buttons that do nothing.
+                                .when(self.grid.is_some(), |this| {
+                                    this.child(self.reference_statusbar(cx))
+                                })
                                 .into_any_element(),
                         ),
                 )
@@ -1943,32 +3175,65 @@ impl Render for Omdbx {
                 .size_full()
                 .bg(colors.sidebar)
                 .text_color(colors.foreground)
-                .child(
-                    div()
-                        .relative()
-                        .h(px(44.))
-                        .flex_none()
-                        .child(TitleBar::new().h(px(44.)).bg(colors.sidebar))
-                        .child(
-                            div()
-                                .absolute()
-                                .top_0()
-                                .left(px(0.))
-                                .right(px(0.))
-                                .h(px(44.))
-                                .child(self.tab_bar(true, cx)),
-                        ),
-                )
+                .child(self.tab_bar(cx))
                 .child(self.content_card(cx))
+                .when(self.grid.is_some(), |this| {
+                    this.child(self.reference_statusbar(cx))
+                })
                 .into_any_element()
         };
 
         div()
             .relative()
             .size_full()
+            .text_sm()
             .track_focus(&self.focus_handle)
-            .on_action(cx.listener(|this, _: &RefreshConnections, _, cx| this.reload(cx)))
+            .on_action(cx.listener(|this, _: &RefreshConnections, _, cx| {
+                // On a users tab the shortcut refreshes the list in front of
+                // the user, the same thing its context menu's 刷新 does.
+                if let Some(view) = this.active_user_admin_view() {
+                    view.update(cx, |view, cx| view.load_users(cx));
+                } else {
+                    this.reload(cx);
+                }
+            }))
+            .on_action(cx.listener(|this, _: &UserAdminEdit, window, cx| {
+                if let Some(view) = this.active_user_admin_view() {
+                    view.update(cx, |view, cx| view.begin_edit(window, cx));
+                }
+            }))
+            .on_action(cx.listener(|this, _: &UserAdminCreate, window, cx| {
+                if let Some(view) = this.active_user_admin_view() {
+                    view.update(cx, |view, cx| view.begin_create(window, cx));
+                }
+            }))
+            .on_action(cx.listener(|this, _: &UserAdminDuplicate, window, cx| {
+                if let Some(view) = this.active_user_admin_view() {
+                    view.update(cx, |view, cx| view.duplicate_user(window, cx));
+                }
+            }))
             .on_action(cx.listener(|this, _: &NewQuery, window, cx| this.open_query(window, cx)))
+            .on_action(cx.listener(|this, _: &RunQuery, window, cx| {
+                if this.show_query {
+                    this.run_query(window, cx);
+                }
+            }))
+            .on_action(cx.listener(|this, _: &OpenSettings, window, cx| {
+                let app = cx.entity().downgrade();
+                crate::views::settings::open_settings(
+                    cx,
+                    app,
+                    window.window_handle().window_id(),
+                    this.settings_window,
+                    crate::views::settings::PAGE_GENERAL,
+                );
+            }))
+            .on_action(
+                cx.listener(|this, _: &OpenKeymap, window, cx| this.open_keymap_tab(window, cx)),
+            )
+            .on_action(cx.listener(|this, _: &OpenThemeSettings, window, cx| {
+                this.open_theme_picker(window, cx);
+            }))
             .on_action(cx.listener(|_, _: &ConfirmEnter, window, cx| {
                 window.dispatch_action(
                     Box::new(Enter {
@@ -1979,7 +3244,22 @@ impl Render for Omdbx {
                 );
             }))
             .on_action(cx.listener(|_, _: &ConfirmTab, window, cx| {
-                window.dispatch_action(Box::new(IndentInline), cx);
+                // Tab accepts an open completion the same way Enter does; with
+                // no menu it keeps its usual indent role.
+                let completion_open = gpui_kit::component::WindowExt::focused_input(window, cx)
+                    .and_then(|input| input.as_editor().cloned())
+                    .is_some_and(|editor| editor.read(cx).completion_menu_state().open);
+                if completion_open {
+                    window.dispatch_action(
+                        Box::new(Enter {
+                            secondary: false,
+                            shift: false,
+                        }),
+                        cx,
+                    );
+                } else {
+                    window.dispatch_action(Box::new(IndentInline), cx);
+                }
             }))
             .on_action(cx.listener(|_, _: &SuggestUp, window, cx| {
                 window.dispatch_action(Box::new(MoveUp), cx);
@@ -1987,22 +3267,41 @@ impl Render for Omdbx {
             .on_action(cx.listener(|_, _: &SuggestDown, window, cx| {
                 window.dispatch_action(Box::new(MoveDown), cx);
             }))
-            .child(shell)
-            .when(self.column_vis_open, |this| {
-                this.child(self.column_visibility_overlay(cx))
-            })
-            .when(self.width_dialog.is_some(), |this| {
-                this.child(self.width_dialog_overlay(cx))
-            })
-            .when(self.connection_dialog.is_some(), |this| {
-                this.child(self.connection_dialog_overlay(cx))
-            })
-            .when(self.text_prompt.is_some(), |this| {
-                this.child(self.text_prompt_overlay(cx))
-            })
-            .when(self.confirm_dialog.is_some(), |this| {
-                this.child(self.confirm_dialog_overlay(cx))
-            })
+            .child(
+                v_flex()
+                    .size_full()
+                    .child(self.reference_topbar(cx))
+                    .child(shell),
+            )
+            // One right-hand rail for the two window-level glyphs: they are
+            // centred in the same 40px column, so their axes match by
+            // construction rather than by matching paddings.
+            .child(
+                v_flex()
+                    .absolute()
+                    .top_0()
+                    .right_0()
+                    .w(px(ui::tokens::RAIL_WIDTH))
+                    .child(
+                        v_flex()
+                            .relative()
+                            .top(px(1.5))
+                            .h(px(ui::tokens::TITLEBAR_HEIGHT))
+                            .w_full()
+                            .items_center()
+                            .justify_center()
+                            .child(self.settings_button(cx)),
+                    )
+                    .child(
+                        div()
+                            .h_9()
+                            .w_full()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(self.new_query_button(cx)),
+                    ),
+            )
             .when_some(self.notice.clone(), |this, notice| {
                 this.child(
                     div()
@@ -2016,75 +3315,188 @@ impl Render for Omdbx {
                             div()
                                 .px(px(16.))
                                 .py(px(8.))
-                                .rounded_md()
+                                .rounded(px(1.))
                                 .bg(colors.foreground)
                                 .text_color(colors.background)
-                                .text_size(px(13.))
+                                .text_sm()
                                 .child(notice),
                         ),
                 )
             })
+            .when(self.theme_picker_open, |this| {
+                this.child(self.theme_picker_overlay(cx))
+            })
+            .when(!self.pending_approvals.is_empty(), |this| {
+                this.child(self.approval_overlay(cx))
+            })
+            .into_any_element()
     }
 }
 
-fn main() {
-    let backend = backend::Backend::start()
-        .map_err(|error| eprintln!("OMDBX backend startup failed: {error}"))
-        .ok();
-    let quit_backend = backend.clone();
-    gpui_kit::application()
-        .with_assets(gpui_kit::assets::AllAssets)
-        .run(move |cx: &mut App| {
-        gpui_kit::init(cx);
-        if let Some(backend) = quit_backend {
-            cx.on_app_quit(move |_| {
-                backend.stop();
-                async {}
-            })
-            .detach();
-        }
-        cx.bind_keys([
-            gpui_kit::KeyBinding::new("cmd-r", RefreshConnections, None),
-            gpui_kit::KeyBinding::new("cmd-y", NewQuery, None),
-            gpui_kit::KeyBinding::new("tab", ConfirmTab, Some("Input")),
-            gpui_kit::KeyBinding::new("enter", ConfirmEnter, Some("Input")),
-            gpui_kit::KeyBinding::new("shift-enter", ConfirmEnter, Some("Input")),
-            gpui_kit::KeyBinding::new("up", SuggestUp, Some("Input")),
-            gpui_kit::KeyBinding::new("down", SuggestDown, Some("Input")),
-        ]);
-        Theme::update(cx, |theme| {
-            theme.mode = ThemeMode::Light;
-            // the shell background; the content card floats on it
-            theme.colors.sidebar = gpui_kit::rgb(0xF9F9F9).into();
-            // the table draws its own rounded header band and sits on the card
-            theme.tokens.table = gpui_kit::transparent_black().into();
-            theme.tokens.table_head = gpui_kit::transparent_black().into();
-            // flatten the titlebar into the sidebar, like the rest of the shell
-            theme.colors.title_bar = theme.colors.sidebar;
-            theme.colors.title_bar_border = theme.colors.sidebar;
-        });
-        gpui_kit::open_window(
-            WindowOptions {
-                focus: true,
-                window_bounds: Some(gpui_kit::WindowBounds::Windowed(gpui_kit::Bounds::centered(
-                    None,
-                    gpui_kit::size(px(1100.), px(700.)),
-                    cx,
-                ))),
-                window_min_size: Some(gpui_kit::size(px(900.), px(560.))),
-                // transparent titlebar owned by the app, so the sidebar can run
-                // to the top edge under the traffic lights
-                ..TitleBar::window_options()
-            },
+fn open_main_window(cx: &mut App) {
+    if !open_shell_window(cx, None, false) {
+        panic!("failed to open window");
+    }
+}
+
+/// Open one application window, optionally with a tab that should be opened
+/// as soon as its connection is known. `detached` windows render that tab
+/// alone instead of the full shell.
+pub(crate) fn open_shell_window(
+    cx: &mut App,
+    initial: Option<InitialTab>,
+    detached: bool,
+) -> bool {
+    // Decided before the window exists, not after: the platform applies this
+    // while it builds the window, and a glass theme that arrives a frame later
+    // leaves the window opaque for as long as it takes to be noticed.
+    let glass_requested = match load_settings().theme_name.as_deref().and_then(theme::find) {
+        Some(named) => named.is_glass,
+        None => load_settings().theme.is_glass(),
+    };
+    let mut options = WindowOptions {
+        focus: true,
+        window_background: if glass_requested {
+            gpui::WindowBackgroundAppearance::Blurred
+        } else {
+            gpui::WindowBackgroundAppearance::Opaque
+        },
+        window_bounds: Some(gpui_kit::WindowBounds::Windowed(gpui_kit::Bounds::centered(
+            None,
+            gpui_kit::size(px(1440.), px(900.)),
             cx,
-            |window, cx| {
-                // center the traffic lights on the 44px titlebar axis
-                #[cfg(target_os = "macos")]
-                window.set_traffic_light_position(gpui_kit::point(px(9.), px(15.)));
-                cx.new(|cx| Omdbx::new(window, cx))
-            },
-        )
-        .expect("failed to open window");
+        ))),
+        window_min_size: Some(gpui_kit::size(px(980.), px(620.))),
+        // transparent titlebar owned by the app, so the sidebar can run
+        // to the top edge under the traffic lights
+        ..TitleBar::window_options()
+    };
+    if detached {
+        // A single table can live in a smaller window than the shell.
+        options.window_min_size = Some(gpui_kit::size(px(720.), px(480.)));
+        if let Some(titlebar) = options.titlebar.as_mut() {
+            titlebar.title = Some(
+                initial
+                    .as_ref()
+                    .map(|tab| tab.window_title())
+                    .unwrap_or_else(|| "Omdb".to_string())
+                    .into(),
+            );
+        }
+    }
+    gpui_kit::open_window(
+        options,
+        cx,
+        move |window, cx| {
+            // center the traffic lights on the 44px titlebar axis
+            #[cfg(target_os = "macos")]
+            window.set_traffic_light_position(gpui_kit::point(px(9.), px(16.)));
+            let system_is_light = matches!(
+                cx.window_appearance(),
+                gpui_kit::WindowAppearance::Light | gpui_kit::WindowAppearance::VibrantLight
+            );
+            match load_settings().theme_name.as_deref().and_then(theme::find) {
+                Some(named) => crate::theme::glass_to_window(&named, window),
+                None => crate::theme::apply_to_window(load_settings().theme, system_is_light, window),
+            }
+            cx.new(move |cx| {
+                let mut app = Omdb::new(window, cx);
+                app.pending_initial = initial;
+                app.detached = detached;
+                crate::approval::init(cx);
+                app
+            })
+        },
+    )
+    .is_ok()
+}
+
+/// AppKit only reads a bundle icon from an `.app`; a binary launched straight
+/// out of `target/debug` otherwise gets the generic executable tile. Point
+/// NSApplication at the same artwork so the Dock and app switcher stay correct
+/// in development.
+#[cfg(target_os = "macos")]
+fn install_app_icon() {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::{NSApplication, NSImage};
+    use objc2_foundation::{NSData, NSProcessInfo, NSString};
+
+    let Some(mtm) = MainThreadMarker::new() else {
+        return;
+    };
+    let data = NSData::with_bytes(include_bytes!("../assets/AppIcon.png"));
+    let Some(image) = NSImage::initWithData(mtm.alloc::<NSImage>(), &data) else {
+        return;
+    };
+    let app = NSApplication::sharedApplication(mtm);
+    // The executable is `omdb` for Cargo; the product name is `Omdb`. Set the
+    // process name too, so the Dock tooltip and app switcher use the branded
+    // spelling when the debug binary is launched outside a bundle.
+    NSProcessInfo::processInfo().setProcessName(&NSString::from_str("Omdb"));
+    // SAFETY: AppKit requires this on the main thread, which the marker proves.
+    unsafe { app.setApplicationIconImage(Some(&image)) };
+}
+
+fn main() {
+    if std::env::args_os().nth(1).is_some_and(|argument| argument == "--mcp-stdio") {
+        if let Err(error) = backend::run_mcp_stdio() {
+            eprintln!("omdb MCP stdio server failed: {error}");
+            std::process::exit(1);
+        }
+        return;
+    }
+    let application = gpui_kit::application().with_assets(gpui_kit::assets::AllAssets);
+    // Dock/Finder clicks on a running app arrive here when no window is
+    // visible; reopen the shell instead of leaving an empty process.
+    application.on_reopen(|cx| {
+        match cx.windows().into_iter().next() {
+            Some(handle) => {
+                let _ = handle.update(cx, |_, window, _| window.activate_window());
+            }
+            None => open_main_window(cx),
+        }
+        cx.activate(true);
+    });
+    application
+        .run(move |cx: &mut App| {
+        #[cfg(target_os = "macos")]
+        install_app_icon();
+        cx.text_system()
+            .add_fonts(
+                guic_gpui_assets::BUNDLED_FONTS
+                    .iter()
+                    .map(|font| Cow::Borrowed(*font))
+                    .collect(),
+            )
+            .expect("bundled fonts must load");
+        gpui_kit::init(cx);
+        if let Err(error) = backend::init() {
+            eprintln!("omdb local backend startup failed: {error}");
+        } else if let Err(error) = mcp::init() {
+            eprintln!("omdb MCP service startup failed: {error}");
+        }
+        cx.on_app_quit(|_| {
+            mcp::shutdown();
+            backend::shutdown();
+            async {}
+        })
+        .detach();
+        // The app's own bindings, with the user's keymap.json overrides on top.
+        keymap::install(cx);
+        let settings = load_settings();
+        fonts::set(cx, settings.fonts());
+        let system_is_light = matches!(
+            cx.window_appearance(),
+            gpui_kit::WindowAppearance::Light | gpui_kit::WindowAppearance::VibrantLight
+        );
+        // A named theme wins over the choice it replaced, so a user who picked
+        // an imported palette gets it back on launch. If the file has gone
+        // since, the choice answers and the name is kept for when it returns.
+        match settings.theme_name.as_deref().and_then(theme::find) {
+            Some(named) => theme::apply_theme(named, cx),
+            None => theme::apply(settings.theme, system_is_light, cx),
+        }
+        open_main_window(cx);
         cx.activate(true);
     });
 }
@@ -2092,6 +3504,40 @@ fn main() {
 #[cfg(test)]
 mod export_tests {
     use super::*;
+
+    #[test]
+    fn transient_cleanup_errors_are_the_only_ones_retried() {
+        assert!(is_transient_transport_error(
+            "The connection is being cleaned up; wait before preparing its transport\n\
+             SQL text omitted from user-facing error; enable debug SQL diagnostics to inspect the original statement."
+        ));
+        assert!(is_transient_transport_error("The original transport operation is still in progress"));
+        assert!(!is_transient_transport_error("No route to host"));
+        assert!(!is_transient_transport_error("Connection config not found"));
+    }
+
+    #[test]
+    fn retry_transient_recovers_from_cleanup_and_does_not_repeat_real_errors() {
+        let mut attempts = 0;
+        let recovered: Result<i32, String> = retry_transient(|| {
+            attempts += 1;
+            if attempts < 3 {
+                Err("The connection is being cleaned up; wait before preparing its transport".into())
+            } else {
+                Ok(7)
+            }
+        });
+        assert_eq!(recovered.unwrap(), 7);
+        assert_eq!(attempts, 3);
+
+        let mut attempts = 0;
+        let failed: Result<i32, String> = retry_transient(|| {
+            attempts += 1;
+            Err("No route to host".into())
+        });
+        assert!(failed.is_err());
+        assert_eq!(attempts, 1);
+    }
 
     fn connection() -> Connection {
         Connection {
@@ -2113,6 +3559,23 @@ mod export_tests {
                 vec!["2".into(), "Bob".into(), "line\nnext".into()],
             ],
             has_more: false,
+        }
+    }
+
+    #[test]
+    fn system_languages_map_onto_the_bundled_locales() {
+        for (tag, expected) in [
+            ("zh-Hans-CN", "zh-CN"),
+            ("zh-Hant-TW", "zh-CN"),
+            ("zh-Hant-HK", "zh-CN"),
+            ("en-US", "en"),
+            ("ja-JP", "ja"),
+            ("ko-KR", "ko"),
+            ("ru-RU", "ru"),
+            ("pt-BR", "en"),
+            ("it-IT", "en"),
+        ] {
+            assert_eq!(match_language(tag), expected, "for {tag}");
         }
     }
 
@@ -2144,15 +3607,6 @@ mod export_tests {
             explain_sql(&connection, "EXPLAIN SELECT id FROM people"),
             "EXPLAIN SELECT id FROM people"
         );
-    }
-
-    #[test]
-    fn backend_errors_surface_the_server_detail() {
-        assert_eq!(
-            backend_error_message(r#"{"detail":"connection refused"}"#, 500),
-            "connection refused"
-        );
-        assert_eq!(backend_error_message("", 502), "请求失败（HTTP 502）");
     }
 
     #[test]
@@ -2293,7 +3747,7 @@ mod export_tests {
 
     #[test]
     fn xlsx_is_a_zip_container() {
-        let path = std::env::temp_dir().join("omdbx-export-test.xlsx");
+        let path = std::env::temp_dir().join("omdb-export-test.xlsx");
         write_export(&path, ExportFormat::Xlsx, &data(), "people", &connection()).unwrap();
         let bytes = std::fs::read(&path).unwrap();
         assert_eq!(&bytes[..2], b"PK");

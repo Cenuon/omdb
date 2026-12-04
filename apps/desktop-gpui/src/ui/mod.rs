@@ -2,6 +2,9 @@
 //! re-declaring menu, button and dialog styling locally.
 
 pub mod button;
-pub mod dialog;
+pub mod icons;
 pub mod menu;
+pub mod sql_editor;
+pub mod strings;
 pub mod tokens;
+pub mod tooltip;

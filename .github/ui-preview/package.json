@@ -1,5 +1,5 @@
 {
-  "name": "dbx-ui-preview",
+  "name": "omdb-ui-preview",
   "private": true,
   "type": "module",
   "scripts": {

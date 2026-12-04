@@ -58,7 +58,7 @@ types:
     category: "STRING"
     semantic_fidelity_base: 0.5
 
-# SOQL is query-only from DBX — DML goes through the REST API, not SQL DDL.
+# SOQL is query-only from Omdb — DML goes through the REST API, not SQL DDL.
 # All DDL capabilities are disabled.
 ddl_capabilities:
   add_column: false

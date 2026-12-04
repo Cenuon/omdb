@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 env:
-  CNB_REPOSITORY: "dbxio.com/dbx"
+  CNB_REPOSITORY: "omdbio.com/omdb"
   CNB_REGISTRY: "docker.cnb.cool"
 
 jobs:
@@ -50,7 +50,7 @@ jobs:
       - name: Point latest tags to rollback version
         env:
           VERSION: ${{ steps.version.outputs.version }}
-          DOCKERHUB_REPOSITORY: ${{ secrets.DOCKERHUB_USERNAME }}/dbx
+          DOCKERHUB_REPOSITORY: ${{ secrets.DOCKERHUB_USERNAME }}/omdb
           CNB_IMAGE: ${{ env.CNB_REGISTRY }}/${{ env.CNB_REPOSITORY }}
         run: |
           set -euo pipefail

@@ -1,9 +1,9 @@
-use std::{ops::Range, rc::Rc};
+use std::rc::Rc;
 
 use gpui::{
     Action, AnyElement, App, AppContext, Context, DismissEvent, Empty, Entity, EventEmitter,
-    HighlightStyle, InteractiveElement as _, IntoElement, ParentElement, Pixels, Render,
-    RenderOnce, SharedString, Styled, StyledText, Subscription, WeakEntity, Window, deferred, div,
+    InteractiveElement as _, IntoElement, ParentElement, Pixels, Render,
+    RenderOnce, SharedString, Styled, Subscription, WeakEntity, Window, deferred, div,
     prelude::FluentBuilder, px, rems,
 };
 use gpui_base::TestSupportExt as _;
@@ -12,41 +12,6 @@ use lsp_types::CompletionItem;
 
 const MAX_MENU_HEIGHT: Pixels = px(240.);
 const POPOVER_GAP: Pixels = px(4.);
-
-/// Drop ranges a custom highlighter cannot safely paint, then order the rest.
-///
-/// A range past the label, or one that begins or ends inside a character,
-/// would split a glyph. Empty ranges paint nothing, so they go too. What
-/// remains is sorted and merged: GPUI builds text runs assuming highlights
-/// are ordered and do not overlap, and an overlap makes the run longer than
-/// the label.
-fn retained_highlight_ranges(
-    label: &str,
-    ranges: impl IntoIterator<Item = Range<usize>>,
-) -> Vec<Range<usize>> {
-    let mut ranges: Vec<Range<usize>> = ranges
-        .into_iter()
-        .filter(|range| {
-            range.start < range.end
-                && range.end <= label.len()
-                && label.is_char_boundary(range.start)
-                && label.is_char_boundary(range.end)
-        })
-        .collect();
-    ranges.sort_by_key(|range| range.start);
-
-    let mut merged: Vec<Range<usize>> = Vec::new();
-    for range in ranges {
-        if let Some(last) = merged.last_mut() {
-            if range.start <= last.end {
-                last.end = last.end.max(range.end);
-                continue;
-            }
-        }
-        merged.push(range);
-    }
-    merged
-}
 
 use crate::{
     ActiveTheme, IndexPath, Selectable, ThemeStyled as _, actions, h_flex,
@@ -85,7 +50,6 @@ struct CompletionMenuItem {
     children: Vec<AnyElement>,
     selected: bool,
     query: SharedString,
-    highlight: Rc<CompletionHighlighter>,
 }
 
 impl CompletionMenuItem {
@@ -93,7 +57,6 @@ impl CompletionMenuItem {
         ix: usize,
         item: Rc<CompletionItem>,
         query: SharedString,
-        highlight: Rc<CompletionHighlighter>,
     ) -> Self {
         Self {
             ix,
@@ -101,7 +64,6 @@ impl CompletionMenuItem {
             children: vec![],
             selected: false,
             query,
-            highlight,
         }
     }
 }
@@ -124,31 +86,27 @@ impl ParentElement for CompletionMenuItem {
 impl RenderOnce for CompletionMenuItem {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let item = self.item;
-
         let deprecated = item.deprecated.unwrap_or(false);
-        let highlights = retained_highlight_ranges(
-            &item.label,
-            (self.highlight)(self.query.as_ref(), item.as_ref()),
-        )
-        .into_iter()
-        .map(|range| {
-            (
-                range,
-                HighlightStyle {
-                    color: Some(cx.theme().blue),
-                    ..Default::default()
-                },
-            )
-        })
-        .collect::<Vec<_>>();
+        let query = self.query.to_string();
+        let mut prefix_end = 0;
+        for (left, right) in item.label.chars().zip(query.chars()) {
+            if left.eq_ignore_ascii_case(&right) {
+                prefix_end += left.len_utf8();
+            } else {
+                break;
+            }
+        }
+        let label = item.label.clone();
+        let prefix = label.get(..prefix_end).unwrap_or_default().to_string();
+        let rest = label.get(prefix_end..).unwrap_or_default().to_string();
 
         MenuItemElement::new(self.ix)
             .aria_label(item.label.clone())
             .selected(self.selected)
-            .text_sm()
+            .text_xs()
             .py_0()
-            .px_2()
-            .h(rems(26. / 16.))
+            .px(rems(0.375))
+            .h_6()
             .mb_0p5()
             .rounded(cx.theme().radius)
             .when(item.deprecated.unwrap_or(false), |this| this.line_through())
@@ -157,10 +115,23 @@ impl RenderOnce for CompletionMenuItem {
                     .w_full()
                     .gap_3()
                     .justify_between()
-                    .child(StyledText::new(item.label.clone()).with_highlights(highlights))
+                    .child(
+                        h_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .text_xs()
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .text_color(cx.theme().blue)
+                                    .child(prefix),
+                            )
+                            .child(div().flex_none().child(rest)),
+                    )
                     .when_some(item.detail.as_ref(), |this, detail| {
                         this.child(
                             Label::new(detail.clone())
+                                .text_xs()
                                 .text_color(cx.theme().muted_foreground)
                                 .when(deprecated, |this| this.line_through())
                                 .italic(),
@@ -191,7 +162,6 @@ impl ListDelegate for ContextMenuDelegate {
             ix.row,
             item.clone(),
             self.query.clone(),
-            self.highlight.clone(),
         ))
     }
 
@@ -454,7 +424,7 @@ impl Render for CompletionMenu {
                     .child(
                         editor_popover("completion-menu", cx)
                             .popover_style(cx)
-                            .text_sm()
+                            .text_xs()
                             // Each virtual row includes the menu's inter-item gap.
                             .pb_0p5()
                             .test_support()

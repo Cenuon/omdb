@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import { CnbClient } from "./sync-cnb-release.mjs";
 
 const DEFAULT_API_BASE = "https://api.cnb.cool";
-const DEFAULT_REPOSITORY = "dbxio.com/dbx";
+const DEFAULT_REPOSITORY = "omdbio.com/omdb";
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));

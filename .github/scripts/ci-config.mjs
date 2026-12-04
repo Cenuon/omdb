@@ -1,7 +1,7 @@
 export const rustGroups = {
-  foundation: ["dbx-types", "dbx-platform", "dbx-sql-core", "dbx-sql-dialect", "dbx-sql-data", "dbx-sql-schema", "dbx-sql", "dbx-formats", "dbx-ai-provider", "dbx-plugin-runtime"],
-  drivers: ["dbx-driver-support", "dbx-driver-agent", "dbx-driver-elasticsearch", "dbx-driver-mongodb", "dbx-driver-mysql", "dbx-driver-postgres", "dbx-driver-redis", "dbx-driver-sqlserver", "dbx-drivers", "dbx-sqlite-worker"],
-  application: ["dbx", "dbx-core", "dbx-web", "dbx-cli", "dbx-mcp", "dbx-tauri-consul", "dbx-tauri-schema"],
+  foundation: ["omdb-types", "omdb-platform", "omdb-sql-core", "omdb-sql-dialect", "omdb-sql-data", "omdb-sql-schema", "omdb-sql", "omdb-formats", "omdb-ai-provider", "omdb-plugin-runtime"],
+  drivers: ["omdb-driver-support", "omdb-driver-agent", "omdb-driver-elasticsearch", "omdb-driver-mongodb", "omdb-driver-mysql", "omdb-driver-postgres", "omdb-driver-redis", "omdb-driver-sqlserver", "omdb-drivers", "omdb-sqlite-worker"],
+  application: ["omdb", "omdb-core", "omdb-web", "omdb-cli", "omdb-mcp", "omdb-tauri-consul", "omdb-tauri-schema"],
 };
 
 export const goAgents = [

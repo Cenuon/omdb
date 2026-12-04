@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
 
 env:
-  CNB_REPOSITORY: "dbxio.com/dbx"
+  CNB_REPOSITORY: "omdbio.com/omdb"
   CNB_REGISTRY: "docker.cnb.cool"
 
 jobs:
@@ -43,7 +43,7 @@ jobs:
           context: .
           file: deploy/Dockerfile
           platforms: ${{ matrix.platform }}
-          outputs: type=image,name=${{ secrets.DOCKERHUB_USERNAME }}/dbx,push-by-digest=true,name-canonical=true,push=true
+          outputs: type=image,name=${{ secrets.DOCKERHUB_USERNAME }}/omdb,push-by-digest=true,name-canonical=true,push=true
           cache-from: type=gha,scope=${{ matrix.platform }}-dev
           cache-to: type=gha,scope=${{ matrix.platform }}-dev,mode=max
 
@@ -118,8 +118,8 @@ jobs:
       - name: Create manifest list and push
         run: |
           docker buildx imagetools create \
-            -t ${{ secrets.DOCKERHUB_USERNAME }}/dbx:dev \
-            $(cd /tmp/digests/dockerhub && printf '${{ secrets.DOCKERHUB_USERNAME }}/dbx@sha256:%s ' *)
+            -t ${{ secrets.DOCKERHUB_USERNAME }}/omdb:dev \
+            $(cd /tmp/digests/dockerhub && printf '${{ secrets.DOCKERHUB_USERNAME }}/omdb@sha256:%s ' *)
 
           docker buildx imagetools create \
             -t ${{ env.CNB_REGISTRY }}/${{ env.CNB_REPOSITORY }}:dev \

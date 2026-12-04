@@ -10,7 +10,7 @@ use crate::{
 use gpui::{
     AnyElement, App, ClickEvent, ElementId, InteractiveElement as _, IntoElement,
     ParentElement as _, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement,
-    Styled, Window, div, percentage, prelude::FluentBuilder,
+    Styled, Window, div, percentage, prelude::FluentBuilder, px,
 };
 use gpui_base::TestSupportExt as _;
 use std::rc::Rc;
@@ -72,7 +72,9 @@ impl SidebarItem for SidebarMenu {
         let id = id.into();
 
         v_flex()
-            .gap_2()
+            // Secondary windows list many short options; the previous 8px
+            // pitch read as a stack of separate cards rather than one list.
+            .gap(px(1.))
             .refine_style(&self.style)
             .children(self.items.into_iter().enumerate().map(|(ix, item)| {
                 let id = SharedString::from(format!("{}-{}", id, ix));
@@ -302,7 +304,8 @@ impl SidebarItem for SidebarMenuItem {
                     .aria_selected(is_active)
                     .overflow_x_hidden()
                     .flex_shrink_0()
-                    .p_2()
+                    .py(px(1.))
+                    .px_2()
                     .gap_x_2()
                     .rounded(cx.theme().radius)
                     .text_sm()
@@ -380,7 +383,14 @@ impl SidebarItem for SidebarMenuItem {
                                 if click_to_open {
                                     if let Some(ref s) = open_state {
                                         s.update(cx, |is_open: &mut bool, cx| {
-                                            *is_open = true;
+                                            // A single click opens and selects;
+                                            // a double click folds an open
+                                            // page back up.
+                                            if ev.click_count() >= 2 {
+                                                *is_open = !*is_open;
+                                            } else {
+                                                *is_open = true;
+                                            }
                                             cx.notify();
                                         });
                                     }

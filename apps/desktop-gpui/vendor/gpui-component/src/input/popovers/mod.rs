@@ -39,7 +39,7 @@ pub(super) fn render_markdown(
                     StyleRefinement::default()
                         .bg(cx.theme().transparent)
                         .p_0()
-                        .text_size(px(11.)),
+                        .text_size(px(12.)),
                 ),
         )
         .selectable(true)
@@ -50,8 +50,11 @@ pub(super) fn editor_popover(id: impl Into<ElementId>, cx: &App) -> Stateful<Div
         .id(id)
         .flex_none()
         .occlude()
+        // `popover_style` already gives the card its theme surface and, on
+        // opaque themes, its own edge shadow. A second generic shadow darkens
+        // the translucent glass fill from behind, making this popover look
+        // unlike the menus it sits beside.
         .popover_style(cx)
-        .shadow_md()
         .text_xs()
         .p_1()
 }

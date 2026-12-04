@@ -32,9 +32,9 @@ export function stableAliasPairs(tag) {
   const [, baseVersion, betaSuffix] = match;
   const betaVersion = `${baseVersion}${betaSuffix}`;
   return [
-    ...packageSuffixes.map((suffix) => [`DBX_${betaVersion}_${suffix}`, `DBX_${baseVersion}_${suffix}`]),
+    ...packageSuffixes.map((suffix) => [`OMDB_${betaVersion}_${suffix}`, `OMDB_${baseVersion}_${suffix}`]),
     // The x86_64 rpm is named by rpmbuild rather than by the Tauri bundler.
-    [`DBX-${betaVersion}-1.x86_64.rpm`, `DBX-${baseVersion}-1.x86_64.rpm`],
+    [`Omdb-${betaVersion}-1.x86_64.rpm`, `Omdb-${baseVersion}-1.x86_64.rpm`],
   ];
 }
 

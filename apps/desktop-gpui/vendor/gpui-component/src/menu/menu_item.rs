@@ -139,13 +139,16 @@ impl RenderOnce for MenuItemElement {
                 // Not `group_hover` on the item's own group: GPUI styles an
                 // element before registering its group, and that fallback keeps
                 // the pointer's item lit after a key moves the highlight away.
+                // omdb patch: hover matches the sidebar's grey wash.
                 this.hover(|this| {
-                    this.bg(cx.theme().tokens.accent)
-                        .text_color(cx.theme().accent_foreground)
+                    this.bg(cx.theme().sidebar_accent)
+                        .text_color(cx.theme().foreground)
                 })
+                // omdb patch: the highlight is the same grey wash the sidebar
+                // rows use, not the brand accent.
                 .when(self.selected, |this| {
-                    this.bg(cx.theme().tokens.accent)
-                        .text_color(cx.theme().accent_foreground)
+                    this.bg(cx.theme().sidebar_accent)
+                        .text_color(cx.theme().foreground)
                 })
                 .when_some(self.on_click, |this, on_click| {
                     this.on_mouse_down(MouseButton::Left, move |_, _, cx| {
@@ -155,7 +158,11 @@ impl RenderOnce for MenuItemElement {
                 })
             })
             .when(self.disabled, |this| {
-                this.text_color(cx.theme().muted_foreground)
+                // omdb patch: a disabled row is a command with nothing to act
+                // on, one step fainter than secondary text. `muted_foreground`
+                // alone still read as a normal label, especially in a menu of
+                // black rows.
+                this.text_color(cx.theme().muted_foreground.opacity(0.7))
             })
             .children(self.children)
     }

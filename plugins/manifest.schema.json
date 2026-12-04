@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://dbx.local/schemas/plugin-manifest-v1.json",
-  "title": "DBX Plugin Manifest v1",
+  "$id": "https://omdb.local/schemas/plugin-manifest-v1.json",
+  "title": "Omdb Plugin Manifest v1",
   "type": "object",
   "additionalProperties": false,
   "required": ["manifest_version", "id", "name", "version", "publisher", "engines"],
@@ -21,7 +21,7 @@
       "additionalProperties": false,
       "required": ["host_api"],
       "properties": {
-        "dbx": { "type": "string" },
+        "omdb": { "type": "string" },
         "host_api": { "type": "string", "minLength": 1 }
       }
     },
@@ -457,7 +457,7 @@
         "id": { "$ref": "#/$defs/identifier" },
         "description": { "type": "string" },
         "ai_tools": { "type": "boolean", "default": true, "description": "Set false to keep the tools off the built-in AI agent." },
-        "external_tools": { "type": "boolean", "default": false, "description": "Set true to expose the tools on the external dbx MCP server." },
+        "external_tools": { "type": "boolean", "default": false, "description": "Set true to expose the tools on the external omdb MCP server." },
         "toolsets": {
           "type": "array",
           "description": "Optional grouping of the plugin's tools for the MCP settings UI. Without toolsets the plugin shows as one group.",
@@ -486,7 +486,7 @@
         },
         "tools": {
           "type": "object",
-          "description": "Per-tool declarations keyed by the tool name mcp/tools returns. Required with external_tools: only tools declared here with an access level can be exposed on the external dbx MCP server.",
+          "description": "Per-tool declarations keyed by the tool name mcp/tools returns. Required with external_tools: only tools declared here with an access level can be exposed on the external omdb MCP server.",
           "maxProperties": 64,
           "additionalProperties": {
             "type": "object",

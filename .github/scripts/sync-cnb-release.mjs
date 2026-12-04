@@ -5,7 +5,7 @@ import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const DEFAULT_API_BASE = "https://api.cnb.cool";
-const DEFAULT_REPOSITORY = "dbxio.com/dbx";
+const DEFAULT_REPOSITORY = "omdbio.com/omdb";
 const DEFAULT_CONCURRENCY = 3;
 const MAX_ATTEMPTS = 4;
 

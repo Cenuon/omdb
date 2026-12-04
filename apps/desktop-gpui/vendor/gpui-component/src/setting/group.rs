@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, IntoElement, ParentElement as _, SharedString, StyleRefinement, Styled,
-    Window, prelude::FluentBuilder as _,
+    Window, div, prelude::FluentBuilder as _,
 };
 
 use crate::{
@@ -127,23 +127,36 @@ impl SettingGroup {
                     |this, description| {
                         this.child(
                             Label::new(description)
-                                .text_sm()
+                                .text_xs()
                                 .text_color(cx.theme().muted_foreground),
                         )
                     },
                 ))
             })
-            .gap_4()
-            .children(self.items.iter().enumerate().filter_map(|(item_ix, item)| {
-                if item.is_match(&query, cx) {
-                    Some(
-                        item.clone()
-                            .render_item(&options.with_item_ix(item_ix), window, cx),
-                    )
-                } else {
-                    None
-                }
-            }))
+            .gap_2()
+            .child({
+                // Rows are a table of settings: each one closes with the same
+                // hairline, so neighbouring rows and neighbouring groups read
+                // as separate entries.
+                let matching: Vec<usize> = self
+                    .items
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(item_ix, item)| item.is_match(&query, cx).then_some(item_ix))
+                    .collect();
+                v_flex().w_full().gap_0().children(matching.into_iter().map(|item_ix| {
+                    let item = &self.items[item_ix];
+                    div()
+                        .w_full()
+                        .py_2()
+                        .border_b_1()
+                        .border_color(cx.theme().border)
+                        .child(
+                            item.clone()
+                                .render_item(&options.with_item_ix(item_ix), window, cx),
+                        )
+                }))
+            })
             .when_some(self.footer, |this, footer| this.footer(footer(window, cx)))
             .refine_style(&self.style)
     }

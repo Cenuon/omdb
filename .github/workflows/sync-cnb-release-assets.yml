@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 env:
-  CNB_REPOSITORY: "dbxio.com/dbx"
+  CNB_REPOSITORY: "omdbio.com/omdb"
 
 jobs:
   sync-release-to-cnb:

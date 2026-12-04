@@ -13,7 +13,8 @@ use gpui_base::{ElementExt as _, TextSelectionScopeId, motion::Transition};
 use rust_i18n::t;
 
 use crate::{
-    ActiveTheme as _, IconName, Sizable as _, StyledExt, TITLE_BAR_HEIGHT, WindowExt as _,
+    ActiveTheme as _, IconName, Sizable as _, StyledExt, ThemeStyled as _, TITLE_BAR_HEIGHT,
+    WindowExt as _,
     animation::cubic_bezier,
     button::{Button, ButtonVariant, ButtonVariants as _},
     dialog::{DialogContent, DialogDispatchAnchor, DialogTitle},
@@ -156,6 +157,8 @@ impl DialogButtonProps {
             anchor_key: "dialog-ok-anchor",
             button: Button::new("ok")
                 .label(ok_text)
+                .small()
+                .borderless()
                 .with_variant(self.ok_variant.unwrap_or(ButtonVariant::Primary)),
             action: Rc::new(Confirm { secondary: false }),
         }
@@ -172,7 +175,12 @@ impl DialogButtonProps {
             anchor_key: "dialog-cancel-anchor",
             button: Button::new("cancel")
                 .label(cancel_text)
-                .with_variant(self.cancel_variant.unwrap_or_default()),
+                .small()
+                .borderless()
+                // Cancel is the footer's quiet action: a plain text button
+                // that only takes a wash under the pointer, like the footer
+                // pair in Zed's keymap dialog.
+                .with_variant(self.cancel_variant.unwrap_or(ButtonVariant::Ghost)),
             action: Rc::new(Cancel),
         }
         .into_any_element()
@@ -688,6 +696,7 @@ impl RenderOnce for Dialog {
         let x = (view_size.width - width) / 2.;
         let max_height = (view_size.height - margin * 2. - layer_offset).max(px(0.));
 
+
         let base_size = window.text_style().font_size;
         let rem_size = window.rem_size();
 
@@ -704,6 +713,11 @@ impl RenderOnce for Dialog {
         if let Some(pb) = self.style.padding.bottom {
             paddings.bottom = pb.to_pixels(base_size, rem_size);
         }
+        // A dialog with a footer renders it as a full-bleed action bar pinned
+        // to the bottom edge: the bar brings its own 8px padding and top
+        // hairline, so the surface contributes neither side nor bottom
+        // padding around it.
+        let has_footer = self.footer.is_some();
 
         // The newest dialog still open owns Escape, the backdrop, and the
         // focus trap; a closing dialog keeps its layer only to finish leaving.
@@ -776,13 +790,14 @@ impl RenderOnce for Dialog {
                                         .id("surface")
                                         .test_support()
                                         .debug_selector(move || format!("dialog-{layer_ix}"))
-                                        .bg(cx.theme().tokens.background)
-                                        .border_1()
-                                        .border_color(cx.theme().border)
-                                        .rounded(cx.theme().radius_lg)
+                                        // The dialog uses the same translucent
+                                        // card as a menu, including its frost.
+                                        .popover_style(cx)
+                                        .bg(cx.theme().background)
+                                        .rounded(px(10.))
                                         .min_h_24()
                                         .pt(paddings.top)
-                                        .pb(paddings.bottom)
+                                        .pb(if has_footer { px(0.) } else { paddings.bottom })
                                         .gap(paddings.top.max(px(8.)))
                                         .refine_style(&self.style)
                                         .px_0()
@@ -836,10 +851,19 @@ impl RenderOnce for Dialog {
                                                 }),
                                         )
                                         .when_some(self.footer, |this, footer| {
+                                            // The action bar Zed's `ModalFooter`
+                                            // draws: full-bleed across the
+                                            // surface, 8px padding, one hairline
+                                            // across the top, flush with the
+                                            // bottom edge.
                                             this.child(
                                                 div()
-                                                    .pl(paddings.left)
-                                                    .pr(paddings.right)
+                                                    .w_full()
+                                                    .flex_none()
+                                                    .px_2()
+                                                    .py_2()
+                                                    .border_t_1()
+                                                    .border_color(cx.theme().colors.border)
                                                     .child(footer),
                                             )
                                         })
@@ -891,7 +915,13 @@ impl RenderOnce for Dialog {
                                         // Base paints its popup in a deferred pass; the
                                         // surface must apply opacity itself.
                                         .opacity(visibility)
-                                        .shadow(dialog_shadow(visibility))
+                                        // On a glass card a drop shadow would
+                                        // show through the fill and grey it;
+                                        // the menu uses only its hairline edge,
+                                        // and the dialog follows the same rule.
+                                        .when(cx.theme().colors.popover.a >= 1., |this| {
+                                            this.shadow(dialog_shadow(visibility))
+                                        })
                                         .text_selection_scope(selection_scope)
                                         .map(|surface| {
                                             if entrance == DialogEntrance::FadeSlide {

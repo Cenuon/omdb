@@ -33,6 +33,9 @@ rustflags = ["-C", "link-arg=/STACK:8388608"]
 # stack. CI builds it with an explicit RUSTFLAGS env (static CRT), which
 # replaces this table, so the same link arg is repeated in those workflows and
 # audited by .github/scripts/assert-win7-pe-compat.ps1. Without it the legacy PE
-# keeps the 1 MiB default and the app aborts with 0xC00000FD ("DBX 已停止工作").
+# keeps the 1 MiB default and the app aborts with 0xC00000FD ("Omdb 已停止工作").
 [target.x86_64-win7-windows-msvc]
 rustflags = ["-C", "link-arg=/STACK:8388608"]
+
+[build]
+incremental = false

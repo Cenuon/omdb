@@ -8,16 +8,16 @@ if ($errors.Count) { throw $errors[0] }
 $definition = $ast.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq "Get-WebView2Archive" }, $true)
 . ([scriptblock]::Create($definition.Extent.Text))
 
-$directory = Join-Path ([IO.Path]::GetTempPath()) "dbx-ci-webview-$([guid]::NewGuid())"
+$directory = Join-Path ([IO.Path]::GetTempPath()) "omdb-ci-webview-$([guid]::NewGuid())"
 New-Item -ItemType Directory -Path $directory | Out-Null
 $outFile = Join-Path $directory "archive.cab"
 
 function Invoke-WebRequest {
   param($Uri, $OutFile, $TimeoutSec)
   if ($TimeoutSec -ne 120) { throw "Download timeout changed" }
-  if ($global:dbxWebviewTestcalls -gt 0 -and (Test-Path -LiteralPath $OutFile)) { throw "Partial download was reused" }
-  $result = $global:dbxWebviewTestresponses[$global:dbxWebviewTestcalls]
-  $global:dbxWebviewTestcalls++
+  if ($global:omdbWebviewTestcalls -gt 0 -and (Test-Path -LiteralPath $OutFile)) { throw "Partial download was reused" }
+  $result = $global:omdbWebviewTestresponses[$global:omdbWebviewTestcalls]
+  $global:omdbWebviewTestcalls++
   [IO.File]::WriteAllText($OutFile, "partial")
   switch ($result) {
     "ok" { [IO.File]::WriteAllText($OutFile, "complete"); return }
@@ -33,7 +33,7 @@ function Invoke-WebRequest {
     default { throw [Net.Http.HttpRequestException]::new("HTTP failure", $null, [Net.HttpStatusCode][int]$result) }
   }
 }
-function Start-Sleep { param($Seconds) $global:dbxWebviewTestdelays += $Seconds }
+function Start-Sleep { param($Seconds) $global:omdbWebviewTestdelays += $Seconds }
 
 try {
   foreach ($case in @(
@@ -53,36 +53,36 @@ try {
     @{ Responses = @("unknown"); Count = 1; Delays = @(); Success = $false }
   )) {
     Remove-Item -LiteralPath $outFile -Force -ErrorAction SilentlyContinue
-    $global:dbxWebviewTestresponses = $case.Responses
-    $global:dbxWebviewTestcalls = 0
-    $global:dbxWebviewTestdelays = @()
+    $global:omdbWebviewTestresponses = $case.Responses
+    $global:omdbWebviewTestcalls = 0
+    $global:omdbWebviewTestdelays = @()
     $success = $true
     try { Get-WebView2Archive -Uri "https://example.test/archive.cab" -OutFile $outFile } catch { $success = $false }
-    if ($success -ne $case.Success -or $global:dbxWebviewTestcalls -ne $case.Count -or
-        ($global:dbxWebviewTestdelays -join ",") -ne ($case.Delays -join ",")) {
-      throw "Unexpected acquisition result for $($case.Responses -join ','): success=$success calls=$global:dbxWebviewTestcalls delays=$global:dbxWebviewTestdelays"
+    if ($success -ne $case.Success -or $global:omdbWebviewTestcalls -ne $case.Count -or
+        ($global:omdbWebviewTestdelays -join ",") -ne ($case.Delays -join ",")) {
+      throw "Unexpected acquisition result for $($case.Responses -join ','): success=$success calls=$global:omdbWebviewTestcalls delays=$global:omdbWebviewTestdelays"
     }
   }
 
   # Exercise the actual entry point: downloaded corrupt bytes must not be retried or expanded.
   Remove-Item -LiteralPath $outFile -Force
-  $global:dbxWebviewTestresponses = @("ok")
-  $global:dbxWebviewTestcalls = 0
-  $global:dbxWebviewTestdelays = @()
+  $global:omdbWebviewTestresponses = @("ok")
+  $global:omdbWebviewTestcalls = 0
+  $global:omdbWebviewTestdelays = @()
   $failed = $false
   try { & $source -RuntimeDirectory (Join-Path $directory "runtime") -DownloadDirectory $directory } catch {
     $failed = $_.Exception.Message -like "*SHA-256 mismatch*"
   }
-  if (!$failed -or $global:dbxWebviewTestcalls -ne 1) { throw "Corrupt archive did not fail once before extraction" }
+  if (!$failed -or $global:omdbWebviewTestcalls -ne 1) { throw "Corrupt archive did not fail once before extraction" }
 
   function Get-FileHash { param($LiteralPath, $Algorithm) [pscustomobject]@{ Hash = "7622281cf83de1a35e3a471f432f7a897d65f0a7d3975df08512b7b253dd45c7" } }
   function Get-AuthenticodeSignature { param($LiteralPath) [pscustomobject]@{ Status = [System.Management.Automation.SignatureStatus]::NotSigned; SignerCertificate = $null } }
   $failed = $false
-  $global:dbxWebviewTestcalls = 0
+  $global:omdbWebviewTestcalls = 0
   try { & $source -RuntimeDirectory (Join-Path $directory "runtime") -DownloadDirectory $directory } catch {
     $failed = $_.Exception.Message -like "*valid Microsoft signature*"
   }
-  if (!$failed -or $global:dbxWebviewTestcalls -ne 0) { throw "Invalid signature did not fail before extraction without re-download" }
+  if (!$failed -or $global:omdbWebviewTestcalls -ne 0) { throw "Invalid signature did not fail before extraction without re-download" }
   Write-Host "WebView2 acquisition and integrity tests passed."
 } finally {
   $resolved = [IO.Path]::GetFullPath($directory)

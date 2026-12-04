@@ -120,9 +120,9 @@ def wrapper_failure(output, timed_out):
 
 
 def acquire_and_run(project, scope, command, runner=run_process, sleep=time.sleep):
-    env = {**os.environ, "LC_ALL": "C", "DBX_CI_GRADLE_ROOT": str(project.resolve()),
-           "DBX_CI_GRADLE_SCOPE": scope, "DBX_CI_GRADLE_SOURCE": "primary",
-           "DBX_CI_GRADLE_PHASE": "acquire"}
+    env = {**os.environ, "LC_ALL": "C", "OMDB_CI_GRADLE_ROOT": str(project.resolve()),
+           "OMDB_CI_GRADLE_SCOPE": scope, "OMDB_CI_GRADLE_SOURCE": "primary",
+           "OMDB_CI_GRADLE_PHASE": "acquire"}
     env["GRADLE_OPTS"] = env.get("GRADLE_OPTS", "") + " -Dorg.gradle.daemon=false -Duser.language=en -Duser.country=US"
     home = Path(env.get("GRADLE_USER_HOME", str(Path.home() / ".gradle"))).expanduser().resolve()
     env["GRADLE_USER_HOME"] = str(home)
@@ -131,7 +131,7 @@ def acquire_and_run(project, scope, command, runner=run_process, sleep=time.slee
     wrapper = [str(project / "gradlew"), "--no-daemon", "--console=plain"]
     init_path = None
     try:
-        with tempfile.NamedTemporaryFile(prefix="dbx-ci-acquire-", suffix=".gradle", dir=init_directory,
+        with tempfile.NamedTemporaryFile(prefix="omdb-ci-acquire-", suffix=".gradle", dir=init_directory,
                                          delete=False) as temporary:
             init_path = Path(temporary.name)
             temporary.write(INIT.read_bytes())
@@ -145,14 +145,14 @@ def acquire_and_run(project, scope, command, runner=run_process, sleep=time.slee
             sleep(2 ** (attempt + 1))
         acquisition_count = 0
         for source in ["primary", "backup"]:
-            env["DBX_CI_GRADLE_SOURCE"] = source
+            env["OMDB_CI_GRADLE_SOURCE"] = source
             attempts = 2 if source == "primary" else 3 - acquisition_count
             for attempt in range(attempts):
                 acquisition_count += 1
                 print(f"Gradle phase=acquire source={source} attempt={attempt + 1} budget=600s", flush=True)
-                code, output, timed_out = runner([*wrapper, "dbxCiAcquireDependencies"], project, env, 600)
+                code, output, timed_out = runner([*wrapper, "omdbCiAcquireDependencies"], project, env, 600)
                 if code == 0 and not timed_out:
-                    env["DBX_CI_GRADLE_PHASE"] = "execute"
+                    env["OMDB_CI_GRADLE_PHASE"] = "execute"
                     print(f"Gradle phase=execute source={source} offline=true attempts=1", flush=True)
                     code, _output, _timed_out = runner(command, project, env, None, capture=False)
                     return code

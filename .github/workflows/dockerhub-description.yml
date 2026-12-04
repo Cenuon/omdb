@@ -23,6 +23,6 @@ jobs:
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-          repository: ${{ secrets.DOCKERHUB_USERNAME }}/dbx
+          repository: ${{ secrets.DOCKERHUB_USERNAME }}/omdb
           short-description: Lightweight self-hosted database client supporting 60+ databases
           readme-filepath: ./deploy/dockerhub/README.md

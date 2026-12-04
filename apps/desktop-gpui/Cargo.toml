@@ -1,8 +1,8 @@
 [package]
-name = "omdbx-gpui"
-version = "0.1.5"
+name = "omdb"
+version = "0.1.6"
 edition = "2021"
-description = "OMDBX desktop app, Rust + GPUI"
+description = "Omdb (Oh My Database) desktop app, Rust + GPUI"
 license = "MIT"
 
 # Standalone workspace: the repo root declares a cargo workspace whose members
@@ -11,14 +11,66 @@ license = "MIT"
 
 [patch.crates-io]
 gpui-component = { path = "vendor/gpui-component" }
+gpui-base = { path = "vendor/gpui-base" }
+# The application never imported the 0.2.2 snapshot; gpui-kit 0.9 already runs
+# on gpui-pre 0.3.11. Vendoring that version lets us own the renderer path.
+gpui-pre = { path = "vendor/gpui-pre" }
+gpui-pre-apple = { path = "vendor/gpui-pre-apple" }
+
+# omdb-core is shared with the root workspace, which patches these crates for
+# legacy MySQL auth, SQL Server result sets, MQTT 3.1 and Win7 support.
+dirs-sys = { path = "../../vendor/dirs-sys" }
+pageant = { path = "../../vendor/pageant" }
+rumqttc = { path = "../../vendor/rumqttc" }
+tokio-postgres = { git = "https://github.com/t8y2/tokio-postgres-gaussdb.git", rev = "ac8ad476de59093d33ab9f294531c956e0c6a724" }
+postgres-types = { git = "https://github.com/t8y2/tokio-postgres-gaussdb.git", rev = "ac8ad476de59093d33ab9f294531c956e0c6a724" }
+postgres-protocol = { git = "https://github.com/t8y2/tokio-postgres-gaussdb.git", rev = "ac8ad476de59093d33ab9f294531c956e0c6a724" }
+mysql_async = { git = "https://github.com/zipg/mysql_async.git", rev = "4a9e60a62f5a48e35ef9ccc9fc8277d5012b19dd" }
+tiberius = { path = "../../vendor/tiberius" }
+
+[profile.dev.package."*"]
+debug = "line-tables-only"
 
 [dependencies]
-gpui = { version = "0.2.2", features = ["macos-blade"] }
+# gpui-kit re-exports the framework under its own name; naming the same
+# gpui-pre package here only gives us a direct path to window properties.
+gpui = { package = "gpui-pre", version = "0.3.11" }
 gpui-kit = { version = "0.9.0", features = ["tree-sitter", "tree-sitter-sql"] }
 chrono = "0.4"
+guic-gpui-assets = "0.6.2"
+icondata_lu = "0.1.0"
+icondata_si = "0.1.0"
+icondata_core = "0.1.0"
+blocking = "1.7"
 sqlformat = "0.5"
 rust_xlsxwriter = "0.102.0"
+anyhow = "1"
+lsp-types = "0.97"
+ropey = "2.0.0-beta.1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 ureq = "2"
 uuid = { version = "1", features = ["v4", "v7"] }
+percent-encoding = "2"
+url = "2"
+tokio = { version = "1", features = ["full"] }
+tokio-util = "0.7"
+omdb-core = { path = "../../crates/omdb-core", features = ["openapi"] }
+omdb-mcp = { path = "../../crates/omdb-mcp", default-features = false, features = ["duckdb-sidecar", "mq-admin"] }
+rustls = { version = "0.23", features = ["aws-lc-rs"] }
+
+[dev-dependencies]
+# The vendored renderer is exercised by a headless pixel test; gpui-pre is
+# already in the graph through gpui-kit and the patch above.
+gpui-pre = "0.3.11"
+gpui-pre-apple = { path = "vendor/gpui-pre-apple", features = ["test-support"] }
+parking_lot = "0.12"
+image = "0.25"
+
+# The raw debug binary is not an .app bundle, so AppKit has no bundle icon to
+# show in the Dock. Setting NSApplication's icon from the embedded PNG keeps
+# the Dock tile correct for `cargo run` as well as packaged builds.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSImage"] }
+objc2-foundation = { version = "0.3", features = ["NSData", "NSProcessInfo"] }

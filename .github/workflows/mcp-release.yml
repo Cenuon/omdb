@@ -45,7 +45,7 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           if [ -z "${NODE_AUTH_TOKEN}" ]; then
-            echo "::error::NPM_TOKEN secret is required to publish DBX Node packages."
+            echo "::error::NPM_TOKEN secret is required to publish Omdb Node packages."
             exit 1
           fi
 
@@ -99,7 +99,7 @@ jobs:
           const mcpPackagePath = "packages/mcp-server/package.json";
           const mcpPackage = readJson(mcpPackagePath);
           for (const dependency of Object.keys(mcpPackage.optionalDependencies ?? {})) {
-            if (dependency.startsWith("@dbx-app/mcp-")) {
+            if (dependency.startsWith("@omdb-app/mcp-")) {
               mcpPackage.optionalDependencies[dependency] = version;
             }
           }
@@ -108,7 +108,7 @@ jobs:
           const cliPackagePath = "packages/cli/package.json";
           const cliPackage = readJson(cliPackagePath);
           for (const dependency of Object.keys(cliPackage.optionalDependencies ?? {})) {
-            if (dependency.startsWith("@dbx-app/cli-")) {
+            if (dependency.startsWith("@omdb-app/cli-")) {
               cliPackage.optionalDependencies[dependency] = version;
             }
           }
@@ -125,10 +125,10 @@ jobs:
             lockfile = lockfile.replace(dependencyPattern, `$1${version}$2link:../${packageDirectory}`);
           };
           for (const dependency of Object.keys(mcpPackage.optionalDependencies ?? {})) {
-            updateLockDependency(dependency, dependency.replace("@dbx-app/", ""));
+            updateLockDependency(dependency, dependency.replace("@omdb-app/", ""));
           }
           for (const dependency of Object.keys(cliPackage.optionalDependencies ?? {})) {
-            updateLockDependency(dependency, dependency.replace("@dbx-app/", ""));
+            updateLockDependency(dependency, dependency.replace("@omdb-app/", ""));
           }
           fs.writeFileSync(lockPath, lockfile);
 
@@ -136,17 +136,17 @@ jobs:
           const server = readJson(serverPath);
           server.version = version;
           for (const packageInfo of server.packages ?? []) {
-            if (packageInfo.registryType === "npm" && packageInfo.identifier === "@dbx-app/mcp-server") {
+            if (packageInfo.registryType === "npm" && packageInfo.identifier === "@omdb-app/mcp-server") {
               packageInfo.version = version;
             }
           }
           writeJson(serverPath, server);
 
-          const cargoPath = "crates/dbx-mcp/Cargo.toml";
+          const cargoPath = "crates/omdb-mcp/Cargo.toml";
           const cargo = fs.readFileSync(cargoPath, "utf8").replace(/^version = "[^"]+"/m, `version = "${version}"`);
           fs.writeFileSync(cargoPath, cargo);
 
-          const cliCargoPath = "crates/dbx-cli/Cargo.toml";
+          const cliCargoPath = "crates/omdb-cli/Cargo.toml";
           const cliCargo = fs.readFileSync(cliCargoPath, "utf8").replace(/^version = "[^"]+"/m, `version = "${version}"`);
           fs.writeFileSync(cliCargoPath, cliCargo);
 
@@ -155,7 +155,7 @@ jobs:
           NODE
 
       - name: Update Rust lockfile
-        run: cargo check -p dbx-mcp -p dbx-cli --no-default-features
+        run: cargo check -p omdb-mcp -p omdb-cli --no-default-features
 
       - name: Install nextest
         uses: taiki-e/install-action@1e29709c0ec63babbe8f266397a465f29a825f91 # v2.87.31
@@ -176,8 +176,8 @@ jobs:
           git diff --binary -- \
             Cargo.lock \
             pnpm-lock.yaml \
-            crates/dbx-mcp/Cargo.toml \
-            crates/dbx-cli/Cargo.toml \
+            crates/omdb-mcp/Cargo.toml \
+            crates/omdb-cli/Cargo.toml \
             packages/cli/package.json \
             packages/cli-*/package.json \
             packages/mcp-server/package.json \
@@ -289,33 +289,33 @@ jobs:
           - runner: macos-15
             target: aarch64-apple-darwin
             package-dir: cli-darwin-arm64
-            package-name: "@dbx-app/cli-darwin-arm64"
-            binary: dbx
+            package-name: "@omdb-app/cli-darwin-arm64"
+            binary: omdb
           - runner: macos-15-intel
             target: x86_64-apple-darwin
             package-dir: cli-darwin-x64
-            package-name: "@dbx-app/cli-darwin-x64"
-            binary: dbx
+            package-name: "@omdb-app/cli-darwin-x64"
+            binary: omdb
           - runner: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
             package-dir: cli-linux-arm64-gnu
-            package-name: "@dbx-app/cli-linux-arm64-gnu"
-            binary: dbx
+            package-name: "@omdb-app/cli-linux-arm64-gnu"
+            binary: omdb
           - runner: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
             package-dir: cli-linux-x64-gnu
-            package-name: "@dbx-app/cli-linux-x64-gnu"
-            binary: dbx
+            package-name: "@omdb-app/cli-linux-x64-gnu"
+            binary: omdb
           - runner: windows-11-arm
             target: aarch64-pc-windows-msvc
             package-dir: cli-win32-arm64
-            package-name: "@dbx-app/cli-win32-arm64"
-            binary: dbx.exe
+            package-name: "@omdb-app/cli-win32-arm64"
+            binary: omdb.exe
           - runner: windows-2025
             target: x86_64-pc-windows-msvc
             package-dir: cli-win32-x64
-            package-name: "@dbx-app/cli-win32-x64"
-            binary: dbx.exe
+            package-name: "@omdb-app/cli-win32-x64"
+            binary: omdb.exe
 
     steps:
       - uses: actions/checkout@v7
@@ -371,7 +371,7 @@ jobs:
       - name: Rust cache
         uses: Swatinem/rust-cache@v2
         with:
-          shared-key: dbx-cli-${{ matrix.target }}
+          shared-key: omdb-cli-${{ matrix.target }}
           cache-targets: false
           cache-on-failure: true
 
@@ -422,11 +422,11 @@ jobs:
         shell: bash
         run: |
           if [[ "${{ runner.os }}" == "Linux" ]]; then
-            cargo zigbuild --release -p dbx-cli --no-default-features --features dbx-mcp/os-keyring --target "${{ matrix.target }}.2.31"
+            cargo zigbuild --release -p omdb-cli --no-default-features --features omdb-mcp/os-keyring --target "${{ matrix.target }}.2.31"
           else
             # Same keychain rationale as the MCP native legs; the feature is
-            # forwarded through the dbx-mcp dependency.
-            cargo build --release -p dbx-cli --no-default-features --features dbx-mcp/os-keyring --target "${{ matrix.target }}"
+            # forwarded through the omdb-mcp dependency.
+            cargo build --release -p omdb-cli --no-default-features --features omdb-mcp/os-keyring --target "${{ matrix.target }}"
           fi
 
       - name: Stage platform package
@@ -469,7 +469,7 @@ jobs:
           fi
 
   publish-cli:
-    name: Publish @dbx-app/cli
+    name: Publish @omdb-app/cli
     runs-on: ubuntu-latest
     needs: [prepare, publish-cli-platforms]
 
@@ -509,19 +509,19 @@ jobs:
             return 1
           }
           for package in \
-            @dbx-app/cli-darwin-arm64 \
-            @dbx-app/cli-darwin-x64 \
-            @dbx-app/cli-linux-arm64-gnu \
-            @dbx-app/cli-linux-x64-gnu \
-            @dbx-app/cli-win32-arm64 \
-            @dbx-app/cli-win32-x64; do
+            @omdb-app/cli-darwin-arm64 \
+            @omdb-app/cli-darwin-x64 \
+            @omdb-app/cli-linux-arm64-gnu \
+            @omdb-app/cli-linux-x64-gnu \
+            @omdb-app/cli-win32-arm64 \
+            @omdb-app/cli-win32-x64; do
             wait_for_package "${package}" || {
-              echo "${package}@${VERSION} is not available on npm; refusing to publish @dbx-app/cli."
+              echo "${package}@${VERSION} is not available on npm; refusing to publish @omdb-app/cli."
               exit 1
             }
           done
-          if npm view "@dbx-app/cli@${VERSION}" version >/dev/null 2>&1; then
-            echo "@dbx-app/cli@${VERSION} already exists on npm; skipping."
+          if npm view "@omdb-app/cli@${VERSION}" version >/dev/null 2>&1; then
+            echo "@omdb-app/cli@${VERSION} already exists on npm; skipping."
             exit 0
           fi
           pnpm publish "./packages/cli" --access public --provenance --no-git-checks
@@ -541,33 +541,33 @@ jobs:
           - runner: macos-15
             target: aarch64-apple-darwin
             package-dir: mcp-darwin-arm64
-            package-name: "@dbx-app/mcp-darwin-arm64"
-            binary: dbx-mcp
+            package-name: "@omdb-app/mcp-darwin-arm64"
+            binary: omdb-mcp
           - runner: macos-15-intel
             target: x86_64-apple-darwin
             package-dir: mcp-darwin-x64
-            package-name: "@dbx-app/mcp-darwin-x64"
-            binary: dbx-mcp
+            package-name: "@omdb-app/mcp-darwin-x64"
+            binary: omdb-mcp
           - runner: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
             package-dir: mcp-linux-arm64-gnu
-            package-name: "@dbx-app/mcp-linux-arm64-gnu"
-            binary: dbx-mcp
+            package-name: "@omdb-app/mcp-linux-arm64-gnu"
+            binary: omdb-mcp
           - runner: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
             package-dir: mcp-linux-x64-gnu
-            package-name: "@dbx-app/mcp-linux-x64-gnu"
-            binary: dbx-mcp
+            package-name: "@omdb-app/mcp-linux-x64-gnu"
+            binary: omdb-mcp
           - runner: windows-11-arm
             target: aarch64-pc-windows-msvc
             package-dir: mcp-win32-arm64
-            package-name: "@dbx-app/mcp-win32-arm64"
-            binary: dbx-mcp.exe
+            package-name: "@omdb-app/mcp-win32-arm64"
+            binary: omdb-mcp.exe
           - runner: windows-2025
             target: x86_64-pc-windows-msvc
             package-dir: mcp-win32-x64
-            package-name: "@dbx-app/mcp-win32-x64"
-            binary: dbx-mcp.exe
+            package-name: "@omdb-app/mcp-win32-x64"
+            binary: omdb-mcp.exe
 
     steps:
       - uses: actions/checkout@v7
@@ -623,7 +623,7 @@ jobs:
       - name: Rust cache
         uses: Swatinem/rust-cache@v2
         with:
-          shared-key: dbx-mcp-${{ matrix.target }}
+          shared-key: omdb-mcp-${{ matrix.target }}
           cache-targets: false
           cache-on-failure: true
 
@@ -676,12 +676,12 @@ jobs:
           if [[ "${{ runner.os }}" == "Linux" ]]; then
             # Pure-Rust (zbus) Secret Service backend: no C libdbus, so the
             # zigbuild legs can read desktop-provisioned keys too.
-            cargo zigbuild --release -p dbx-mcp --features os-keyring --target "${{ matrix.target }}.2.31"
+            cargo zigbuild --release -p omdb-mcp --features os-keyring --target "${{ matrix.target }}.2.31"
           else
-            # Native macOS/Windows builds read the OS keychain key that DBX
+            # Native macOS/Windows builds read the OS keychain key that Omdb
             # Desktop provisions during the data security upgrade, so the MCP
             # works against desktop-migrated profiles without env overrides.
-            cargo build --release -p dbx-mcp --features os-keyring --target "${{ matrix.target }}"
+            cargo build --release -p omdb-mcp --features os-keyring --target "${{ matrix.target }}"
           fi
 
       - uses: actions/setup-node@v6
@@ -774,7 +774,7 @@ jobs:
         run: ${SCCACHE_PATH} --show-stats
 
   publish-mcp-server:
-    name: Publish @dbx-app/mcp-server
+    name: Publish @omdb-app/mcp-server
     runs-on: ubuntu-latest
     needs: [prepare, publish-mcp-platforms]
     steps:
@@ -814,19 +814,19 @@ jobs:
           }
 
           for package in \
-            @dbx-app/mcp-darwin-arm64 \
-            @dbx-app/mcp-darwin-x64 \
-            @dbx-app/mcp-linux-arm64-gnu \
-            @dbx-app/mcp-linux-x64-gnu \
-            @dbx-app/mcp-win32-arm64 \
-            @dbx-app/mcp-win32-x64; do
+            @omdb-app/mcp-darwin-arm64 \
+            @omdb-app/mcp-darwin-x64 \
+            @omdb-app/mcp-linux-arm64-gnu \
+            @omdb-app/mcp-linux-x64-gnu \
+            @omdb-app/mcp-win32-arm64 \
+            @omdb-app/mcp-win32-x64; do
             wait_for_package "${package}" || {
-              echo "${package}@${VERSION} is not available on npm; refusing to publish @dbx-app/mcp-server."
+              echo "${package}@${VERSION} is not available on npm; refusing to publish @omdb-app/mcp-server."
               exit 1
             }
           done
-          if npm view "@dbx-app/mcp-server@${VERSION}" version >/dev/null 2>&1; then
-            echo "@dbx-app/mcp-server@${VERSION} already exists on npm; skipping."
+          if npm view "@omdb-app/mcp-server@${VERSION}" version >/dev/null 2>&1; then
+            echo "@omdb-app/mcp-server@${VERSION} already exists on npm; skipping."
             exit 0
           fi
           pnpm publish "./packages/mcp-server" --access public --provenance --no-git-checks
@@ -862,17 +862,17 @@ jobs:
             tarball="${work_dir}/$(jq -r '.[0].filename' "${work_dir}/pack.json")"
             tar -xzf "${tarball}" -C "${work_dir}"
             mkdir -p "${work_dir}/archive"
-            cp "${work_dir}/package/bin/dbx-mcp" "${work_dir}/archive/dbx-mcp"
-            chmod +x "${work_dir}/archive/dbx-mcp"
-            if [[ "$package_name" == @dbx-app/mcp-darwin-* ]]; then
-              node .github/scripts/sign-mcp-macos.mjs verify "${work_dir}/archive/dbx-mcp"
+            cp "${work_dir}/package/bin/omdb-mcp" "${work_dir}/archive/omdb-mcp"
+            chmod +x "${work_dir}/archive/omdb-mcp"
+            if [[ "$package_name" == @omdb-app/mcp-darwin-* ]]; then
+              node .github/scripts/sign-mcp-macos.mjs verify "${work_dir}/archive/omdb-mcp"
             fi
-            tar -C "${work_dir}/archive" -czf "release-assets/${asset_name}.tar.gz" dbx-mcp
+            tar -C "${work_dir}/archive" -czf "release-assets/${asset_name}.tar.gz" omdb-mcp
             mkdir "${work_dir}/unpacked"
             tar -xzf "release-assets/${asset_name}.tar.gz" -C "${work_dir}/unpacked"
-            cmp "${work_dir}/package/bin/dbx-mcp" "${work_dir}/unpacked/dbx-mcp"
-            if [[ "$package_name" == @dbx-app/mcp-darwin-* ]]; then
-              node .github/scripts/sign-mcp-macos.mjs verify "${work_dir}/unpacked/dbx-mcp"
+            cmp "${work_dir}/package/bin/omdb-mcp" "${work_dir}/unpacked/omdb-mcp"
+            if [[ "$package_name" == @omdb-app/mcp-darwin-* ]]; then
+              node .github/scripts/sign-mcp-macos.mjs verify "${work_dir}/unpacked/omdb-mcp"
             fi
             rm -rf "$work_dir"
           }
@@ -884,15 +884,15 @@ jobs:
             npm pack "${package_name}@${VERSION}" --pack-destination "${work_dir}" --json > "${work_dir}/pack.json"
             tarball="${work_dir}/$(jq -r '.[0].filename' "${work_dir}/pack.json")"
             tar -xzf "${tarball}" -C "${work_dir}"
-            zip -j "release-assets/${asset_name}.zip" "${work_dir}/package/bin/dbx-mcp.exe"
+            zip -j "release-assets/${asset_name}.zip" "${work_dir}/package/bin/omdb-mcp.exe"
           }
 
-          pack_unix "@dbx-app/mcp-darwin-arm64" "dbx-mcp-darwin-arm64"
-          pack_unix "@dbx-app/mcp-darwin-x64" "dbx-mcp-darwin-x64"
-          pack_unix "@dbx-app/mcp-linux-arm64-gnu" "dbx-mcp-linux-arm64-gnu"
-          pack_unix "@dbx-app/mcp-linux-x64-gnu" "dbx-mcp-linux-x64-gnu"
-          pack_windows "@dbx-app/mcp-win32-arm64" "dbx-mcp-win32-arm64"
-          pack_windows "@dbx-app/mcp-win32-x64" "dbx-mcp-win32-x64"
+          pack_unix "@omdb-app/mcp-darwin-arm64" "omdb-mcp-darwin-arm64"
+          pack_unix "@omdb-app/mcp-darwin-x64" "omdb-mcp-darwin-x64"
+          pack_unix "@omdb-app/mcp-linux-arm64-gnu" "omdb-mcp-linux-arm64-gnu"
+          pack_unix "@omdb-app/mcp-linux-x64-gnu" "omdb-mcp-linux-x64-gnu"
+          pack_windows "@omdb-app/mcp-win32-arm64" "omdb-mcp-win32-arm64"
+          pack_windows "@omdb-app/mcp-win32-x64" "omdb-mcp-win32-x64"
 
           (
             cd release-assets
@@ -912,28 +912,28 @@ jobs:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           cat > release-notes.md <<EOF
-          DBX MCP and CLI ${VERSION} provide precompiled native binaries for macOS, Linux, and Windows.
+          Omdb MCP and CLI ${VERSION} provide precompiled native binaries for macOS, Linux, and Windows.
 
           Recommended npm installation:
 
           \`\`\`bash
-          npm install -g @dbx-app/mcp-server@${VERSION}
+          npm install -g @omdb-app/mcp-server@${VERSION}
           \`\`\`
 
-          Native archives run without Node.js. Download the archive matching your operating system and CPU, verify it with \`SHA256SUMS\`, extract \`dbx-mcp\` (or \`dbx-mcp.exe\`), and configure your MCP client to run it directly.
+          Native archives run without Node.js. Download the archive matching your operating system and CPU, verify it with \`SHA256SUMS\`, extract \`omdb-mcp\` (or \`omdb-mcp.exe\`), and configure your MCP client to run it directly.
 
-          The CLI archives use the \`dbx-cli-*\` prefix. Verify them with \`CLI-SHA256SUMS\`, extract \`dbx\` (or \`dbx.exe\`), and run it directly without Node.js.
+          The CLI archives use the \`omdb-cli-*\` prefix. Verify them with \`CLI-SHA256SUMS\`, extract \`omdb\` (or \`omdb.exe\`), and run it directly without Node.js.
 
-          This package release is separate from the DBX desktop application release and is intentionally not marked as the repository's latest release.
+          This package release is separate from the Omdb desktop application release and is intentionally not marked as the repository's latest release.
           EOF
 
           if gh release view "${TAG}" >/dev/null 2>&1; then
             gh release upload "${TAG}" release-assets/* --clobber
-            gh release edit "${TAG}" --title "DBX Packages ${VERSION}" --notes-file release-notes.md --latest=false
+            gh release edit "${TAG}" --title "Omdb Packages ${VERSION}" --notes-file release-notes.md --latest=false
           else
             gh release create "${TAG}" release-assets/* \
               --verify-tag \
-              --title "DBX Packages ${VERSION}" \
+              --title "Omdb Packages ${VERSION}" \
               --notes-file release-notes.md \
               --latest=false
           fi
@@ -969,9 +969,9 @@ jobs:
             tarball="${work_dir}/$(jq -r '.[0].filename' "${work_dir}/pack.json")"
             tar -xzf "${tarball}" -C "${work_dir}"
             mkdir -p "${work_dir}/archive"
-            cp "${work_dir}/package/bin/dbx" "${work_dir}/archive/dbx"
-            chmod +x "${work_dir}/archive/dbx"
-            tar -C "${work_dir}/archive" -czf "release-assets/${asset_name}.tar.gz" dbx
+            cp "${work_dir}/package/bin/omdb" "${work_dir}/archive/omdb"
+            chmod +x "${work_dir}/archive/omdb"
+            tar -C "${work_dir}/archive" -czf "release-assets/${asset_name}.tar.gz" omdb
           }
 
           pack_windows() {
@@ -981,15 +981,15 @@ jobs:
             npm pack "${package_name}@${VERSION}" --pack-destination "${work_dir}" --json > "${work_dir}/pack.json"
             tarball="${work_dir}/$(jq -r '.[0].filename' "${work_dir}/pack.json")"
             tar -xzf "${tarball}" -C "${work_dir}"
-            zip -j "release-assets/${asset_name}.zip" "${work_dir}/package/bin/dbx.exe"
+            zip -j "release-assets/${asset_name}.zip" "${work_dir}/package/bin/omdb.exe"
           }
 
-          pack_unix "@dbx-app/cli-darwin-arm64" "dbx-cli-darwin-arm64"
-          pack_unix "@dbx-app/cli-darwin-x64" "dbx-cli-darwin-x64"
-          pack_unix "@dbx-app/cli-linux-arm64-gnu" "dbx-cli-linux-arm64-gnu"
-          pack_unix "@dbx-app/cli-linux-x64-gnu" "dbx-cli-linux-x64-gnu"
-          pack_windows "@dbx-app/cli-win32-arm64" "dbx-cli-win32-arm64"
-          pack_windows "@dbx-app/cli-win32-x64" "dbx-cli-win32-x64"
+          pack_unix "@omdb-app/cli-darwin-arm64" "omdb-cli-darwin-arm64"
+          pack_unix "@omdb-app/cli-darwin-x64" "omdb-cli-darwin-x64"
+          pack_unix "@omdb-app/cli-linux-arm64-gnu" "omdb-cli-linux-arm64-gnu"
+          pack_unix "@omdb-app/cli-linux-x64-gnu" "omdb-cli-linux-x64-gnu"
+          pack_windows "@omdb-app/cli-win32-arm64" "omdb-cli-win32-arm64"
+          pack_windows "@omdb-app/cli-win32-x64" "omdb-cli-win32-x64"
 
           (
             cd release-assets
@@ -1034,10 +1034,10 @@ jobs:
           mkdir -p release-assets
           ASSETS=(
             "CLI-SHA256SUMS"
-            "dbx-cli-darwin-arm64.tar.gz"
-            "dbx-cli-darwin-x64.tar.gz"
-            "dbx-cli-linux-arm64-gnu.tar.gz"
-            "dbx-cli-linux-x64-gnu.tar.gz"
+            "omdb-cli-darwin-arm64.tar.gz"
+            "omdb-cli-darwin-x64.tar.gz"
+            "omdb-cli-linux-arm64-gnu.tar.gz"
+            "omdb-cli-linux-x64-gnu.tar.gz"
           )
           for ASSET in "${ASSETS[@]}"; do
             gh release download "${TAG}" \
@@ -1056,10 +1056,10 @@ jobs:
             awk -v f="$1" '$2 == f {print $1}' release-assets/CLI-SHA256SUMS
           }
 
-          SHA_DARWIN_ARM64="$(hash_for dbx-cli-darwin-arm64.tar.gz)"
-          SHA_DARWIN_X64="$(hash_for dbx-cli-darwin-x64.tar.gz)"
-          SHA_LINUX_ARM64="$(hash_for dbx-cli-linux-arm64-gnu.tar.gz)"
-          SHA_LINUX_X64="$(hash_for dbx-cli-linux-x64-gnu.tar.gz)"
+          SHA_DARWIN_ARM64="$(hash_for omdb-cli-darwin-arm64.tar.gz)"
+          SHA_DARWIN_X64="$(hash_for omdb-cli-darwin-x64.tar.gz)"
+          SHA_LINUX_ARM64="$(hash_for omdb-cli-linux-arm64-gnu.tar.gz)"
+          SHA_LINUX_X64="$(hash_for omdb-cli-linux-x64-gnu.tar.gz)"
 
           for HASH_NAME in SHA_DARWIN_ARM64 SHA_DARWIN_X64 SHA_LINUX_ARM64 SHA_LINUX_X64; do
             if [ -z "${!HASH_NAME}" ]; then
@@ -1094,59 +1094,59 @@ jobs:
           # Homebrew --min-release-age cooldown: the platform binary is an npm
           # optionalDependency, so during the cooldown npm silently skips it
           # and brew ships a non-working CLI (t8y2/homebrew-tap#2).
-          cat > Formula/dbx-cli.rb <<'RUBY_EOF'
-          class DbxCli < Formula
-            desc "Command-line interface for DBX database connections, schema, and safe queries"
+          cat > Formula/omdb-cli.rb <<'RUBY_EOF'
+          class OmdbCli < Formula
+            desc "Command-line interface for Omdb database connections, schema, and safe queries"
             homepage "https://github.com/t8y2/dbx"
             version "__CLI_VERSION__"
             license "Apache-2.0"
 
             on_macos do
               if Hardware::CPU.intel?
-                url "https://github.com/t8y2/dbx/releases/download/packages-v#{version}/dbx-cli-darwin-x64.tar.gz"
+                url "https://github.com/t8y2/dbx/releases/download/packages-v#{version}/omdb-cli-darwin-x64.tar.gz"
                 sha256 "__SHA_DARWIN_X64__"
               else
-                url "https://github.com/t8y2/dbx/releases/download/packages-v#{version}/dbx-cli-darwin-arm64.tar.gz"
+                url "https://github.com/t8y2/dbx/releases/download/packages-v#{version}/omdb-cli-darwin-arm64.tar.gz"
                 sha256 "__SHA_DARWIN_ARM64__"
               end
             end
             on_linux do
               if Hardware::CPU.intel?
-                url "https://github.com/t8y2/dbx/releases/download/packages-v#{version}/dbx-cli-linux-x64-gnu.tar.gz"
+                url "https://github.com/t8y2/dbx/releases/download/packages-v#{version}/omdb-cli-linux-x64-gnu.tar.gz"
                 sha256 "__SHA_LINUX_X64__"
               else
-                url "https://github.com/t8y2/dbx/releases/download/packages-v#{version}/dbx-cli-linux-arm64-gnu.tar.gz"
+                url "https://github.com/t8y2/dbx/releases/download/packages-v#{version}/omdb-cli-linux-arm64-gnu.tar.gz"
                 sha256 "__SHA_LINUX_ARM64__"
               end
             end
 
             def install
-              bin.install "dbx"
+              bin.install "omdb"
             end
 
             test do
-              assert_match version.to_s, shell_output("#{bin}/dbx --version")
+              assert_match version.to_s, shell_output("#{bin}/omdb --version")
             end
           end
           RUBY_EOF
 
-          sed -i "s/__CLI_VERSION__/${CLI_VERSION}/g" Formula/dbx-cli.rb
-          sed -i "s/__SHA_DARWIN_ARM64__/${SHA_DARWIN_ARM64}/g" Formula/dbx-cli.rb
-          sed -i "s/__SHA_DARWIN_X64__/${SHA_DARWIN_X64}/g" Formula/dbx-cli.rb
-          sed -i "s/__SHA_LINUX_ARM64__/${SHA_LINUX_ARM64}/g" Formula/dbx-cli.rb
-          sed -i "s/__SHA_LINUX_X64__/${SHA_LINUX_X64}/g" Formula/dbx-cli.rb
+          sed -i "s/__CLI_VERSION__/${CLI_VERSION}/g" Formula/omdb-cli.rb
+          sed -i "s/__SHA_DARWIN_ARM64__/${SHA_DARWIN_ARM64}/g" Formula/omdb-cli.rb
+          sed -i "s/__SHA_DARWIN_X64__/${SHA_DARWIN_X64}/g" Formula/omdb-cli.rb
+          sed -i "s/__SHA_LINUX_ARM64__/${SHA_LINUX_ARM64}/g" Formula/omdb-cli.rb
+          sed -i "s/__SHA_LINUX_X64__/${SHA_LINUX_X64}/g" Formula/omdb-cli.rb
 
           node "$GITHUB_WORKSPACE/.github/scripts/render-mcp-formula.mjs" \
-            "${CLI_VERSION}" "$GITHUB_WORKSPACE/release-assets/SHA256SUMS" Formula/dbx-mcp.rb
+            "${CLI_VERSION}" "$GITHUB_WORKSPACE/release-assets/SHA256SUMS" Formula/omdb-mcp.rb
 
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add Formula/dbx-cli.rb Formula/dbx-mcp.rb
+          git add Formula/omdb-cli.rb Formula/omdb-mcp.rb
 
           if git diff --cached --quiet; then
             echo "CLI Homebrew formula is already up to date."
           else
-            git commit -m "dbx-cli and dbx-mcp ${CLI_VERSION}"
+            git commit -m "omdb-cli and omdb-mcp ${CLI_VERSION}"
             git push
             echo "::notice::CLI Homebrew formula updated to ${CLI_VERSION}"
           fi

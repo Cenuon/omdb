@@ -53,4 +53,4 @@ jobs:
       - run: npm test --prefix packages/plugin-cli
       - run: node scripts/verify-plugin-cli-package.mjs
         env:
-          DBX_PLUGIN_CLI_VERIFY_NATIVE: '1'
+          OMDB_PLUGIN_CLI_VERIFY_NATIVE: '1'

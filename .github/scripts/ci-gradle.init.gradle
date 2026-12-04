@@ -1,14 +1,14 @@
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.repositories.MavenArtifactRepository
 
-def target = System.getenv('DBX_CI_GRADLE_ROOT')
-def backup = System.getenv('DBX_CI_GRADLE_SOURCE') == 'backup'
+def target = System.getenv('OMDB_CI_GRADLE_ROOT')
+def backup = System.getenv('OMDB_CI_GRADLE_SOURCE') == 'backup'
 def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
 def applies = { File directory -> target != null && directory.canonicalPath == target }
 
 beforeSettings { settings ->
     if (applies(settings.settingsDir)) {
-        if (System.getenv('DBX_CI_GRADLE_PHASE') == 'execute') {
+        if (System.getenv('OMDB_CI_GRADLE_PHASE') == 'execute') {
             gradle.startParameter.offline = true
         }
         if (backup) {
@@ -35,12 +35,12 @@ afterProject { project ->
 
 projectsEvaluated {
     if (applies(rootProject.rootDir)) {
-        rootProject.tasks.register('dbxCiAcquireDependencies') {
+        rootProject.tasks.register('omdbCiAcquireDependencies') {
             doLast {
                 rootProject.allprojects.each { project ->
                     project.configurations.findAll { configuration ->
                         configuration.canBeResolved &&
-                            (System.getenv('DBX_CI_GRADLE_SCOPE') != 'jdbc' ||
+                            (System.getenv('OMDB_CI_GRADLE_SCOPE') != 'jdbc' ||
                              configuration.name in ['compileClasspath', 'runtimeClasspath', 'annotationProcessor', 'shadow'])
                     }.each { configuration ->
                         def artifacts = configuration.incoming.artifactView {

@@ -81,7 +81,7 @@ jobs:
           zone_id="${CLOUDFLARE_ZONE_ID:-}"
           if [ -z "$zone_id" ]; then
             zone_id="$(curl -fsSL -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" -H "Content-Type: application/json" \
-              "https://api.cloudflare.com/client/v4/zones?name=dbxio.com" | jq -r '.result[0].id // empty')"
+              "https://api.cloudflare.com/client/v4/zones?name=omdbio.com" | jq -r '.result[0].id // empty')"
           fi
           test -n "$zone_id"
           curl -fsSL -X POST -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" -H "Content-Type: application/json" \

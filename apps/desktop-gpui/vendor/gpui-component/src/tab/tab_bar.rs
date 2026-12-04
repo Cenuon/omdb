@@ -274,9 +274,8 @@ impl TabBar {
                     div()
                         .w_full()
                         .h(inner_height)
-                        .bg(cx.theme().tokens.background)
-                        .rounded(inner_radius)
-                        .shadow(raised_shadow()),
+                        .bg(cx.theme().tokens.button_primary)
+                        .rounded(inner_radius),
                 ),
                 TabVariant::Pill => el.flex().items_center().child(
                     div()
@@ -291,7 +290,9 @@ impl TabBar {
                         .right_0()
                         .bottom_0()
                         .h(px(2.))
-                        .bg(cx.theme().tokens.primary),
+                        // omdb: the underline is the selected tab's only cue; the
+                        // neutral primary is invisible on the frosted themes.
+                        .bg(cx.theme().tokens.tab_active_foreground),
                 ),
                 _ => el,
             });
@@ -407,7 +408,7 @@ impl RenderOnce for TabBar {
                     ..Default::default()
                 };
 
-                (cx.theme().tokens.tab_bar_segmented.into(), padding, px(2.))
+                (cx.theme().transparent.into(), padding, px(2.))
             }
             TabVariant::Underline => {
                 // This gap is same as the tab inner_paddings
@@ -640,21 +641,21 @@ impl RenderOnce for TabBar {
             .items_center()
             .bg(bg)
             .text_color(cx.theme().tab_foreground)
-            .when(
-                self.variant == TabVariant::Underline || self.variant == TabVariant::Tab,
-                |this| {
-                    this.child(
-                        div()
-                            .id("border-b")
-                            .absolute()
-                            .left_0()
-                            .bottom_0()
-                            .size_full()
-                            .border_b_1()
-                            .border_color(cx.theme().border),
-                    )
-                },
-            )
+            .when(self.variant == TabVariant::Tab, |this| {
+                // omdb: Underline tabs draw no baseline of their own. The host
+                // strip already owns the 1px rule, and only the active tab may
+                // paint an underline over it.
+                this.child(
+                    div()
+                        .id("border-b")
+                        .absolute()
+                        .left_0()
+                        .bottom_0()
+                        .size_full()
+                        .border_b_1()
+                        .border_color(cx.theme().border),
+                )
+            })
             .rounded(self.variant.tab_bar_radius(self.size, cx))
             .paddings(paddings)
             .refine_style(&self.style)

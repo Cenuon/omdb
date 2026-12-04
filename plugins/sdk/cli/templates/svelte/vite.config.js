@@ -4,7 +4,7 @@ import { defineConfig } from "vite";
 export default defineConfig({
   plugins: [
     svelte(),
-    { name: "dbx-build-signal", closeBundle() { console.log("DBX_UI_BUILD_SUCCESS"); } },
+    { name: "omdb-build-signal", closeBundle() { console.log("OMDB_UI_BUILD_SUCCESS"); } },
   ],
   build: { outDir: "ui", emptyOutDir: true },
 });

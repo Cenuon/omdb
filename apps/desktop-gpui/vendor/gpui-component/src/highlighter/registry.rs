@@ -230,6 +230,17 @@ pub struct ThemeStyle {
     font_weight: Option<FontWeightContent>,
 }
 
+impl ThemeStyle {
+    /// A plain syntax colour with no weight or style override.
+    pub fn color(color: Hsla) -> Self {
+        Self {
+            color: Some(color),
+            font_style: None,
+            font_weight: None,
+        }
+    }
+}
+
 impl From<ThemeStyle> for HighlightStyle {
     fn from(style: ThemeStyle) -> Self {
         HighlightStyle {
@@ -252,12 +263,15 @@ impl SyntaxColors {
             "boolean" => self.boolean,
             "comment" => self.comment,
             "comment.doc" => self.comment_doc,
+            "conditional" => self.keyword,
             "constant" => self.constant,
             "constructor" => self.constructor,
             "embedded" => self.embedded,
             "emphasis" => self.emphasis,
             "emphasis.strong" => self.emphasis_strong,
             "enum" => self.enum_,
+            "field" => self.variable,
+            "float" => self.number,
             "function" => self.function,
             "hint" => self.hint,
             "keyword" => self.keyword,
@@ -266,6 +280,7 @@ impl SyntaxColors {
             "link_uri" => self.link_uri,
             "number" => self.number,
             "operator" => self.operator,
+            "parameter" => self.variable,
             "predictive" => self.predictive,
             "preproc" => self.preproc,
             "primary" => self.primary,
@@ -275,6 +290,7 @@ impl SyntaxColors {
             "punctuation.delimiter" => self.punctuation_delimiter,
             "punctuation.list_marker" => self.punctuation_list_marker,
             "punctuation.special" => self.punctuation_special,
+            "storageclass" => self.keyword,
             "string" => self.string,
             "string.escape" => self.string_escape,
             "string.regex" => self.string_regex,

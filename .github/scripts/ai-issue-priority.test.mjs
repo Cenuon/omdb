@@ -7,7 +7,7 @@ const baseIssue = {
   number: 42,
   state: "open",
   title: "[Bug] Grid column alignment is inconsistent",
-  body: "### Description\n\nOnly the column header is misaligned; queries and editing work.\n\n" + "### Priority (urgency)\n\nP0 Must fix next release\n\n### Additional information\n\nDBX on Linux.",
+  body: "### Description\n\nOnly the column header is misaligned; queries and editing work.\n\n" + "### Priority (urgency)\n\nP0 Must fix next release\n\n### Additional information\n\nOmdb on Linux.",
   labels: [{ name: "bug" }, { name: "db/mysql" }, { name: "user-priority/P0" }],
 };
 
@@ -52,7 +52,7 @@ function fixture({ issue = baseIssue, latest = issue, result = assessment(), act
 test("excludes reporter priority sections and labels without losing later sections", () => {
   const prepared = prepareIssue(baseIssue);
   assert.doesNotMatch(JSON.stringify(prepared), /P0|Must fix|user-priority|urgency/i);
-  assert.match(prepared.body, /DBX on Linux/);
+  assert.match(prepared.body, /Omdb on Linux/);
   assert.deepEqual(prepared.labels, ["bug", "db/mysql"]);
   const chinese = prepareIssue({
     title: "一个问题",

@@ -2,17 +2,17 @@
 
 `.github/workflows/ui-preview.yml` shows reviewers what a pull request does to the UI, the way
 [yetone/magpie](https://github.com/yetone/magpie) does for its own — this is a port of that
-pipeline, adapted to dbx's Tauri/frontend split. When a PR touches `apps/desktop/src/` (or
+pipeline, adapted to omdb's Tauri/frontend split. When a PR touches `apps/desktop/src/` (or
 carries the `ui-preview` label), the workflow does this:
 
 1. **publish.mjs detect** decides whether the PR is a UI change, and which lane it is:
    a diff that reaches `crates/`, `plugins/` or `src-tauri/` is a *rust* lane, anything else
    is a *web* lane. It puts a "recording…" note in a fixed block at the foot of the PR
-   description, between `<!-- dbx-ui-preview:begin -->` and `<!-- dbx-ui-preview:end -->`.
+   description, between `<!-- omdb-ui-preview:begin -->` and `<!-- omdb-ui-preview:end -->`.
 2. **The record job** builds the PR's frontend (`pnpm build`) and runs it against a backend:
-   the released dbx-web static binary (web lane — no Rust is built; the PR's `dist/` replaces
-   the embedded frontend via `DBX_STATIC_DIR`), or dbx-web built from the PR (rust lane).
-   **run.sh** starts it headless (`DBX_DISABLE_PASSWORD=1`, an isolated home), then
+   the released omdb-web static binary (web lane — no Rust is built; the PR's `dist/` replaces
+   the embedded frontend via `OMDB_STATIC_DIR`), or omdb-web built from the PR (rust lane).
+   **run.sh** starts it headless (`OMDB_DISABLE_PASSWORD=1`, an isolated home), then
    **seed.mjs** fills it with made-up data, so a change that only shows with data can be seen:
    - two SQLite databases with fixed, deterministic content (orders/products/customers with
      a view, a trigger and foreign keys; an events table that pages), saved as two
@@ -45,22 +45,22 @@ runs the PR's code. The planner talks to any OpenAI-compatible endpoint
 `UI_PREVIEW_PLAN_MODEL` repo variable).
 
 Known limits: the recording is of the web build, so desktop-shell behaviour (detached tabs,
-OS dialogs) is not covered; in the web lane the backend is the released dbx-web, so a PR
+OS dialogs) is not covered; in the web lane the backend is the released omdb-web, so a PR
 whose frontend calls an endpoint newer than the release records that call failing — the
 honest-notes fields are the place that shows up.
 
-To run it locally against a dbx-web that already runs somewhere (all of record.mjs, none of
+To run it locally against a omdb-web that already runs somewhere (all of record.mjs, none of
 the starting):
 
 ```sh
 cd .github/ui-preview && npm install && npx playwright install chromium
-DBX_URL=http://127.0.0.1:4280 PLAN_API_KEY=… DIFF_FILE=pr.diff PR_TITLE=… \
+OMDB_URL=http://127.0.0.1:4280 PLAN_API_KEY=… DIFF_FILE=pr.diff PR_TITLE=… \
   OUT_DIR=/tmp/out SRC_DIR=../.. node record.mjs          # a plan from DeepSeek
-PLAN_FILE=plan.json DBX_URL=… … node record.mjs           # or a hand-written plan
+PLAN_FILE=plan.json OMDB_URL=… … node record.mjs           # or a hand-written plan
 ```
 
 `seed.mjs dbs <dir>` writes the databases; `seed.mjs api <url> <dir> [--as <server path>]`
-seeds a running instance (pass `--as` when the databases live where dbx-web runs, not where
+seeds a running instance (pass `--as` when the databases live where omdb-web runs, not where
 you run the script — testing over an SSH tunnel).
 
 To re-run it for a PR, use `gh workflow run ui-preview.yml -f pr=<n>`.

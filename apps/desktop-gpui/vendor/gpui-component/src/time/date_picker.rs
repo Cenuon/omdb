@@ -665,7 +665,15 @@ impl DatePicker {
             .child(
                 TimeField::new(&state.time_field)
                     .with_id("time")
-                    .with_size(size),
+                    // A caller may use `Size::Size(px(..))` to fit a compact
+                    // table cell. That pixel height is a frame, not a font
+                    // size: propagating it here made the popup's digits 22px
+                    // tall. The popup is its own surface, so give it the
+                    // compact named size instead.
+                    .with_size(match size {
+                        Size::Size(_) => Size::Small,
+                        size => size,
+                    }),
             )
     }
 }
@@ -738,7 +746,7 @@ impl RenderOnce for DatePicker {
                     )
                     .input_text_size(self.size)
                     .font_family(cx.theme().mono_font_family.clone())
-                    .text_size(px(13.))
+                    .text_size(px(14.))
                     .input_size(self.size)
                     .when(!state.open && !self.disabled, |this| {
                         this.on_click(

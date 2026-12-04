@@ -1,25 +1,25 @@
-# DBX plugin signing model
+# Omdb plugin signing model
 
-DBX plugin signing v1 uses one signature owned by the repository that distributes the package. It does not require every plugin author to maintain a private signing key.
+Omdb plugin signing v1 uses one signature owned by the repository that distributes the package. It does not require every plugin author to maintain a private signing key.
 
 ## Trust boundary
 
 The official flow is:
 
-1. The plugin author publishes source and unsigned `.dbxp` candidates.
-2. DBX Store reviews the source, Manifest, permissions, candidate hashes, and release metadata.
-3. A protected store workflow signs the approved candidate with the DBX Store repository key.
+1. The plugin author publishes source and unsigned `.omdbp` candidates.
+2. Omdb Store reviews the source, Manifest, permissions, candidate hashes, and release metadata.
+3. A protected store workflow signs the approved candidate with the Omdb Store repository key.
 4. The catalog references the final signed artifact, SHA-256, size, and `signingKeyId`.
-5. DBX verifies the catalog metadata, package checksums, repository signature, Manifest identity, version, publisher, and permissions before activation.
+5. Omdb verifies the catalog metadata, package checksums, repository signature, Manifest identity, version, publisher, and permissions before activation.
 
 The `publisher` field records authorship and catalog ownership. It is not a signing-key owner. The repository signature proves that the repository approved and published the exact installed bytes; it does not replace code review or sandbox native code.
 
 ## Official and custom repositories
 
-- The official repository key is controlled by DBX Store and its public key is shipped with DBX.
+- The official repository key is controlled by Omdb Store and its public key is shipped with Omdb.
 - A custom or private repository controls one or more repository keys and distributes the public keys to its users through an independent trusted channel.
-- Plugin authors do not need `dbx-plugin keygen` for official submissions.
-- `dbx-plugin keygen` exists only for operators of custom or private repositories.
+- Plugin authors do not need `omdb-plugin keygen` for official submissions.
+- `omdb-plugin keygen` exists only for operators of custom or private repositories.
 - Unsigned packages are accepted only through the explicit local-development installation option.
 
 ## Key rotation

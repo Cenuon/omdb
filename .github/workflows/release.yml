@@ -16,7 +16,7 @@ permissions:
 
 env:
   RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
-  CNB_REPOSITORY: "dbxio.com/dbx"
+  CNB_REPOSITORY: "omdbio.com/omdb"
   CNB_USERNAME: "cnb"
   CNB_REGISTRY: "docker.cnb.cool"
 
@@ -58,7 +58,7 @@ jobs:
         uses: DeterminateSystems/nix-installer-action@ef8a148080ab6020fd15196c2084a2eea5ff2d25 # v22
 
       - name: Build Nix desktop package
-        run: nix build .#dbx-desktop --no-link --print-build-logs
+        run: nix build .#omdb-desktop --no-link --print-build-logs
 
   bump-jdbc-plugin-version:
     runs-on: ubuntu-latest
@@ -141,14 +141,14 @@ jobs:
           # deb/rpm/AppImage) used by downloadLinks and package consumers.
           - platform: macos-latest
             target: aarch64-apple-darwin
-            asset_pattern: "DBX_[version]_arm64[setup][ext]"
+            asset_pattern: "OMDB_[version]_arm64[setup][ext]"
           - platform: macos-15-intel
             target: x86_64-apple-darwin
           - platform: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
           - platform: ubuntu-22.04-arm
             target: aarch64-unknown-linux-gnu
-            asset_pattern: "DBX_[version]_arm64[setup][ext]"
+            asset_pattern: "OMDB_[version]_arm64[setup][ext]"
 
     runs-on: ${{ matrix.platform }}
     env:
@@ -273,7 +273,7 @@ jobs:
           # instead of loading potentially incompatible modules from the host.
           sudo python3 .github/scripts/ci-install-system-deps.py --group release
           # The ARM hosted runner has 16 GB RAM and no swap; the serialized
-          # release build plus the final lld link of the dbx binary still
+          # release build plus the final lld link of the omdb binary still
           # exhausts memory and the runner loses communication with the
           # server. Back it with a swapfile so the link peak pages to disk
           # instead of starving the runner agent.
@@ -290,7 +290,7 @@ jobs:
         if: startsWith(matrix.platform, 'ubuntu')
         shell: bash
         env:
-          XDG_CACHE_HOME: ${{ runner.temp }}/dbx-tauri-cache
+          XDG_CACHE_HOME: ${{ runner.temp }}/omdb-tauri-cache
         run: |
           echo "XDG_CACHE_HOME=${XDG_CACHE_HOME}" >> "$GITHUB_ENV"
           ./.github/scripts/prepare-appimage-bundler.sh "${{ matrix.target }}"
@@ -310,7 +310,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Standard ARM runners have 16 GB RAM; parallel rustc of the heavy
-          # workspace crates (dbx-core, dbx-mcp) plus linking peaks past what
+          # workspace crates (omdb-core, omdb-mcp) plus linking peaks past what
           # the pool now tolerates and the runner is killed with a shutdown
           # signal. Serialize codegen on the ARM leg and link with lld, which
           # holds far less memory than the default bfd linker.
@@ -482,13 +482,13 @@ jobs:
           tagName: ${{ inputs.release_tag || github.ref_name }}
           releaseDraft: true
           # No assetNamePattern: the default Tauri CLI names already produce
-          # DBX_[version]_x64/arm64-setup.exe and keep the _en-US.msi names.
+          # OMDB_[version]_x64/arm64-setup.exe and keep the _en-US.msi names.
           # tauri.msi-version.conf.json is generated above and is empty for stable tags.
           args: --target ${{ matrix.target }} --config src-tauri/tauri.vsign.conf.json --config src-tauri/tauri.msi-version.conf.json
 
       - name: Verify Windows executable stack reserve
         shell: pwsh
-        run: ./.github/scripts/assert-windows-stack-reserve.ps1 -BinaryPath "target/${{ matrix.target }}/release/dbx.exe"
+        run: ./.github/scripts/assert-windows-stack-reserve.ps1 -BinaryPath "target/${{ matrix.target }}/release/omdb.exe"
 
       - name: Verify Windows bundles
         shell: pwsh
@@ -522,7 +522,7 @@ jobs:
           $version = $tagVersion -replace '-beta\..*$', ''
           $arch = "${{ matrix.arch }}"
           $bundleDir = "target/${{ matrix.target }}/release/bundle/nsis"
-          $offlineName = "DBX_${version}_${arch}-offline-setup.exe"
+          $offlineName = "OMDB_${version}_${arch}-offline-setup.exe"
           $before = @{}
 
           if (Test-Path $bundleDir) {
@@ -558,41 +558,41 @@ jobs:
           $version = $tagVersion -replace '-beta\..*$', ''
           $arch = "${{ matrix.arch }}"
           $portableRoot = "portable"
-          $portableDir = Join-Path $portableRoot "DBX_${version}_${arch}"
-          $zipName = "DBX_${version}_${arch}-portable.zip"
-          $exePath = "target/${{ matrix.target }}/release/dbx.exe"
+          $portableDir = Join-Path $portableRoot "OMDB_${version}_${arch}"
+          $zipName = "OMDB_${version}_${arch}-portable.zip"
+          $exePath = "target/${{ matrix.target }}/release/omdb.exe"
           $cargoMetadata = cargo metadata --no-deps --format-version 1 | ConvertFrom-Json
-          $appVersion = ($cargoMetadata.packages | Where-Object { $_.name -eq "dbx" } | Select-Object -First 1).version
+          $appVersion = ($cargoMetadata.packages | Where-Object { $_.name -eq "omdb" } | Select-Object -First 1).version
 
           if (!(Test-Path $exePath)) {
             throw "Missing Windows executable: $exePath"
           }
           if (!$appVersion -or ($appVersion -ne $version -and $appVersion -ne $tagVersion)) {
-            throw "Release tag version $tagVersion or base version $version does not match the built DBX package version $appVersion"
+            throw "Release tag version $tagVersion or base version $version does not match the built Omdb package version $appVersion"
           }
 
           ./.github/scripts/vsign-sign.ps1 -FilePath $exePath
           ./.github/scripts/assert-authenticode.ps1 -Path $exePath
 
           New-Item -ItemType Directory -Force -Path $portableDir | Out-Null
-          Copy-Item $exePath (Join-Path $portableDir "DBX.exe") -Force
+          Copy-Item $exePath (Join-Path $portableDir "Omdb.exe") -Force
           Copy-Item "LICENSE" (Join-Path $portableDir "LICENSE") -Force
           Copy-Item "README.md" (Join-Path $portableDir "README.md") -Force
-          Set-Content -Path (Join-Path $portableDir "portable.dbx") -Value "" -NoNewline
+          Set-Content -Path (Join-Path $portableDir "portable.omdb") -Value "" -NoNewline
 
-          $portableExe = Join-Path $portableDir "DBX.exe"
+          $portableExe = Join-Path $portableDir "Omdb.exe"
           $manifest = [ordered]@{
             schema_version = 1
             version = $appVersion
             arch = $arch
-            executable = "DBX.exe"
+            executable = "Omdb.exe"
             executable_sha256 = (Get-FileHash -LiteralPath $portableExe -Algorithm SHA256).Hash.ToLowerInvariant()
           } | ConvertTo-Json
           Set-Content -Path (Join-Path $portableDir "portable-update.json") -Value $manifest -Encoding utf8NoBOM
 
           Compress-Archive -Path (Join-Path $portableDir "*") -DestinationPath $zipName -Force
           # Tauri prompts interactively when the password is omitted, so pass an explicit
-          # empty value for the existing passwordless updater key used by DBX releases.
+          # empty value for the existing passwordless updater key used by Omdb releases.
           if ([string]::IsNullOrEmpty($env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD)) {
             pnpm tauri signer sign "--password=" $zipName
           } else {
@@ -635,7 +635,7 @@ jobs:
       # An env RUSTFLAGS replaces .cargo/config.toml target rustflags, so the
       # 8 MiB main-thread stack must be repeated here: without it the legacy PE
       # keeps the 1 MiB linker default and deep connect/serde call stacks abort
-      # with 0xC00000FD ("DBX 已停止工作"). Guarded by assert-win7-pe-compat.ps1.
+      # with 0xC00000FD ("Omdb 已停止工作"). Guarded by assert-win7-pe-compat.ps1.
       RUSTFLAGS: -C debuginfo=line-tables-only -C target-feature=+crt-static -C link-arg=/STACK:8388608
       VSIGN_CERT_HASH: ${{ vars.VSIGN_CERT_HASH }}
       VSIGN_OPERATOR_SHA1: ${{ vars.VSIGN_OPERATOR_SHA1 }}
@@ -691,19 +691,19 @@ jobs:
       - name: Build frontend
         run: pnpm build
 
-      - name: Build DBX for Windows 7
+      - name: Build Omdb for Windows 7
         shell: pwsh
         run: |
           $env:TAURI_CONFIG = Get-Content src-tauri/tauri.webview2-win7-fixed.conf.json -Raw
-          cargo build --locked --package dbx --release --features custom-protocol --target x86_64-win7-windows-msvc -Z build-std=std,panic_abort
+          cargo build --locked --package omdb --release --features custom-protocol --target x86_64-win7-windows-msvc -Z build-std=std,panic_abort
 
       - name: Audit Windows 7 PE imports
         shell: pwsh
-        run: ./.github/scripts/assert-win7-pe-compat.ps1 -BinaryPath target/x86_64-win7-windows-msvc/release/dbx.exe
+        run: ./.github/scripts/assert-win7-pe-compat.ps1 -BinaryPath target/x86_64-win7-windows-msvc/release/omdb.exe
 
       - name: Audit Win7 WebView2 loader markers
         shell: pwsh
-        run: ./.github/scripts/assert-webview2-win7-loader.ps1 -BinaryPath target/x86_64-win7-windows-msvc/release/dbx.exe
+        run: ./.github/scripts/assert-webview2-win7-loader.ps1 -BinaryPath target/x86_64-win7-windows-msvc/release/omdb.exe
 
       - name: Setup TrustAsia VSign
         shell: pwsh
@@ -722,13 +722,13 @@ jobs:
           $tagVersion = "${env:RELEASE_TAG}".TrimStart("v")
           $version = $tagVersion -replace '-beta\..*$', ''
           $bundleDir = "target/x86_64-win7-windows-msvc/release/bundle/nsis"
-          $offlineName = "DBX_${version}_x64-win7-server2012r2-offline-setup.exe"
+          $offlineName = "OMDB_${version}_x64-win7-server2012r2-offline-setup.exe"
           $checksumName = "${offlineName}.sha256"
           $cargoMetadata = cargo metadata --no-deps --format-version 1 | ConvertFrom-Json
-          $appVersion = ($cargoMetadata.packages | Where-Object { $_.name -eq "dbx" } | Select-Object -First 1).version
+          $appVersion = ($cargoMetadata.packages | Where-Object { $_.name -eq "omdb" } | Select-Object -First 1).version
 
           if (!$appVersion -or ($appVersion -ne $version -and $appVersion -ne $tagVersion)) {
-            Write-Error "Release tag version $tagVersion or base version $version does not match the built DBX package version $appVersion"
+            Write-Error "Release tag version $tagVersion or base version $version does not match the built Omdb package version $appVersion"
             exit 1
           }
 
@@ -780,7 +780,7 @@ jobs:
       # An env RUSTFLAGS replaces .cargo/config.toml target rustflags, so the
       # 8 MiB main-thread stack must be repeated here: without it the legacy PE
       # keeps the 1 MiB linker default and deep connect/serde call stacks abort
-      # with 0xC00000FD ("DBX 已停止工作"). Guarded by assert-win7-pe-compat.ps1.
+      # with 0xC00000FD ("Omdb 已停止工作"). Guarded by assert-win7-pe-compat.ps1.
       RUSTFLAGS: -C debuginfo=line-tables-only -C target-feature=+crt-static -C link-arg=/STACK:8388608
     steps:
       - uses: actions/checkout@v7
@@ -818,14 +818,14 @@ jobs:
         shell: pwsh
         run: Add-Content $env:GITHUB_PATH "C:\Program Files\NASM"
 
-      - name: Build DBX for Windows 7 ${{ matrix.arch }}
+      - name: Build Omdb for Windows 7 ${{ matrix.arch }}
         shell: pwsh
         run: |
-          cargo build --locked --package dbx-web --release --no-default-features --features embed-static,duckdb-sidecar,dynamodb,mq-admin,dbx-core/sqlite-bundled --target ${{ matrix.target }} -Z build-std=std,panic_abort
+          cargo build --locked --package omdb-web --release --no-default-features --features embed-static,duckdb-sidecar,dynamodb,mq-admin,omdb-core/sqlite-bundled --target ${{ matrix.target }} -Z build-std=std,panic_abort
 
       - name: Audit Windows 7 PE imports
         shell: pwsh
-        run: ./.github/scripts/assert-win7-pe-compat.ps1 -BinaryPath target/${{ matrix.target }}/release/dbx-web.exe
+        run: ./.github/scripts/assert-win7-pe-compat.ps1 -BinaryPath target/${{ matrix.target }}/release/omdb-web.exe
 
       - name: Upload Windows portable ${{ matrix.arch }} ZIP
         timeout-minutes: 20
@@ -837,10 +837,10 @@ jobs:
           $version = $tagVersion -replace '-beta\..*$', ''
           $arch = "${{ matrix.arch }}"
           $portableRoot = "portable"
-          $portableDir = Join-Path $portableRoot "DBX_${version}_${arch}"
-          $zipName = "dbx-web_${version}_${arch}-browser-static.zip"
-          $zipSha256 = "dbx-web_${version}_${arch}-browser-static.zip.sha256"
-          $exePath = "target/${{ matrix.target }}/release/dbx-web.exe"
+          $portableDir = Join-Path $portableRoot "OMDB_${version}_${arch}"
+          $zipName = "omdb-web_${version}_${arch}-browser-static.zip"
+          $zipSha256 = "omdb-web_${version}_${arch}-browser-static.zip.sha256"
+          $exePath = "target/${{ matrix.target }}/release/omdb-web.exe"
 
           if (!(Test-Path $exePath)) {
             Write-Error "Missing Windows executable: $exePath"
@@ -848,10 +848,10 @@ jobs:
           }
 
           New-Item -ItemType Directory -Force -Path $portableDir | Out-Null
-          Copy-Item $exePath (Join-Path $portableDir "dbx-web.exe") -Force
+          Copy-Item $exePath (Join-Path $portableDir "omdb-web.exe") -Force
           Copy-Item "LICENSE" (Join-Path $portableDir "LICENSE") -Force
           Copy-Item "README.md" (Join-Path $portableDir "README.md") -Force
-          Copy-Item ".github\scripts\start-dbx-web.bat" (Join-Path $portableDir "start.bat") -Force
+          Copy-Item ".github\scripts\start-omdb-web.bat" (Join-Path $portableDir "start.bat") -Force
 
           Compress-Archive -Path (Join-Path $portableDir "*") -DestinationPath $zipName -Force
 
@@ -861,7 +861,7 @@ jobs:
           gh release upload "${env:RELEASE_TAG}" $zipName $zipSha256 --repo "${env:GITHUB_REPOSITORY}" --clobber
 
   static-browser:
-    # Fully static musl builds of the browser (dbx-web) variant. No glibc
+    # Fully static musl builds of the browser (omdb-web) variant. No glibc
     # dependency, so the tarball runs on any Linux distribution (verified in
     # the oldest pullable Ubuntu container for each arch).
     needs: release-ready
@@ -960,12 +960,12 @@ jobs:
         env:
           RUSTFLAGS: ${{ matrix.rustflags }}
         run: |
-          cargo zigbuild --release -p dbx-web --target ${{ matrix.target }} \
-            --no-default-features --features "embed-static,duckdb-sidecar,dynamodb,mq-admin,dbx-core/sqlite-bundled"
+          cargo zigbuild --release -p omdb-web --target ${{ matrix.target }} \
+            --no-default-features --features "embed-static,duckdb-sidecar,dynamodb,mq-admin,omdb-core/sqlite-bundled"
 
       - name: Package static browser runtime
         env:
-          DBX_STATIC_TARGET: ${{ matrix.target }}
+          OMDB_STATIC_TARGET: ${{ matrix.target }}
         run: |
           chmod +x scripts/package-web-static.sh scripts/verify-web-static.sh
           ./scripts/package-web-static.sh
@@ -986,7 +986,7 @@ jobs:
           echo "Verifying in $VERIFY_IMAGE"
           docker run --rm -v "$PWD:/workspace" -w /workspace "$VERIFY_IMAGE" \
             bash scripts/verify-web-static.sh \
-            "dist-web-static/dbx-linux-${{ matrix.arch }}-browser-static.tar.gz"
+            "dist-web-static/omdb-linux-${{ matrix.arch }}-browser-static.tar.gz"
 
       - name: Upload release asset
         env:
@@ -994,13 +994,13 @@ jobs:
         run: |
           TAG_VERSION="${RELEASE_TAG#v}"
           VERSION="${TAG_VERSION%%-beta.*}"
-          PACKAGE_VERSION="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "dbx-web") | .version')"
+          PACKAGE_VERSION="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "omdb-web") | .version')"
           if [ "$PACKAGE_VERSION" != "$VERSION" ] && [ "$PACKAGE_VERSION" != "$TAG_VERSION" ]; then
-            echo "Release tag version $TAG_VERSION or base version $VERSION does not match dbx-web package version $PACKAGE_VERSION" >&2
+            echo "Release tag version $TAG_VERSION or base version $VERSION does not match omdb-web package version $PACKAGE_VERSION" >&2
             exit 1
           fi
-          SOURCE="dist-web-static/dbx-linux-${{ matrix.arch }}-browser-static.tar.gz"
-          ASSET="DBX_${VERSION}_${{ matrix.arch }}-browser-static.tar.gz"
+          SOURCE="dist-web-static/omdb-linux-${{ matrix.arch }}-browser-static.tar.gz"
+          ASSET="OMDB_${VERSION}_${{ matrix.arch }}-browser-static.tar.gz"
           CHECKSUM="${ASSET}.sha256"
           cp "$SOURCE" "$ASSET"
           sha256sum "$ASSET" | tee "$CHECKSUM"
@@ -1075,8 +1075,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release upload "${RELEASE_TAG}" \
-            "plugins/jdbc/dist/dbx-jdbc-plugin-${{ steps.jdbc-plugin.outputs.version }}.zip" \
-            "plugins/jdbc/dist/dbx-jdbc-plugin-latest.zip" \
+            "plugins/jdbc/dist/omdb-jdbc-plugin-${{ steps.jdbc-plugin.outputs.version }}.zip" \
+            "plugins/jdbc/dist/omdb-jdbc-plugin-latest.zip" \
             --repo "${GITHUB_REPOSITORY}" \
             --clobber
 
@@ -1094,7 +1094,7 @@ jobs:
             "$RUNNER_TEMP/latest-json/latest.json" \
             "${{ steps.jdbc-plugin.outputs.version }}" \
             "1" \
-            "https://github.com/t8y2/dbx/releases/latest/download/dbx-jdbc-plugin-latest.zip"
+            "https://github.com/t8y2/dbx/releases/latest/download/omdb-jdbc-plugin-latest.zip"
           gh release upload "${RELEASE_TAG}" \
             "$RUNNER_TEMP/latest-json/latest.json" \
             --repo "${GITHUB_REPOSITORY}" \
@@ -1175,7 +1175,7 @@ jobs:
             (.platforms[]?.url?) |= (
               sub("\\?.*$"; "")
               | if startswith("https://github.com/t8y2/dbx/releases/download/" + $tag + "/")
-                then sub("https://github\\.com/t8y2/dbx/releases/download/" + $tag + "/"; "https://dl.dbxio.com/releases/beta/" + $tag + "/")
+                then sub("https://github\\.com/t8y2/dbx/releases/download/" + $tag + "/"; "https://dl.omdbio.com/releases/beta/" + $tag + "/")
                 else .
                 end
               + "?v=" + $tag
@@ -1307,7 +1307,7 @@ jobs:
           context: .
           file: deploy/Dockerfile
           platforms: ${{ matrix.platform }}
-          outputs: type=image,name=${{ secrets.DOCKERHUB_USERNAME }}/dbx,push-by-digest=true,name-canonical=true,push=true
+          outputs: type=image,name=${{ secrets.DOCKERHUB_USERNAME }}/omdb,push-by-digest=true,name-canonical=true,push=true
           cache-from: type=gha,scope=${{ matrix.platform }}
           cache-to: type=gha,scope=${{ matrix.platform }},mode=max
 
@@ -1389,16 +1389,16 @@ jobs:
       - name: Create manifest list and push
         run: |
           VERSION="${{ steps.version.outputs.version }}"
-          dockerhub_tags=("-t" "${{ secrets.DOCKERHUB_USERNAME }}/dbx:${VERSION}")
+          dockerhub_tags=("-t" "${{ secrets.DOCKERHUB_USERNAME }}/omdb:${VERSION}")
           cnb_tags=("-t" "${{ env.CNB_REGISTRY }}/${{ env.CNB_REPOSITORY }}:${VERSION}")
           if [[ "${VERSION}" != *-beta.* ]]; then
-            dockerhub_tags+=("-t" "${{ secrets.DOCKERHUB_USERNAME }}/dbx:latest")
+            dockerhub_tags+=("-t" "${{ secrets.DOCKERHUB_USERNAME }}/omdb:latest")
             cnb_tags+=("-t" "${{ env.CNB_REGISTRY }}/${{ env.CNB_REPOSITORY }}:latest")
           fi
 
           docker buildx imagetools create \
             "${dockerhub_tags[@]}" \
-            $(cd /tmp/digests/dockerhub && printf '${{ secrets.DOCKERHUB_USERNAME }}/dbx@sha256:%s ' *)
+            $(cd /tmp/digests/dockerhub && printf '${{ secrets.DOCKERHUB_USERNAME }}/omdb@sha256:%s ' *)
 
           docker buildx imagetools create \
             "${cnb_tags[@]}" \
@@ -1415,9 +1415,9 @@ jobs:
 
       - name: Build versioned fnOS package
         env:
-          DBX_FNOS_VERSION: ${{ inputs.release_tag || github.ref_name }}
+          OMDB_FNOS_VERSION: ${{ inputs.release_tag || github.ref_name }}
         run: |
-          DBX_FNOS_VERSION="${DBX_FNOS_VERSION#v}" ./deploy/fnos/build.sh
+          OMDB_FNOS_VERSION="${OMDB_FNOS_VERSION#v}" ./deploy/fnos/build.sh
 
       - name: Upload fnOS release assets
         env:

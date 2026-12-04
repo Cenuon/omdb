@@ -298,8 +298,8 @@ impl TabVariant {
             TabVariant::Segmented => TabStyle {
                 fg: cx.theme().tab_active_foreground,
                 bg: cx.theme().transparent.into(),
-                inner_bg: cx.theme().tokens.background.into(),
-                shadow: true,
+                inner_bg: cx.theme().tokens.button_primary.into(),
+                shadow: false,
                 ..Default::default()
             },
             TabVariant::Underline => TabStyle {
@@ -309,7 +309,8 @@ impl TabVariant {
                     bottom: px(2.),
                     ..Default::default()
                 },
-                border_color: cx.theme().primary,
+                // omdb: match the sliding indicator; `primary` is neutral.
+                border_color: cx.theme().tab_active_foreground,
                 ..Default::default()
             },
             // The shape is painted by `folder_tab_shape`.
@@ -423,10 +424,7 @@ impl TabVariant {
             // The inset the active pill sits at, taken off the bar's own radius
             // so the two curves stay concentric. Floored at zero: a square bar
             // has nothing to inset from.
-            TabVariant::Segmented => match size {
-                Size::Large => (self.tab_bar_radius(size, cx) - px(3.)).max(px(0.)),
-                _ => (self.tab_bar_radius(size, cx) - px(2.)).max(px(0.)),
-            },
+            TabVariant::Segmented => px(3.),
             _ => px(0.),
         }
     }

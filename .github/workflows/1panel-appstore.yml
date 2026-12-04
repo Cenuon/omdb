@@ -27,7 +27,7 @@ jobs:
             appstore
           cd appstore
 
-          APP_DIR="apps/dbx"
+          APP_DIR="apps/omdb"
           mkdir -p "${APP_DIR}/latest"
 
           cp "${{ github.workspace }}/deploy/1panel/data.yml" "${APP_DIR}/data.yml"
@@ -40,20 +40,20 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
-          BRANCH="app/dbx-${VERSION}"
+          BRANCH="app/omdb-${VERSION}"
           git checkout -b "${BRANCH}"
           git add "${APP_DIR}"
 
           if git diff --cached --quiet; then
             echo "1Panel app store is already up to date."
           else
-            git commit -m "feat(dbx): release ${VERSION}"
+            git commit -m "feat(omdb): release ${VERSION}"
             git push origin "${BRANCH}"
             gh pr create \
               --repo "okxlin/appstore" \
               --head "${REPO_OWNER}:${BRANCH}" \
-              --title "feat(dbx): release ${VERSION}" \
-              --body "Automated release of DBX v${VERSION}" \
+              --title "feat(omdb): release ${VERSION}" \
+              --body "Automated release of Omdb v${VERSION}" \
               --base localApps
             echo "::notice::1Panel App Store PR created for ${VERSION}"
           fi

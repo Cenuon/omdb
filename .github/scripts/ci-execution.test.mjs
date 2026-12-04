@@ -14,10 +14,10 @@ const environmentKeys = [
   "GOOS",
   "GOARCH",
   "GONOSUMDB",
-  "DBX_ZOOKEEPER_TEST_CONNECT_STRING",
-  "DBX_ZOOKEEPER_TEST_AUTH_SCHEME",
-  "DBX_ZOOKEEPER_TEST_USERNAME",
-  "DBX_ZOOKEEPER_TEST_PASSWORD",
+  "OMDB_ZOOKEEPER_TEST_CONNECT_STRING",
+  "OMDB_ZOOKEEPER_TEST_AUTH_SCHEME",
+  "OMDB_ZOOKEEPER_TEST_USERNAME",
+  "OMDB_ZOOKEEPER_TEST_PASSWORD",
   "TDENGINE_INTEGRATION",
   "TDENGINE_TEST_HOST",
   "TDENGINE_TEST_PORT",
@@ -29,7 +29,7 @@ const environmentKeys = [
 ];
 
 function withToolStubs(run, extraEnv = {}) {
-  const directory = mkdtempSync(path.join(tmpdir(), "dbx-ci-execution-"));
+  const directory = mkdtempSync(path.join(tmpdir(), "omdb-ci-execution-"));
   const binaries = path.join(directory, "bin");
   mkdirSync(binaries);
   const log = path.join(directory, "commands.jsonl");
@@ -82,7 +82,7 @@ for (const agent of goAgents) {
           builds.map((entry) => `${entry.env.GOOS}/${entry.env.GOARCH}`),
           ["darwin/arm64", "darwin/amd64", "linux/arm64", "linux/amd64", "windows/arm64", "windows/amd64"],
         );
-      else assert.ok(builds[0].args.includes(`/tmp/dbx-agent-${agent.binary}-linux-x64`));
+      else assert.ok(builds[0].args.includes(`/tmp/omdb-agent-${agent.binary}-linux-x64`));
       if (agent.driver === "xugu") assert.ok(invocations.every((entry) => entry.env.GONOSUMDB === "gitee.com/XuguDB/go-xugu-driver"));
     }));
 }
@@ -111,8 +111,8 @@ for (const entry of integrationCases) {
         assert.ok(tests[0].args.includes("^TestZooKeeperIntegration$"));
         if (entry.version === "3.7.0") assert.ok(tests[1].args.includes("^TestZooKeeperLargeChildrenIntegration$"));
       } else if (entry.scenario === "zookeeper-sasl") {
-        assert.equal(tests[0].env.DBX_ZOOKEEPER_TEST_AUTH_SCHEME, "sasl_digest");
-        assert.equal(tests[0].env.DBX_ZOOKEEPER_TEST_USERNAME, "dbx");
+        assert.equal(tests[0].env.OMDB_ZOOKEEPER_TEST_AUTH_SCHEME, "sasl_digest");
+        assert.equal(tests[0].env.OMDB_ZOOKEEPER_TEST_USERNAME, "omdb");
         assert.ok(start.args.some((arg) => arg.includes("sessionRequireClientSASLAuth=true")));
       } else if (entry.scenario === "tdengine") {
         assert.deepEqual(tests[0].args, ["nextest", "run", "--manifest-path", "drivers/tdengine/Cargo.toml", "--locked", "--test", "live", "--no-capture", "--no-fail-fast"]);

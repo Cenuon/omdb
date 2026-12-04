@@ -1,4 +1,4 @@
-name: Release DBX plugin
+name: Release Omdb plugin
 
 on:
   release:
@@ -13,7 +13,7 @@ jobs:
     with:
       release-tag: ${{ github.event.release.tag_name }}
       package-command: {{PACKAGE_COMMAND}}
-      package-path: dist/*.dbxp
+      package-path: dist/*.omdbp
       metadata-path: dist/*.artifact.json
       plugin-cli-version: {{CLI_VERSION}}
       go-version: ""

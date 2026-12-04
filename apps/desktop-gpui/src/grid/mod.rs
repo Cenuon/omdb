@@ -1,5 +1,12 @@
 use super::*;
 
+/// Display width of a string in character cells: CJK glyphs count as two.
+fn text_units(text: &str) -> usize {
+    text.chars()
+        .map(|ch| if (ch as u32) >= 0x2E80 { 2 } else { 1 })
+        .sum()
+}
+
 #[derive(Clone)]
 pub(crate) struct GridDelegate {
     pub(crate) columns: Vec<String>,
@@ -17,9 +24,16 @@ pub(crate) struct GridDelegate {
     /// Width of the table viewport, measured from layout. Shared so the last
     /// column can absorb the remaining space instead of leaving a blank strip.
     pub(crate) viewport: Rc<Cell<f32>>,
+    /// Data-column indexes in display order. Freezing moves a column into
+    /// the pinned block at the front of this list; the table's fixed pane
+    /// draws the block, so it does not scroll sideways.
+    pub(crate) order: Vec<usize>,
     /// Number of visible data columns frozen from the left.
     pub(crate) frozen: usize,
     pub(crate) row_offset: usize,
+    /// The row the user last selected, so the grid can wash it like the
+    /// reference's grid does.
+    pub(crate) selected: usize,
     pub(crate) editing: Option<EditingCell>,
     /// Data cells whose value differs from the database.
     pub(crate) dirty: HashSet<(usize, usize)>,
@@ -29,21 +43,24 @@ pub(crate) struct GridDelegate {
     pub(crate) deleted_rows: HashSet<usize>,
     /// Present for grids that expose context menus. `editable` decides whether
     /// the edit actions are enabled.
-    pub(crate) weak: Option<gpui_kit::WeakEntity<Omdbx>>,
+    pub(crate) weak: Option<gpui_kit::WeakEntity<Omdb>>,
     /// The owning app, so header actions can open dialogs and update settings.
-    pub(crate) app: gpui_kit::WeakEntity<Omdbx>,
+    pub(crate) app: gpui_kit::WeakEntity<Omdb>,
     pub(crate) connection: Option<Connection>,
     pub(crate) table_name: Option<String>,
     /// Whether cells/rows can be edited in place.
     pub(crate) editable: bool,
+    /// The columns the grid is ordered by, in order, with the direction: data
+    /// column index and ascending flag. The header draws its arrows from this,
+    /// so a sort that changed the SQL says so in the column it changed.
+    pub(crate) sort_keys: Vec<(usize, bool)>,
 }
 
 impl GridDelegate {
     pub(crate) fn visible_len(&self) -> usize {
-        self.columns
+        self.order
             .iter()
-            .enumerate()
-            .filter(|(index, _)| !self.hidden.contains(index))
+            .filter(|data| **data < self.columns.len() && !self.hidden.contains(*data))
             .count()
     }
 
@@ -53,17 +70,11 @@ impl GridDelegate {
         if view == 0 {
             return None;
         }
-        let mut seen = 0;
-        for data in 0..self.columns.len() {
-            if self.hidden.contains(&data) {
-                continue;
-            }
-            if seen == view - 1 {
-                return Some(data);
-            }
-            seen += 1;
-        }
-        None
+        self.order
+            .iter()
+            .copied()
+            .filter(|data| *data < self.columns.len() && !self.hidden.contains(data))
+            .nth(view - 1)
     }
 
     /// Map a data column to its rendered column index (1-based).
@@ -71,16 +82,70 @@ impl GridDelegate {
         if data >= self.columns.len() || self.hidden.contains(&data) {
             return None;
         }
-        let mut seen = 0;
-        for index in 0..self.columns.len() {
-            if index == data {
-                return Some(seen + 1);
-            }
-            if !self.hidden.contains(&index) {
-                seen += 1;
-            }
+        self.order
+            .iter()
+            .filter(|index| **index < self.columns.len() && !self.hidden.contains(*index))
+            .position(|index| *index == data)
+            .map(|position| position + 1)
+    }
+
+    /// The data columns currently pinned at the left edge, in display order.
+    pub(crate) fn frozen_visible(&self) -> Vec<usize> {
+        self.order
+            .iter()
+            .copied()
+            .filter(|data| *data < self.columns.len() && !self.hidden.contains(data))
+            .take(self.frozen)
+            .collect()
+    }
+
+    /// Whether one column is part of the pinned block.
+    pub(crate) fn is_frozen(&self, data: usize) -> bool {
+        self.frozen > 0 && self.frozen_visible().contains(&data)
+    }
+
+    /// Put a column at the front of the table, in the pinned block. Pinned
+    /// columns keep the table's column order among themselves; the block is
+    /// what does not move when the grid scrolls sideways.
+    pub(crate) fn freeze_column(&mut self, data: usize) {
+        if data >= self.columns.len() || self.hidden.contains(&data) {
+            return;
         }
-        None
+        let mut pinned = self.frozen_visible();
+        if pinned.contains(&data) {
+            return;
+        }
+        pinned.push(data);
+        self.set_frozen(pinned);
+    }
+
+    /// Take one column out of the pinned block and return it to its natural
+    /// place in the row.
+    pub(crate) fn unfreeze_column(&mut self, data: usize) {
+        let mut pinned = self.frozen_visible();
+        if !pinned.contains(&data) {
+            return;
+        }
+        pinned.retain(|index| *index != data);
+        self.set_frozen(pinned);
+    }
+
+    /// Release every pinned column, restoring the table's natural order.
+    pub(crate) fn unfreeze_all(&mut self) {
+        self.frozen = 0;
+        self.order = (0..self.columns.len()).collect();
+    }
+
+    pub(crate) fn set_frozen(&mut self, mut pinned: Vec<usize>) {
+        pinned.retain(|data| *data < self.columns.len() && !self.hidden.contains(data));
+        pinned.sort_unstable();
+        pinned.dedup();
+        let frozen = pinned.len();
+        let keep: HashSet<usize> = pinned.iter().copied().collect();
+        let mut order = pinned;
+        order.extend((0..self.columns.len()).filter(|data| !keep.contains(data)));
+        self.order = order;
+        self.frozen = frozen;
     }
 
     pub(crate) fn has_primary_key(&self) -> bool {
@@ -88,31 +153,42 @@ impl GridDelegate {
     }
 
     pub(crate) fn base_width(&self, data: usize) -> f32 {
-        let mut width = self
-            .meta
-            .get(data)
-            .map(|meta| {
-                let text = (meta.name.chars().count() as f32 * 8.)
-                    .max(meta.data_type.chars().count() as f32 * 7.)
-                    .max(meta.comment.chars().count() as f32 * 11.);
-                text + 28.
-            })
-            .unwrap_or(140.);
-        if let Some(meta) = self.meta.get(data) {
-            if is_temporal_type(&meta.data_type) {
-                // Dates and timestamps must read in full, so size the column
-                // from its longest value instead of the column name.
-                let longest = self
-                    .rows
-                    .iter()
-                    .filter_map(|row| row.get(data))
-                    .map(|value| value.chars().count())
-                    .max()
-                    .unwrap_or(0);
-                width = width.max(longest as f32 * 8. + 28.).max(160.);
+        let meta = self.meta.get(data);
+        // The header draws the name and the type on one line, followed by the
+        // sort affordance, so the width they need is their sum and not their
+        // maximum — sizing to the max is what used to ellipsize every header.
+        let name_units = meta.map(|meta| text_units(&meta.name)).unwrap_or(0);
+        let type_units = meta.map(|meta| text_units(&meta.data_type)).unwrap_or(0);
+        let header_width = name_units as f32 * 8.2
+            + if type_units > 0 {
+                type_units as f32 * 7.0 + 6.
+            } else {
+                0.
             }
-        }
-        width.clamp(120., 300.)
+            + 16. // sort glyph and its gap
+            + if meta.map(|meta| meta.is_primary_key).unwrap_or(false) {
+                16. // key marker and its gap
+            } else {
+                0.
+            }
+            + 20.; // cell padding, both sides
+        let min_width = header_width.max(96.);
+        // Values size the column too, but a long JSON or URL must not turn one
+        // column into the whole viewport: past the cap it ellipsizes and the
+        // row inspector is where the whole value is read.
+        let longest = self
+            .rows
+            .iter()
+            .take(200)
+            .filter_map(|row| row.get(data))
+            .map(|value| text_units(value))
+            .max()
+            .unwrap_or(0);
+        let value_width = longest as f32 * 7.6 + 20.;
+        value_width
+            .max(min_width)
+            .clamp(min_width, 460.)
+            .max(min_width)
     }
 
     pub(crate) fn effective_width(&self, data: usize) -> f32 {
@@ -124,6 +200,63 @@ impl GridDelegate {
             * self.zoom
     }
 
+    /// The width a column is actually laid out with. With field types on, the
+    /// header has to hold the name, the type, the key marker and the sort
+    /// affordance on one line; a column sized only for its values would
+    /// ellipsize the header it was named after.
+    pub(crate) fn column_width(&self, data: usize, cx: &App) -> f32 {
+        let width = self.effective_width(data);
+        match self.show_types {
+            true => width.max(self.header_min_width(data, cx)),
+            false => width,
+        }
+    }
+
+    pub(crate) fn header_min_width(&self, data: usize, cx: &App) -> f32 {
+        let Some(meta) = self.meta.get(data) else {
+            return 0.;
+        };
+        let fonts = crate::fonts::active(cx);
+        let text_system = cx.text_system();
+        let font = gpui_kit::Font {
+            family: fonts.data_family.clone(),
+            ..Default::default()
+        };
+        let font_id = text_system.resolve_font(&font);
+        let advance = |text: &str, size: f32| -> f32 {
+            text.chars()
+                .map(|ch| {
+                    text_system
+                        .advance(font_id, px(size), ch)
+                        .map(|advance| f32::from(advance.width))
+                        .unwrap_or(size * 0.6)
+                })
+                .sum()
+        };
+        let name = self.columns.get(data).unwrap_or(&meta.name);
+        let name_width = advance(name, fonts.data_text_size() * self.zoom);
+        let type_width = if meta.data_type.is_empty() {
+            0.
+        } else {
+            advance(
+                &meta.data_type.to_uppercase(),
+                fonts.data_meta_size() * self.zoom,
+            )
+        };
+        // The header lays out key + name + type + sort control in one row:
+        // 9px left and 8px right padding, 4px between each child, a 16px key
+        // glyph and a 20px sort control (a 16px glyph in a 2px hit padding).
+        // The table also reserves its own 8px right padding for a sort icon
+        // even when the delegate draws it, so the content box is that much
+        // narrower. Two pixels of slack keep sub-pixel advances from
+        // ellipsizing the last glyph.
+        let children = 2 + usize::from(meta.is_primary_key) + usize::from(!meta.data_type.is_empty());
+        let gaps = children.saturating_sub(1) as f32 * 4.;
+        let glyphs = 20. + if meta.is_primary_key { 16. } else { 0. };
+        let table_padding = 8.;
+        (name_width + type_width + glyphs + gaps + 17. + table_padding + 2.).max(96.)
+    }
+
     /// Width of the row-number column: as narrow as the largest visible row
     /// number allows. A fixed 52px column left a wide blank strip against the
     /// sidebar; sizing it to the digits keeps the grid flush to the left.
@@ -132,16 +265,30 @@ impl GridDelegate {
         (digits as f32 * 8. + 14.).max(30.)
     }
 
+    /// How wide a row's cells run: the row-number column and the columns drawn
+    /// beside it. A row is capped at this, so its wash and hairline stop at the
+    /// last column instead of running on to the edge of the viewport.
+    pub(crate) fn content_width(&self, cx: &App) -> f32 {
+        self.row_header_width()
+            + (1..=self.visible_len())
+                .filter_map(|view| self.view_to_data(view))
+                .map(|data| self.column_width(data, cx))
+                .sum::<f32>()
+            // The last column absorbs what is left of the viewport, and a row
+            // capped short of it would clip that column's cells.
+            + self.stretch_extra(cx)
+    }
+
     /// Space left after all visible columns and the row-number column. The
     /// last data column absorbs it so the grid never ends with an empty strip.
-    pub(crate) fn stretch_extra(&self) -> f32 {
+    pub(crate) fn stretch_extra(&self, cx: &App) -> f32 {
         let viewport = self.viewport.get();
         if viewport <= 1. || self.visible_len() == 0 {
             return 0.;
         }
         let data_width: f32 = (1..=self.visible_len())
             .filter_map(|view| self.view_to_data(view))
-            .map(|data| self.effective_width(data))
+            .map(|data| self.column_width(data, cx))
             .sum();
         (viewport - self.row_header_width() - data_width - 1.).max(0.)
     }
@@ -156,39 +303,49 @@ impl TableDelegate for GridDelegate {
         self.rows.len()
     }
 
-    fn column(&self, index: usize, _: &App) -> Column {
-        // right padding only: the cell origin is the column boundary, so the
-        // rule can be drawn exactly on it; the header's sort-icon correction
-        // is zero because the right padding matches the default
-        let padding = gpui_kit::Edges {
-            top: px(0.),
-            right: px(12.),
-            bottom: px(0.),
-            left: px(0.),
-        };
+    fn column(&self, index: usize, cx: &App) -> Column {
+        // No padding on the column itself: the table applies it to its own
+        // cell box, and everything laid out against that box -- the
+        // cell-selection overlay, the editor -- then stops short of the
+        // right-hand rule. The cells pad themselves instead, so the box and
+        // the rule agree.
+
         if index == 0 {
+            // Pinned, and padding-free: the table closes a fixed column with
+            // its own divider, and a padding set here is applied to the cell
+            // box, which made the header's fixed panel and the body's disagree
+            // by exactly that padding. The cells pad themselves instead.
             return Column::new("#", "#")
                 .width(px(self.row_header_width()))
-                .fixed_left()
                 .resizable(false)
                 .movable(false)
                 .selectable(false)
-                .paddings(padding);
+                .fixed_left()
+                .p_0();
         }
         let Some(data) = self.view_to_data(index) else {
             return Column::new("", "").width(px(0.)).resizable(false);
         };
         let name = self.columns.get(data).cloned().unwrap_or_default();
-        let mut width = self.effective_width(data);
+        let mut width = self.column_width(data, cx);
         if index == self.visible_len() {
-            width += self.stretch_extra();
+            width += self.stretch_extra(cx);
         }
+        // Explicit zero, not "unset": an unset padding falls back to the
+        // size's own cell padding, which stacks with the inset the cells draw
+        // and clips the header. Zero leaves the box flush with the column, and
+        // the cells pad themselves.
         let mut column = Column::new(name.clone(), name)
             .width(px(width.clamp(60., 6000.)))
             .min_width(px(40.))
             .resizable(true)
             .movable(false)
-            .paddings(padding);
+            .paddings(gpui_kit::Edges {
+                top: px(0.),
+                right: px(0.),
+                bottom: px(0.),
+                left: px(0.),
+            });
         if index <= self.frozen {
             column = column.fixed_left();
         }
@@ -247,13 +404,31 @@ impl TableDelegate for GridDelegate {
         // the filler rows below the last record.
         let is_new = self.new_rows.contains(&row_ix);
         let is_deleted = self.deleted_rows.contains(&row_ix);
+        let wash = if self.selected == row_ix {
+            Some(crate::theme::row_selection())
+        } else if is_new {
+            Some(crate::theme::added_row())
+        } else if is_deleted {
+            Some(crate::theme::removed_row())
+        } else {
+            None
+        };
+        // Capped at the columns actually drawn: the table sizes every row to
+        // its whole width, so a wash of the row's own would run on past the
+        // last column over nothing. The wash is a child rather than the row's
+        // background because the table applies its own hover to that
+        // background and would replace the tint with grey.
         div()
             .id(("row", row_ix))
-            .when(is_new, |this| this.bg(gpui_kit::rgb(0xFFF0C2)))
-            .when(is_deleted, |this| this.bg(gpui_kit::rgb(0xFFE3E3)))
-            .when(!is_new && !is_deleted && row_ix % 2 == 1, |this| {
-                this.bg(cx.theme().tokens.table_even)
-            })
+            .relative()
+            .max_w(px(self.content_width(cx)))
+            .children(wash.map(|ink| {
+                div()
+                    .absolute()
+                    .size_full()
+                    .bg(Hsla::from(ink))
+                    .into_any_element()
+            }))
     }
 
     fn render_th(
@@ -263,15 +438,20 @@ impl TableDelegate for GridDelegate {
         cx: &mut Context<TableState<Self>>,
     ) -> impl IntoElement {
         let muted = cx.theme().colors.muted_foreground;
+        let fonts = crate::fonts::active(cx);
         let zoom = self.zoom;
         if col_ix == 0 {
+            // The table reserves a sort icon's room on the right of every
+            // header, which leaves this one off-centre unless the left side
+            // reserves the same. The gutter draws no divider of its own.
             return div()
                 .h_full()
                 .w_full()
                 .flex()
                 .items_center()
-                .justify_end()
-                .text_size(px(11. * zoom))
+                .justify_center()
+                .pl(px(12.))
+                .text_size(px(fonts.data_meta_size() * zoom))
                 .text_color(muted)
                 .child("#")
                 .into_any_element();
@@ -285,60 +465,77 @@ impl TableDelegate for GridDelegate {
             .get(data_col)
             .map(|meta| (meta.data_type.clone(), meta.comment.clone()))
             .unwrap_or_default();
-        let type_color = data_type_color(&data_type, muted);
         let editable = self.editable;
         let has_pk = self.has_primary_key();
         let table = cx.entity();
         let app = self.app.clone();
+        let foreground = cx.theme().colors.foreground;
+        // The faint ink, not the muted one: a type is a caption to the name, and
+        // at the muted ink's weight it competes with it.
+        let type_color = crate::theme::faint_ink();
+        let kind = self
+            .show_types
+            .then_some(data_type.as_str())
+            .filter(|kind| !kind.is_empty());
+        let comment = self
+            .show_comments
+            .then_some(comment.as_str())
+            .filter(|comment| !comment.is_empty());
+        let numeric = is_numeric_type(&data_type);
+        let sort_state = self
+            .sort_keys
+            .iter()
+            .rev()
+            .find(|(key, _)| *key == data_col)
+            .map(|(_, ascending)| *ascending);
+        let sort_icon = match sort_state {
+            Some(true) => crate::ui::icons::name::sort_up().text_color(foreground),
+            Some(false) => crate::ui::icons::name::sort_down().text_color(foreground),
+            None => crate::ui::icons::name::sortable().text_color(type_color),
+        };
+        let sort_app = app.clone();
+        let sort_hover = cx.theme().colors.sidebar_accent;
+        let sort_control = h_flex()
+            .id(SharedString::from(format!("grid-sort-{data_col}")))
+            .flex_shrink_0()
+            .items_center()
+            .when(!numeric, |this| this.ml_auto())
+            .p(px(2.))
+            .rounded(px(ui::tokens::CONTROL_RADIUS))
+            .cursor_pointer()
+            .hover(move |this| this.bg(sort_hover))
+            .on_click(move |_, window, cx| {
+                // The header selects the column; the glyph is its own hit
+                // target and must not also change the selection.
+                cx.stop_propagation();
+                let _ = sort_app.update(cx, |app, cx| app.cycle_sort(data_col, window, cx));
+            })
+            .child(sort_icon)
+            .into_any_element();
         div()
             .id(SharedString::from(format!("grid-header-{data_col}")))
             .h_full()
             .w_full()
             .flex()
             .items_center()
-            .when(col_ix > 1, |this| {
-                this.child(
-                    div()
-                        .h_full()
-                        .w(px(1.))
-                        .flex_none()
-                        .bg(cx.theme().table_row_border),
-                )
-                .child(div().w(px(11.)))
-            })
-            .when(col_ix == 1, |this| this.child(div().w(px(12.))))
-            .child(
-                v_flex()
-                    .flex_1()
-                    .min_w_0()
-                    .gap(px(1.))
-                    .font_family(cx.theme().mono_font_family.clone())
-                    .child(
-                        div()
-                            .truncate()
-                            .text_size(px(ui::tokens::FONT_HEADER * zoom))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(name.clone()),
-                    )
-                    .when(self.show_types && !data_type.is_empty(), |this| {
-                        this.child(
-                            div()
-                                .truncate()
-                                .text_size(px(ui::tokens::FONT_META * zoom))
-                                .text_color(type_color)
-                                .child(data_type),
-                        )
-                    })
-                    .when(self.show_comments && !comment.is_empty(), |this| {
-                        this.child(
-                            div()
-                                .truncate()
-                                .text_size(px(ui::tokens::FONT_META * zoom))
-                                .text_color(gpui_kit::rgb(0x9A9AA0))
-                                .child(comment),
-                        )
-                    }),
-            )
+            .child(reference_header_cell(
+                &name,
+                kind,
+                comment,
+                self.meta
+                    .get(data_col)
+                    .map(|meta| meta.is_primary_key)
+                    .unwrap_or(false),
+                numeric,
+                sort_control,
+                type_color,
+                foreground,
+                &fonts,
+                zoom,
+            ))
+            // A click on the header selects the column. The click is left to
+            // bubble to the table's own header handler; sorting stays on the
+            // cell context menu, where it cannot be mistaken for selection.
             .context_menu(move |menu, window, cx| {
                 header_context_menu(
                     menu,
@@ -363,6 +560,7 @@ impl TableDelegate for GridDelegate {
         cx: &mut Context<TableState<Self>>,
     ) -> impl IntoElement {
         let muted = cx.theme().colors.muted_foreground;
+        let fonts = crate::fonts::active(cx);
         let zoom = self.zoom;
         if col == 0 {
             let number = div()
@@ -371,9 +569,10 @@ impl TableDelegate for GridDelegate {
                 .flex()
                 .items_center()
                 .justify_end()
-                .text_size(px(11. * zoom))
+                .px(px(7.))
+                .text_size(px(fonts.data_meta_size() * zoom))
                 .text_color(muted)
-                .font_family(cx.theme().mono_font_family.clone())
+                .font_family(fonts.data_family.clone())
                 .font_features(tabular())
                 .child(format!("{}", self.row_offset + row + 1));
             if let Some(weak) = self.weak.clone() {
@@ -390,47 +589,62 @@ impl TableDelegate for GridDelegate {
             return div().into_any_element();
         };
         let dirty = self.dirty.contains(&(row, data_col));
+        let deleted = self.deleted_rows.contains(&row);
         if let Some(editing) = &self.editing {
             if editing.row == row && editing.col == data_col {
                 let content = match &editing.editor {
+                    // Transparent: the frame around the cell is ours, so the
+                    // input must not draw a second, inset box of its own.
                     CellEditor::Text(input) => Input::new(input)
                         .appearance(false)
                         .bordered(false)
+                        .bg(gpui_kit::transparent_black())
+                        .border_color(gpui_kit::transparent_black())
                         .w_full()
-                        .with_size(gpui_kit::component::Size::XSmall)
-                        .text_size(px(ui::tokens::FONT_CELL * zoom))
-                        .font_family(cx.theme().mono_font_family.clone())
+                        .with_size(gpui_kit::component::Size::Size(px(
+                            (fonts.data_text_size() * zoom + 12.).max(24.),
+                        )))
+                        .text_size(px(fonts.data_text_size() * zoom))
+                        .font_family(fonts.data_family.clone())
                         .into_any_element(),
                     CellEditor::Date(state) => DatePicker::new(state)
                         .appearance(false)
-                        .with_size(gpui_kit::component::Size::XSmall)
+                        .with_size(gpui_kit::component::Size::Size(px(
+                            (fonts.data_text_size() * zoom + 12.).max(24.),
+                        )))
                         .w_full()
-                        .font_family(cx.theme().mono_font_family.clone())
-                        .text_size(px(ui::tokens::FONT_CELL * zoom))
+                        .font_family(fonts.data_family.clone())
+                        .text_size(px(fonts.data_text_size() * zoom))
                         .into_any_element(),
                     CellEditor::Time(state) => TimeField::new(state)
-                        .with_size(gpui_kit::component::Size::XSmall)
-                        .font_family(cx.theme().mono_font_family.clone())
-                        .text_size(px(ui::tokens::FONT_CELL * zoom))
+                        .with_size(gpui_kit::component::Size::Size(px(
+                            (fonts.data_text_size() * zoom + 12.).max(24.),
+                        )))
+                        .font_family(fonts.data_family.clone())
+                        .text_size(px(fonts.data_text_size() * zoom))
                         .bg(gpui_kit::transparent_black())
                         .border_color(gpui_kit::transparent_black())
                         .into_any_element(),
                 };
+                // Fills the cell exactly: an absolutely positioned box here
+                // is laid out against the table's own cell wrapper, whose
+                // padding shifted it off the column it belongs to.
                 return div()
-                    .absolute()
-                    .inset_0()
+                    .relative()
+                    .w_full()
+                    .h_full()
+                    .px(px(8.))
                     .flex()
                     .items_center()
-                    .font_family(cx.theme().mono_font_family.clone())
-                    .text_size(px(ui::tokens::FONT_CELL * zoom))
-                    .rounded(px(2.))
+                    .when(col < self.visible_len(), |this| {
+                        this.child(cell_rule(cx.theme().tokens.table_row_border.color))
+                    })
+                    .font_family(fonts.data_family.clone())
+                    .text_size(px(fonts.data_text_size() * zoom))
+                    .rounded(px(1.))
                     .border_1()
                     .border_color(cx.theme().colors.foreground)
-                    .bg(if dirty {
-                        gpui_kit::rgb(0xFFF0C2).into()
-                    } else {
-                        cx.theme().colors.background
-                    })
+                    .bg(crate::theme::raised())
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .child(content)
                     .into_any_element();
@@ -449,6 +663,10 @@ impl TableDelegate for GridDelegate {
             .map(|meta| is_numeric_type(&meta.data_type))
             .unwrap_or(false);
         let column_name = self.columns.get(data_col).cloned().unwrap_or_default();
+        // Cells paint no background: the row behind them carries the wash, so
+        // every column shares one continuous band with no seam and no drift.
+        // A changed value is the exception: an amber block marks the one
+        // value that is pending inside a row that is otherwise untouched.
         let cell = div()
             .id(SharedString::from(format!("cell-body-{row}-{col}")))
             .relative()
@@ -456,37 +674,28 @@ impl TableDelegate for GridDelegate {
             .w_full()
             .flex()
             .items_center()
-            .when(dirty, |this| {
-                this.child(
-                    div()
-                        .absolute()
-                        .inset_0()
-                        .right(px(-12.))
-                        .bg(gpui_kit::rgb(0xFFF0C2)),
-                )
+            .when(dirty, |this| this.bg(crate::theme::edited_cell()))
+            // A border would inset the content and sit inside the column edge.
+            // A rule of its own, one pixel wide on the boundary, lines up with
+            // the header's and runs the height of the row. The last column
+            // ends at the table's own edge, where a rule would read as a
+            // narrow empty column.
+            .when(col < self.visible_len(), |this| {
+                this.child(cell_rule(cx.theme().tokens.table_row_border.color))
             })
-            .when(col > 1, |this| {
-                this.child(
-                    div()
-                        .h_full()
-                        .w(px(1.))
-                        .flex_none()
-                        .bg(cx.theme().table_row_border),
-                )
-                .child(div().w(px(11.)))
-            })
-            .when(col == 1, |this| this.child(div().w(px(12.))))
-            .child(
-                div()
-                    .min_w_0()
-                    .flex_1()
-                    .truncate()
-                    .font_family(cx.theme().mono_font_family.clone())
-                    .text_size(px(ui::tokens::FONT_CELL * zoom))
-                    .when(numeric, |this| this.text_right().font_features(tabular()))
-                    .when(is_null, |this| this.text_color(muted))
-                    .child(text.clone()),
-            );
+            .child(reference_body_cell(
+                &text,
+                numeric,
+                is_null,
+                muted,
+                &fonts,
+                zoom,
+            ))
+            .when(dirty, |this| this.text_color(crate::theme::edited_ink()))
+            // A row marked for deletion stays in place so the user can still
+            // see what is about to go: the strike says the values are already
+            // spoken for, without emptying the row before the commit.
+            .when(deleted, |this| this.line_through());
         if let Some(weak) = self.weak.clone() {
             let table = cx.entity();
             return cell
@@ -513,10 +722,9 @@ impl TableDelegate for GridDelegate {
         _: &mut Window,
         _: &mut Context<TableState<Self>>,
     ) -> impl IntoElement {
-        // gpui-component reserves a 12px trailing spacer by default, which
-        // reads as an empty column. The last real column already absorbs the
-        // remaining width, so this element should not occupy any space.
-        div().w(px(0.)).h_full().flex_shrink_0()
+        // Nothing: the rows are capped at the columns they draw, so no wash or
+        // hairline runs over this strip and there is nothing to mask here.
+        div()
     }
 }
 
@@ -531,16 +739,8 @@ enum ColumnCopyFormat {
     Json,
 }
 
-fn column_copy_text(
-    delegate: &GridDelegate,
-    data_col: usize,
-    format: ColumnCopyFormat,
-) -> String {
-    let name = delegate
-        .columns
-        .get(data_col)
-        .cloned()
-        .unwrap_or_default();
+fn column_copy_text(delegate: &GridDelegate, data_col: usize, format: ColumnCopyFormat) -> String {
+    let name = delegate.columns.get(data_col).cloned().unwrap_or_default();
     let values: Vec<&str> = delegate
         .rows
         .iter()
@@ -591,13 +791,13 @@ fn column_copy_text(
 
 fn column_insert_sql(delegate: &GridDelegate, data_col: usize) -> Result<String, String> {
     let Some(connection) = delegate.connection.as_ref() else {
-        return Err("查询结果不支持生成 SQL".to_string());
+        return Err(tr("查询结果不支持生成 SQL").to_string());
     };
     let Some(table) = delegate.table_name.as_ref() else {
-        return Err("查询结果不支持生成 SQL".to_string());
+        return Err(tr("查询结果不支持生成 SQL").to_string());
     };
     let Some(name) = delegate.columns.get(data_col) else {
-        return Err("列不存在".to_string());
+        return Err(tr("列不存在").to_string());
     };
     let data_type = delegate
         .meta
@@ -615,7 +815,7 @@ fn column_insert_sql(delegate: &GridDelegate, data_col: usize) -> Result<String,
         ));
     }
     if out.is_empty() {
-        Err("当前列没有数据".to_string())
+        Err(tr("当前列没有数据").to_string())
     } else {
         Ok(out)
     }
@@ -623,13 +823,13 @@ fn column_insert_sql(delegate: &GridDelegate, data_col: usize) -> Result<String,
 
 fn column_update_sql(delegate: &GridDelegate, data_col: usize) -> Result<String, String> {
     let Some(connection) = delegate.connection.as_ref() else {
-        return Err("查询结果不支持生成 SQL".to_string());
+        return Err(tr("查询结果不支持生成 SQL").to_string());
     };
     let Some(table) = delegate.table_name.as_ref() else {
-        return Err("查询结果不支持生成 SQL".to_string());
+        return Err(tr("查询结果不支持生成 SQL").to_string());
     };
     let Some(name) = delegate.columns.get(data_col) else {
-        return Err("列不存在".to_string());
+        return Err(tr("列不存在").to_string());
     };
     let primary: Vec<usize> = delegate
         .meta
@@ -639,7 +839,7 @@ fn column_update_sql(delegate: &GridDelegate, data_col: usize) -> Result<String,
         .map(|(index, _)| index)
         .collect();
     if primary.is_empty() {
-        return Err("这张表没有主键，无法生成 Update 语句".to_string());
+        return Err(tr("这张表没有主键，无法生成 Update 语句").to_string());
     }
     let data_type = delegate
         .meta
@@ -675,23 +875,15 @@ fn column_update_sql(delegate: &GridDelegate, data_col: usize) -> Result<String,
         ));
     }
     if out.is_empty() {
-        Err("当前列没有数据".to_string())
+        Err(tr("当前列没有数据").to_string())
     } else {
         Ok(out)
     }
 }
 
-fn row_copy_text(
-    delegate: &GridDelegate,
-    row: usize,
-    format: ColumnCopyFormat,
-) -> String {
+fn row_copy_text(delegate: &GridDelegate, row: usize, format: ColumnCopyFormat) -> String {
     let names = delegate.columns.clone();
-    let values = delegate
-        .rows
-        .get(row)
-        .cloned()
-        .unwrap_or_default();
+    let values = delegate.rows.get(row).cloned().unwrap_or_default();
     let tsv_data = values
         .iter()
         .map(String::as_str)
@@ -728,21 +920,20 @@ fn row_copy_text(
                     },
                 );
             }
-            serde_json::to_string_pretty(&serde_json::Value::Object(object))
-                .unwrap_or_default()
+            serde_json::to_string_pretty(&serde_json::Value::Object(object)).unwrap_or_default()
         }
     }
 }
 
 fn row_insert_sql(delegate: &GridDelegate, row: usize) -> Result<String, String> {
     let Some(connection) = delegate.connection.as_ref() else {
-        return Err("查询结果不支持生成 SQL".to_string());
+        return Err(tr("查询结果不支持生成 SQL").to_string());
     };
     let Some(table) = delegate.table_name.as_ref() else {
-        return Err("查询结果不支持生成 SQL".to_string());
+        return Err(tr("查询结果不支持生成 SQL").to_string());
     };
     let Some(values) = delegate.rows.get(row) else {
-        return Err("行不存在".to_string());
+        return Err(tr("行不存在").to_string());
     };
     insert_row_sql(connection, table, &delegate.columns, &delegate.meta, values)
         .map(|sql| format!("{sql};"))
@@ -750,13 +941,13 @@ fn row_insert_sql(delegate: &GridDelegate, row: usize) -> Result<String, String>
 
 fn row_update_sql(delegate: &GridDelegate, row: usize) -> Result<String, String> {
     let Some(connection) = delegate.connection.as_ref() else {
-        return Err("查询结果不支持生成 SQL".to_string());
+        return Err(tr("查询结果不支持生成 SQL").to_string());
     };
     let Some(table) = delegate.table_name.as_ref() else {
-        return Err("查询结果不支持生成 SQL".to_string());
+        return Err(tr("查询结果不支持生成 SQL").to_string());
     };
     let Some(values) = delegate.rows.get(row) else {
-        return Err("行不存在".to_string());
+        return Err(tr("行不存在").to_string());
     };
     let primary: Vec<usize> = delegate
         .meta
@@ -766,7 +957,7 @@ fn row_update_sql(delegate: &GridDelegate, row: usize) -> Result<String, String>
         .map(|(index, _)| index)
         .collect();
     if primary.is_empty() {
-        return Err("这张表没有主键，无法生成 Update 语句".to_string());
+        return Err(tr("这张表没有主键，无法生成 Update 语句").to_string());
     }
     let assignments: Vec<(String, String, String)> = delegate
         .meta
@@ -799,7 +990,7 @@ fn row_context_menu(
     menu: PopupMenu,
     window: &mut Window,
     cx: &mut Context<PopupMenu>,
-    app: gpui_kit::WeakEntity<Omdbx>,
+    app: gpui_kit::WeakEntity<Omdb>,
     table: Entity<TableState<GridDelegate>>,
     row: usize,
 ) -> PopupMenu {
@@ -814,17 +1005,15 @@ fn row_context_menu(
     };
 
     let add = app.clone();
-    menu = menu.item(
-        PopupMenuItem::new("添加记录")
-            .disabled(!editable)
-            .on_click(move |_, _, cx| {
-                let _ = add.update(cx, |this, cx| this.add_row(cx));
-            }),
-    );
+    menu = menu.item(PopupMenuItem::new(tr("添加记录")).disabled(!editable).on_click(
+        move |_, _, cx| {
+            let _ = add.update(cx, |this, cx| this.add_row(cx));
+        },
+    ));
 
     let remove = app.clone();
     menu = menu.item(
-        PopupMenuItem::new("删除记录")
+        PopupMenuItem::new(tr("删除记录"))
             .disabled(!editable || !has_pk)
             .on_click(move |_, _, cx| {
                 let _ = remove.update(cx, |this, cx| this.delete_row_at(row, cx));
@@ -834,53 +1023,52 @@ fn row_context_menu(
     menu = menu.separator();
 
     let copy_table = table.clone();
-    menu = menu.item(PopupMenuItem::new("复制").on_click(move |_, _, cx| {
-        let text = row_copy_text(copy_table.read(cx).delegate(), row, ColumnCopyFormat::TsvData);
+    menu = menu.item(PopupMenuItem::new(tr("复制")).on_click(move |_, _, cx| {
+        let text = row_copy_text(
+            copy_table.read(cx).delegate(),
+            row,
+            ColumnCopyFormat::TsvData,
+        );
         cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(text));
     }));
 
     let names_table = table.clone();
-    menu = menu.item(PopupMenuItem::new("复制字段名称").on_click(move |_, _, cx| {
-        let names = names_table.read(cx).delegate().columns.join("\t");
-        cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(names));
-    }));
+    menu = menu.item(
+        PopupMenuItem::new(tr("复制字段名称")).on_click(move |_, _, cx| {
+            let names = names_table.read(cx).delegate().columns.join("\t");
+            cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(names));
+        }),
+    );
 
     let submenu_table = table.clone();
     let submenu_app = app.clone();
-    menu = menu.submenu("复制为", window, cx, move |menu, window, cx| {
+    menu = menu.submenu(tr("复制为"), window, cx, move |menu, window, cx| {
         let mut menu = app_menu(menu, cx);
 
         let insert_table = submenu_table.clone();
         let insert_app = submenu_app.clone();
-        menu = menu.item(
-            PopupMenuItem::new("Insert 语句").on_click(move |_, _, cx| {
-                let result = row_insert_sql(insert_table.read(cx).delegate(), row);
-                match result {
-                    Ok(sql) => {
-                        cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(sql))
-                    }
-                    Err(message) => {
-                        let _ = insert_app
-                            .update(cx, |this, cx| this.show_notice(&message, cx));
-                    }
+        menu = menu.item(PopupMenuItem::new(tr("Insert 语句")).on_click(move |_, _, cx| {
+            let result = row_insert_sql(insert_table.read(cx).delegate(), row);
+            match result {
+                Ok(sql) => cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(sql)),
+                Err(message) => {
+                    let _ = insert_app.update(cx, |this, cx| this.show_notice(&message, cx));
                 }
-            }),
-        );
+            }
+        }));
 
         let update_table = submenu_table.clone();
         let update_app = submenu_app.clone();
         menu = menu.item(
-            PopupMenuItem::new("Update 语句")
+            PopupMenuItem::new(tr("Update 语句"))
                 .disabled(!has_pk)
                 .on_click(move |_, _, cx| {
                     let result = row_update_sql(update_table.read(cx).delegate(), row);
                     match result {
-                        Ok(sql) => cx.write_to_clipboard(
-                            gpui_kit::ClipboardItem::new_string(sql),
-                        ),
+                        Ok(sql) => cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(sql)),
                         Err(message) => {
-                            let _ = update_app
-                                .update(cx, |this, cx| this.show_notice(&message, cx));
+                            let _ =
+                                update_app.update(cx, |this, cx| this.show_notice(&message, cx));
                         }
                     }
                 }),
@@ -888,10 +1076,10 @@ fn row_context_menu(
 
         menu = menu.separator();
         for (label, format) in [
-            ("制表符分隔值（数据）", ColumnCopyFormat::TsvData),
-            ("制表符分隔值（字段名称）", ColumnCopyFormat::TsvNames),
+            (tr("制表符分隔值（数据）"), ColumnCopyFormat::TsvData),
+            (tr("制表符分隔值（字段名称）"), ColumnCopyFormat::TsvNames),
             (
-                "制表符分隔值（字段名称和数据）",
+                tr("制表符分隔值（字段名称和数据）"),
                 ColumnCopyFormat::TsvNamesData,
             ),
         ] {
@@ -904,10 +1092,10 @@ fn row_context_menu(
 
         menu = menu.separator();
         for (label, format) in [
-            ("逗号分隔值（数据）", ColumnCopyFormat::CsvData),
-            ("逗号分隔值（字段名称）", ColumnCopyFormat::CsvNames),
+            (tr("逗号分隔值（数据）"), ColumnCopyFormat::CsvData),
+            (tr("逗号分隔值（字段名称）"), ColumnCopyFormat::CsvNames),
             (
-                "逗号分隔值（字段名称和数据）",
+                tr("逗号分隔值（字段名称和数据）"),
                 ColumnCopyFormat::CsvNamesData,
             ),
         ] {
@@ -921,11 +1109,7 @@ fn row_context_menu(
         menu = menu.separator();
         let json_table = submenu_table.clone();
         menu = menu.item(PopupMenuItem::new("JSON").on_click(move |_, _, cx| {
-            let text = row_copy_text(
-                json_table.read(cx).delegate(),
-                row,
-                ColumnCopyFormat::Json,
-            );
+            let text = row_copy_text(json_table.read(cx).delegate(), row, ColumnCopyFormat::Json);
             cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(text));
         }));
 
@@ -935,7 +1119,7 @@ fn row_context_menu(
 
     let paste_app = app.clone();
     menu = menu.item(
-        PopupMenuItem::new("粘贴")
+        PopupMenuItem::new(tr("粘贴"))
             .disabled(!editable)
             .on_click(move |_, _, cx| {
                 let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) else {
@@ -944,9 +1128,7 @@ fn row_context_menu(
                 let first = text.lines().next().unwrap_or_default();
                 let values: Vec<String> =
                     first.split('\t').map(|value| value.to_string()).collect();
-                let _ = paste_app.update(cx, |this, cx| {
-                    this.paste_row(row, &values, cx)
-                });
+                let _ = paste_app.update(cx, |this, cx| this.paste_row(row, &values, cx));
             }),
     );
 
@@ -954,7 +1136,7 @@ fn row_context_menu(
 
     let height_app = app.clone();
     menu = menu.item(
-        PopupMenuItem::new("设置行高...").on_click(move |_, window, cx| {
+        PopupMenuItem::new(tr("设置行高...")).on_click(move |_, window, cx| {
             let _ = height_app.update(cx, |this, cx| {
                 this.open_width_dialog(WidthTarget::RowHeight, window, cx)
             });
@@ -963,7 +1145,7 @@ fn row_context_menu(
 
     let zoom_table = table.clone();
     let zoom_app = app.clone();
-    menu.submenu("缩放", window, cx, move |menu, _window, cx| {
+    menu.submenu(tr("缩放"), window, cx, move |menu, _window, cx| {
         let mut menu = app_menu(menu, cx);
         for &(label, value) in GRID_ZOOM_LEVELS {
             let table = zoom_table.clone();
@@ -979,6 +1161,7 @@ fn row_context_menu(
                         });
                         let _ = app.update(cx, |this, cx| {
                             this.grid_zoom = value;
+                            this.persist_grid_settings(cx);
                             cx.notify();
                         });
                     }),
@@ -988,11 +1171,127 @@ fn row_context_menu(
     })
 }
 
+/// The reference grid's header cell: the column's name, its type in a lighter
+/// A header: the key marker, the name, its type, and the sort affordance, all
+/// on one line. Every table in the app draws its headers through this so they
+/// cannot drift apart.
+///
+/// The name takes its natural width and the type takes what is left of it, so a
+/// narrow column ellipsizes the type before it costs the name a character. A
+/// numeric column is laid out from the right, like the values under it.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn reference_header_cell(
+    name: &str,
+    kind: Option<&str>,
+    comment: Option<&str>,
+    is_key: bool,
+    numeric: bool,
+    sort_control: gpui_kit::AnyElement,
+    ink: Hsla,
+    foreground: Hsla,
+    fonts: &crate::fonts::Fonts,
+    zoom: f32,
+) -> gpui_kit::AnyElement {
+    let name_and_type = h_flex()
+        .w_full()
+        .min_w_0()
+        .items_center()
+        .gap(px(4.))
+        .when(numeric, |this| this.justify_end())
+        .children(is_key.then(|| crate::ui::icons::name::key().text_color(crate::theme::key_ink())))
+        .child(div().min_w_0().truncate().child(name.to_string()))
+        .children(kind.filter(|kind| !kind.is_empty()).map(|kind| {
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .text_size(px(fonts.data_meta_size() * zoom))
+                .text_color(ink)
+                // Uppercase, as the reference draws it: a type is a tag, not a
+                // word in a sentence, and the caps keep it from reading as part
+                // of the column's name.
+                .child(kind.to_uppercase())
+        }))
+        .child(sort_control);
+
+    v_flex()
+        .relative()
+        .flex_1()
+        .h_full()
+        .min_w_0()
+        .justify_center()
+        .gap(px(1.))
+        // A pixel more on the left than a body cell's padding: a header name
+        // that did not allow for the rule would sit a pixel left of every value
+        // under it.
+        .pl(px(9.))
+        .pr(px(8.))
+        .overflow_hidden()
+        .whitespace_nowrap()
+        .font_family(fonts.data_family.clone())
+        .text_size(px(fonts.data_text_size() * zoom))
+        .text_color(foreground)
+        .child(name_and_type)
+        .when_some(comment, |this, comment| {
+            this.child(
+                div()
+                    .w_full()
+                    .min_w_0()
+                    .truncate()
+                    .text_size(px(fonts.data_meta_size() * zoom))
+                    .text_color(ink)
+                    .child(comment.to_string()),
+            )
+        })
+        .into_any_element()
+}
+
+/// The one-pixel rule a body cell draws on its trailing boundary.
+///
+/// It sits in the cell's last pixel and reaches a pixel past the top and bottom
+/// edges, so it meets the horizontal hairlines without a gap. The header's rule
+/// is drawn by the table from that column's resize handle, and lands on the
+/// same pixel, which is what keeps the two aligned through a scroll.
+fn cell_rule(ink: Hsla) -> impl IntoElement {
+    div()
+        .absolute()
+        .top(px(-1.))
+        .bottom(px(-1.))
+        .right(px(0.))
+        .w(px(1.))
+        .bg(ink)
+}
+
+/// A body cell with the reference's cell padding and ink.
+pub(crate) fn reference_body_cell(
+    text: &str,
+    right_aligned: bool,
+    is_null: bool,
+    muted: Hsla,
+    fonts: &crate::fonts::Fonts,
+    zoom: f32,
+) -> gpui_kit::AnyElement {
+    div()
+        .min_w_0()
+        .flex_1()
+        .truncate()
+        .pl(px(8.))
+        .pr(px(10.))
+        .font_family(fonts.data_family.clone())
+        .text_size(px(fonts.data_text_size() * zoom))
+        .when(right_aligned, |this| {
+            this.text_right().font_features(tabular())
+        })
+        .when(is_null, |this| this.text_color(muted).italic())
+        .child(text.to_string())
+        .into_any_element()
+}
+
 fn header_context_menu(
     menu: PopupMenu,
     window: &mut Window,
     cx: &mut Context<PopupMenu>,
-    app: gpui_kit::WeakEntity<Omdbx>,
+    app: gpui_kit::WeakEntity<Omdb>,
     table: Entity<TableState<GridDelegate>>,
     data_col: usize,
     column_name: String,
@@ -1000,19 +1299,19 @@ fn header_context_menu(
     has_pk: bool,
 ) -> PopupMenu {
     let mut menu = app_menu(menu, cx);
-    let (show_types, show_comments, zoom, frozen, view_pos) = {
+    let (show_types, show_comments, zoom, frozen, is_frozen) = {
         let delegate = table.read(cx).delegate();
         (
             delegate.show_types,
             delegate.show_comments,
             delegate.zoom,
             delegate.frozen,
-            delegate.data_to_view(data_col),
+            delegate.is_frozen(data_col),
         )
     };
 
     let copy_table = table.clone();
-    menu = menu.item(PopupMenuItem::new("复制").on_click(move |_, _, cx| {
+    menu = menu.item(PopupMenuItem::new(tr("复制")).on_click(move |_, _, cx| {
         let text = column_copy_text(
             copy_table.read(cx).delegate(),
             data_col,
@@ -1022,28 +1321,29 @@ fn header_context_menu(
     }));
 
     let name = column_name.clone();
-    menu = menu.item(PopupMenuItem::new("复制字段名称").on_click(move |_, _, cx| {
-        cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(name.clone()));
-    }));
+    menu = menu.item(
+        PopupMenuItem::new(tr("复制字段名称")).on_click(move |_, _, cx| {
+            cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(name.clone()));
+        }),
+    );
 
     let submenu_table = table.clone();
     let submenu_app = app.clone();
-    menu = menu.submenu("复制为", window, cx, move |menu, window, cx| {
+    menu = menu.submenu(tr("复制为"), window, cx, move |menu, window, cx| {
         let mut menu = app_menu(menu, cx);
 
         let insert_table = submenu_table.clone();
         let insert_app = submenu_app.clone();
         menu = menu.item(
-            PopupMenuItem::new("Insert 语句")
+            PopupMenuItem::new(tr("Insert 语句"))
                 .disabled(!editable)
                 .on_click(move |_, _, cx| {
                     let result = column_insert_sql(insert_table.read(cx).delegate(), data_col);
                     match result {
-                        Ok(sql) => cx
-                            .write_to_clipboard(gpui_kit::ClipboardItem::new_string(sql)),
+                        Ok(sql) => cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(sql)),
                         Err(message) => {
-                            let _ = insert_app
-                                .update(cx, |this, cx| this.show_notice(&message, cx));
+                            let _ =
+                                insert_app.update(cx, |this, cx| this.show_notice(&message, cx));
                         }
                     }
                 }),
@@ -1052,16 +1352,15 @@ fn header_context_menu(
         let update_table = submenu_table.clone();
         let update_app = submenu_app.clone();
         menu = menu.item(
-            PopupMenuItem::new("Update 语句")
+            PopupMenuItem::new(tr("Update 语句"))
                 .disabled(!editable || !has_pk)
                 .on_click(move |_, _, cx| {
                     let result = column_update_sql(update_table.read(cx).delegate(), data_col);
                     match result {
-                        Ok(sql) => cx
-                            .write_to_clipboard(gpui_kit::ClipboardItem::new_string(sql)),
+                        Ok(sql) => cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(sql)),
                         Err(message) => {
-                            let _ = update_app
-                                .update(cx, |this, cx| this.show_notice(&message, cx));
+                            let _ =
+                                update_app.update(cx, |this, cx| this.show_notice(&message, cx));
                         }
                     }
                 }),
@@ -1069,10 +1368,10 @@ fn header_context_menu(
 
         menu = menu.separator();
         for (label, format) in [
-            ("制表符分隔值（数据）", ColumnCopyFormat::TsvData),
-            ("制表符分隔值（字段名称）", ColumnCopyFormat::TsvNames),
+            (tr("制表符分隔值（数据）"), ColumnCopyFormat::TsvData),
+            (tr("制表符分隔值（字段名称）"), ColumnCopyFormat::TsvNames),
             (
-                "制表符分隔值（字段名称和数据）",
+                tr("制表符分隔值（字段名称和数据）"),
                 ColumnCopyFormat::TsvNamesData,
             ),
         ] {
@@ -1085,10 +1384,10 @@ fn header_context_menu(
 
         menu = menu.separator();
         for (label, format) in [
-            ("逗号分隔值（数据）", ColumnCopyFormat::CsvData),
-            ("逗号分隔值（字段名称）", ColumnCopyFormat::CsvNames),
+            (tr("逗号分隔值（数据）"), ColumnCopyFormat::CsvData),
+            (tr("逗号分隔值（字段名称）"), ColumnCopyFormat::CsvNames),
             (
-                "逗号分隔值（字段名称和数据）",
+                tr("逗号分隔值（字段名称和数据）"),
                 ColumnCopyFormat::CsvNamesData,
             ),
         ] {
@@ -1120,7 +1419,7 @@ fn header_context_menu(
     let paste_app = app.clone();
     let paste_table = table.clone();
     menu = menu.item(
-        PopupMenuItem::new("粘贴")
+        PopupMenuItem::new(tr("粘贴"))
             .disabled(!editable)
             .on_click(move |_, _, cx| {
                 let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) else {
@@ -1143,7 +1442,7 @@ fn header_context_menu(
                         count += 1;
                     }
                     if count > 0 {
-                        this.show_notice(&format!("已粘贴 {count} 行"), cx);
+                        this.show_notice(&trf("已粘贴 {count} 行", &[("count", count.to_string())]), cx);
                     }
                 });
             }),
@@ -1153,36 +1452,46 @@ fn header_context_menu(
 
     let dialog_app = app.clone();
     menu = menu.item(
-        PopupMenuItem::new("显示或隐藏列...").on_click(move |_, _, cx| {
+        PopupMenuItem::new(tr("显示或隐藏列...")).on_click(move |_, window, cx| {
             let _ = dialog_app.update(cx, |this, cx| {
-                this.column_vis_open = true;
+                this.open_column_visibility(window, cx);
                 cx.notify();
             });
         }),
     );
 
     let hide_app = app.clone();
-    menu = menu.item(PopupMenuItem::new("隐藏列").on_click(move |_, window, cx| {
+    menu = menu.item(PopupMenuItem::new(tr("隐藏列")).on_click(move |_, window, cx| {
         let _ = hide_app.update(cx, |this, cx| {
             this.toggle_column_hidden(data_col, true, window, cx);
         });
     }));
 
     let freeze_table = table.clone();
-    let is_frozen = view_pos.map(|pos| pos <= frozen).unwrap_or(false);
     menu = menu.item(
-        PopupMenuItem::new("冻结列")
+        PopupMenuItem::new(tr("冻结列"))
             .checked(is_frozen)
             .on_click(move |_, _, cx| {
                 freeze_table.update(cx, |table, cx| {
-                    let boundary = table.delegate().data_to_view(data_col);
-                    let current = table.delegate().frozen;
-                    if let Some(boundary) = boundary {
-                        let next = if current == boundary { 0 } else { boundary };
-                        table.delegate_mut().frozen = next;
-                        table.refresh(cx);
-                        cx.notify();
+                    if table.delegate().is_frozen(data_col) {
+                        table.delegate_mut().unfreeze_column(data_col);
+                    } else {
+                        table.delegate_mut().freeze_column(data_col);
                     }
+                    table.refresh(cx);
+                    cx.notify();
+                });
+            }),
+    );
+    let unfreeze_table = table.clone();
+    menu = menu.item(
+        PopupMenuItem::new(tr("解除所有冻结列"))
+            .disabled(frozen == 0)
+            .on_click(move |_, _, cx| {
+                unfreeze_table.update(cx, |table, cx| {
+                    table.delegate_mut().unfreeze_all();
+                    table.refresh(cx);
+                    cx.notify();
                 });
             }),
     );
@@ -1191,7 +1500,7 @@ fn header_context_menu(
 
     let width_app = app.clone();
     menu = menu.item(
-        PopupMenuItem::new("设置列宽...").on_click(move |_, window, cx| {
+        PopupMenuItem::new(tr("设置列宽...")).on_click(move |_, window, cx| {
             let _ = width_app.update(cx, |this, cx| {
                 this.open_width_dialog(WidthTarget::Column(data_col), window, cx)
             });
@@ -1200,7 +1509,7 @@ fn header_context_menu(
 
     let all_width_app = app.clone();
     menu = menu.item(
-        PopupMenuItem::new("设置所有列宽度...").on_click(move |_, window, cx| {
+        PopupMenuItem::new(tr("设置所有列宽度...")).on_click(move |_, window, cx| {
             let _ = all_width_app.update(cx, |this, cx| {
                 this.open_width_dialog(WidthTarget::All, window, cx)
             });
@@ -1209,7 +1518,7 @@ fn header_context_menu(
 
     let fit_table = table.clone();
     menu = menu.item(
-        PopupMenuItem::new("调整列宽以适应内容").on_click(move |_, window, cx| {
+        PopupMenuItem::new(tr("调整列宽以适应内容")).on_click(move |_, window, cx| {
             fit_table.update(cx, |table, cx| {
                 if let Some(view) = table.delegate().data_to_view(data_col) {
                     table.fit_col(view, window, cx);
@@ -1220,7 +1529,7 @@ fn header_context_menu(
 
     let fit_all_table = table.clone();
     menu = menu.item(
-        PopupMenuItem::new("调整所有列的适合大小").on_click(move |_, window, cx| {
+        PopupMenuItem::new(tr("调整所有列的适合大小")).on_click(move |_, window, cx| {
             fit_all_table.update(cx, |table, cx| {
                 let count = table.delegate().visible_len();
                 for view in 1..=count {
@@ -1235,7 +1544,7 @@ fn header_context_menu(
     let types_table = table.clone();
     let types_app = app.clone();
     menu = menu.item(
-        PopupMenuItem::new("显示字段类型")
+        PopupMenuItem::new(tr("显示字段类型"))
             .checked(show_types)
             .on_click(move |_, _, cx| {
                 let mut next = false;
@@ -1250,6 +1559,7 @@ fn header_context_menu(
                 });
                 let _ = types_app.update(cx, |this, cx| {
                     this.grid_show_types = next;
+                    this.persist_grid_settings(cx);
                     cx.notify();
                 });
             }),
@@ -1258,7 +1568,7 @@ fn header_context_menu(
     let comments_table = table.clone();
     let comments_app = app.clone();
     menu = menu.item(
-        PopupMenuItem::new("显示注释")
+        PopupMenuItem::new(tr("显示注释"))
             .checked(show_comments)
             .on_click(move |_, _, cx| {
                 let mut next = false;
@@ -1273,6 +1583,7 @@ fn header_context_menu(
                 });
                 let _ = comments_app.update(cx, |this, cx| {
                     this.show_comments = next;
+                    this.persist_grid_settings(cx);
                     cx.notify();
                 });
             }),
@@ -1282,7 +1593,7 @@ fn header_context_menu(
 
     let zoom_table = table.clone();
     let zoom_app = app.clone();
-    menu = menu.submenu("缩放", window, cx, move |menu, _window, cx| {
+    menu = menu.submenu(tr("缩放"), window, cx, move |menu, _window, cx| {
         let mut menu = app_menu(menu, cx);
         for &(label, value) in GRID_ZOOM_LEVELS {
             let table = zoom_table.clone();
@@ -1298,6 +1609,7 @@ fn header_context_menu(
                         });
                         let _ = app.update(cx, |this, cx| {
                             this.grid_zoom = value;
+                            this.persist_grid_settings(cx);
                             cx.notify();
                         });
                     }),
@@ -1313,7 +1625,7 @@ fn cell_context_menu(
     menu: PopupMenu,
     window: &mut Window,
     cx: &mut Context<PopupMenu>,
-    weak: gpui_kit::WeakEntity<Omdbx>,
+    weak: gpui_kit::WeakEntity<Omdb>,
     table: Entity<TableState<GridDelegate>>,
     row: usize,
     col: usize,
@@ -1325,56 +1637,48 @@ fn cell_context_menu(
 
     let setter = weak.clone();
     menu = menu.item(
-        PopupMenuItem::new("设置为空白字符串")
+        PopupMenuItem::new(tr("设置为空白字符串"))
             .disabled(!editable)
             .on_click(move |_, _, cx| {
-            let _ = setter.update(cx, |this, cx| {
-                this.stage_cell_value(row, col, "", cx)
-            });
-        }),
+                let _ = setter.update(cx, |this, cx| this.stage_cell_value(row, col, "", cx));
+            }),
     );
     let setter = weak.clone();
     menu = menu.item(
-        PopupMenuItem::new("设置为 NULL")
+        PopupMenuItem::new(tr("设置为 NULL"))
             .disabled(!editable)
             .on_click(move |_, _, cx| {
-                let _ = setter.update(cx, |this, cx| {
-                    this.stage_cell_value(row, col, "NULL", cx)
-                });
+                let _ = setter.update(cx, |this, cx| this.stage_cell_value(row, col, "NULL", cx));
             }),
     );
 
     let uuid_weak = weak.clone();
-    menu = menu.submenu("生成 UUID", window, cx, move |menu, _, _cx| {
+    menu = menu.submenu(tr("生成 UUID"), window, cx, move |menu, _, _cx| {
         let v4 = uuid_weak.clone();
         let v7 = uuid_weak.clone();
         menu.item(PopupMenuItem::new("UUID v4").on_click(move |_, _, cx| {
             let value = uuid::Uuid::new_v4().to_string();
-            let _ = v4.update(cx, |this, cx| {
-                this.stage_cell_value(row, col, &value, cx)
-            });
+            let _ = v4.update(cx, |this, cx| this.stage_cell_value(row, col, &value, cx));
         }))
         .item(PopupMenuItem::new("UUID v7").on_click(move |_, _, cx| {
             let value = uuid::Uuid::now_v7().to_string();
-            let _ = v7.update(cx, |this, cx| {
-                this.stage_cell_value(row, col, &value, cx)
-            });
+            let _ = v7.update(cx, |this, cx| this.stage_cell_value(row, col, &value, cx));
         }))
     });
 
     let edit = weak.clone();
     let edit_table = table.clone();
     menu = menu.item(
-        PopupMenuItem::new("在单元格编辑器中编辑")
+        PopupMenuItem::new(tr("在单元格编辑器中编辑"))
             .disabled(!editable)
             .on_click(move |_, window, cx| {
-            let Some(view) = edit_table.read(cx).delegate().data_to_view(col) else {
-                return;
-            };
-            let _ = edit.update(cx, |this, cx| {
-                this.begin_cell_edit(row, view, &edit_table, window, cx)
-            });
-        }),
+                let Some(view) = edit_table.read(cx).delegate().data_to_view(col) else {
+                    return;
+                };
+                let _ = edit.update(cx, |this, cx| {
+                    this.begin_cell_edit(row, view, &edit_table, window, cx)
+                });
+            }),
     );
 
     let add = weak.clone();
@@ -1382,14 +1686,14 @@ fn cell_context_menu(
     menu = menu
         .separator()
         .item(
-            PopupMenuItem::new("添加记录")
+            PopupMenuItem::new(tr("添加记录"))
                 .disabled(!editable)
                 .on_click(move |_, _, cx| {
                     let _ = add.update(cx, |this, cx| this.add_row(cx));
                 }),
         )
         .item(
-            PopupMenuItem::new("删除记录...")
+            PopupMenuItem::new(tr("删除记录..."))
                 .disabled(!editable)
                 .on_click(move |_, _, cx| {
                     let _ = remove.update(cx, |this, cx| this.delete_row_at(row, cx));
@@ -1400,19 +1704,17 @@ fn cell_context_menu(
     let copy_name = column.clone();
     menu = menu
         .separator()
-        .item(PopupMenuItem::new("复制").on_click(move |_, _, cx| {
+        .item(PopupMenuItem::new(tr("复制")).on_click(move |_, _, cx| {
             cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(copy.clone()));
         }))
         .item(
-            PopupMenuItem::new("复制字段名称").on_click(move |_, _, cx| {
-                cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(
-                    copy_name.clone(),
-                ));
+            PopupMenuItem::new(tr("复制字段名称")).on_click(move |_, _, cx| {
+                cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(copy_name.clone()));
             }),
         );
 
     let copy_value = value.clone();
-    menu = menu.submenu("复制为", window, cx, move |menu, _, _cx| {
+    menu = menu.submenu(tr("复制为"), window, cx, move |menu, _, _cx| {
         let csv = csv_field(&copy_value);
         let json = serde_json::to_string(&copy_value).unwrap_or_default();
         let sql = format!("'{}'", copy_value.replace('\'', "''"));
@@ -1420,9 +1722,7 @@ fn cell_context_menu(
             cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(csv.clone()));
         }))
         .item(PopupMenuItem::new("JSON").on_click(move |_, _, cx| {
-            cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(
-                json.clone(),
-            ));
+            cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(json.clone()));
         }))
         .item(PopupMenuItem::new("SQL").on_click(move |_, _, cx| {
             cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(sql.clone()));
@@ -1431,28 +1731,25 @@ fn cell_context_menu(
 
     let paste = weak.clone();
     menu = menu.item(
-        PopupMenuItem::new("粘贴")
+        PopupMenuItem::new(tr("粘贴"))
             .disabled(!editable)
             .on_click(move |_, _, cx| {
-                let text = cx
-                    .read_from_clipboard()
-                    .and_then(|item| item.text());
-        match text {
-            Some(text) => {
-                let _ = paste.update(cx, |this, cx| {
-                    this.stage_cell_value(row, col, &text, cx)
-                });
-            }
-            None => {
-                let _ =
-                    paste.update(cx, |this, cx| this.show_notice("剪贴板没有文本", cx));
-            }
-        }
-    }));
+                let text = cx.read_from_clipboard().and_then(|item| item.text());
+                match text {
+                    Some(text) => {
+                        let _ =
+                            paste.update(cx, |this, cx| this.stage_cell_value(row, col, &text, cx));
+                    }
+                    None => {
+                        let _ = paste.update(cx, |this, cx| this.show_notice(tr("剪贴板没有文本"), cx));
+                    }
+                }
+            }),
+    );
 
     let save = weak.clone();
     menu = menu.item(
-        PopupMenuItem::new("保存数据为...").on_click(move |_, _, cx| {
+        PopupMenuItem::new(tr("保存数据为...")).on_click(move |_, _, cx| {
             let _ = save.update(cx, |this, cx| {
                 this.export_table(ExportFormat::Csv, true, cx)
             });
@@ -1462,7 +1759,7 @@ fn cell_context_menu(
     menu = menu.separator();
     let toggle = weak.clone();
     menu = menu.item(
-        PopupMenuItem::new("显示/隐藏筛选&排序").on_click(move |_, _, cx| {
+        PopupMenuItem::new(tr("显示/隐藏筛选&排序")).on_click(move |_, _, cx| {
             let _ = toggle.update(cx, |this, cx| {
                 this.filters_visible = !this.filters_visible;
                 cx.notify();
@@ -1472,67 +1769,67 @@ fn cell_context_menu(
 
     let filter = weak.clone();
     let clear_filter = weak.clone();
-    menu = menu.submenu("筛选", window, cx, move |menu, _, _cx| {
+    menu = menu.submenu(tr("筛选"), window, cx, move |menu, _, _cx| {
         let by_value = filter.clone();
         let clear = clear_filter.clone();
         menu.item(
-            PopupMenuItem::new("按此值筛选").on_click(move |_, window, cx| {
-                let _ = by_value.update(cx, |this, cx| {
-                    this.filter_by_cell(row, col, window, cx)
-                });
+            PopupMenuItem::new(tr("按此值筛选")).on_click(move |_, window, cx| {
+                let _ = by_value.update(cx, |this, cx| this.filter_by_cell(row, col, window, cx));
             }),
         )
-        .item(PopupMenuItem::new("清空筛选").on_click(move |_, window, cx| {
-            let _ = clear.update(cx, |this, cx| this.clear_where(window, cx));
-        }))
+        .item(
+            PopupMenuItem::new(tr("清空筛选")).on_click(move |_, window, cx| {
+                let _ = clear.update(cx, |this, cx| this.clear_where(window, cx));
+            }),
+        )
     });
 
     let sort = weak.clone();
-    menu = menu.submenu("排序", window, cx, move |menu, _, _cx| {
+    menu = menu.submenu(tr("排序"), window, cx, move |menu, _, _cx| {
         let asc = sort.clone();
         let desc = sort.clone();
-        menu.item(PopupMenuItem::new("升序").on_click(move |_, window, cx| {
+        menu.item(PopupMenuItem::new(tr("升序")).on_click(move |_, window, cx| {
             let _ = asc.update(cx, |this, cx| this.sort_by_cell(col, true, window, cx));
         }))
-        .item(PopupMenuItem::new("降序").on_click(move |_, window, cx| {
-            let _ =
-                desc.update(cx, |this, cx| this.sort_by_cell(col, false, window, cx));
+        .item(PopupMenuItem::new(tr("降序")).on_click(move |_, window, cx| {
+            let _ = desc.update(cx, |this, cx| this.sort_by_cell(col, false, window, cx));
         }))
     });
 
     let clear_all = weak.clone();
     menu = menu.item(
-        PopupMenuItem::new("移除所有筛选 & 排序").on_click(move |_, window, cx| {
-            let _ =
-                clear_all.update(cx, |this, cx| this.remove_filters(window, cx));
+        PopupMenuItem::new(tr("移除所有筛选 & 排序")).on_click(move |_, window, cx| {
+            let _ = clear_all.update(cx, |this, cx| this.remove_filters(window, cx));
         }),
     );
 
     let zoom_app = weak.clone();
     let zoom_table = table.clone();
-    menu = menu.separator().submenu("缩放", window, cx, move |menu, _, cx| {
-        let mut menu = app_menu(menu, cx);
-        for &(label, value) in GRID_ZOOM_LEVELS {
-            let app = zoom_app.clone();
-            let table = zoom_table.clone();
-            menu = menu.item(
-                PopupMenuItem::new(label).on_click(move |_, _, cx| {
-                table.update(cx, |table, cx| {
-                    table.delegate_mut().zoom = value;
-                    table.refresh(cx);
-                    cx.notify();
-                });
-                let _ = app.update(cx, |this, cx| {
-                    this.grid_zoom = value;
-                    cx.notify();
-                });
-            }));
-        }
-        menu
-    });
+    menu = menu
+        .separator()
+        .submenu(tr("缩放"), window, cx, move |menu, _, cx| {
+            let mut menu = app_menu(menu, cx);
+            for &(label, value) in GRID_ZOOM_LEVELS {
+                let app = zoom_app.clone();
+                let table = zoom_table.clone();
+                menu = menu.item(PopupMenuItem::new(label).on_click(move |_, _, cx| {
+                    table.update(cx, |table, cx| {
+                        table.delegate_mut().zoom = value;
+                        table.refresh(cx);
+                        cx.notify();
+                    });
+                    let _ = app.update(cx, |this, cx| {
+                        this.grid_zoom = value;
+                        this.persist_grid_settings(cx);
+                        cx.notify();
+                    });
+                }));
+            }
+            menu
+        });
 
     let refresh = weak.clone();
-    menu.item(PopupMenuItem::new("刷新").on_click(move |_, window, cx| {
+    menu.item(PopupMenuItem::new(tr("刷新")).on_click(move |_, window, cx| {
         let _ = refresh.update(cx, |this, cx| this.refresh_active(window, cx));
     }))
 }

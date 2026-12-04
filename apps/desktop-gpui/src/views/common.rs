@@ -1,4 +1,30 @@
 use crate::*;
+use gpui_kit::AnimationExt as _;
+use gpui_kit::component::FocusableExt as _;
+
+/// The inspector is a share of the content area, not a fixed pixel width. It
+/// therefore grows with the window (including fullscreen) and still leaves the
+/// table with the majority of the space.
+const PROPS_SPLIT_DEFAULT: f32 = 0.30;
+const PROPS_SPLIT_MIN: f32 = 0.2;
+const PROPS_SPLIT_MAX: f32 = 0.5;
+
+/// A connection's colour as a row wash. The connection itself gets the
+/// stronger wash; its databases and tables get a lighter one so the whole
+/// group reads as one colour without swallowing the row content.
+pub(crate) fn connection_tint(connection: &Connection) -> Option<Hsla> {
+    connection
+        .color()
+        .and_then(crate::connection_color_value)
+        .map(|color| color.opacity(0.60))
+}
+
+pub(crate) fn connection_child_tint(connection: &Connection) -> Option<Hsla> {
+    connection
+        .color()
+        .and_then(crate::connection_color_value)
+        .map(|color| color.opacity(0.50))
+}
 
 pub(crate) fn connection_color(key: &str) -> Hsla {
     match key {
@@ -59,13 +85,8 @@ pub(crate) fn connection_color(key: &str) -> Hsla {
     .into()
 }
 
-pub(crate) fn connection_icon(key: &str, active: bool) -> Icon {
-    let color = if active {
-        connection_color(key)
-    } else {
-        gpui_kit::rgb(0x8C8C91).into()
-    };
-    let bytes: &[u8] = match key {
+fn connection_icon_bytes(key: &str) -> Option<&'static [u8]> {
+    Some(match key {
         "mysql" | "custom_mysql" => db_icon!("mysql"),
         "mariadb" => db_icon!("mariadb"),
         "tidb" => db_icon!("tidb"),
@@ -118,187 +139,103 @@ pub(crate) fn connection_icon(key: &str, active: bool) -> Icon {
         "bigquery" => db_icon!("bigquery"),
         "databricks" => db_icon!("databricks"),
         "cloudflare-d1" => db_icon!("cloudflare-d1"),
-        _ => {
-            return Icon::new(AssetIcon::Database)
-                .with_size(px(16.))
-                .text_color(color);
-        }
+        _ => return None,
+    })
+}
+
+pub(crate) fn connection_icon(key: &str, active: bool, muted: Hsla) -> Icon {
+    let color = if active {
+        connection_color(key)
+    } else {
+        muted
     };
-    Icon::default().data(bytes).with_size(px(16.)).text_color(color)
-}
-
-/// Rows used as popover triggers only need `Selectable`; the row itself
-/// carries all of the visual state.
-pub(crate) struct MenuTrigger(pub(crate) gpui_kit::Stateful<gpui_kit::Div>);
-
-impl Selectable for MenuTrigger {
-    fn selected(self, _: bool) -> Self {
-        self
-    }
-
-    fn is_selected(&self) -> bool {
-        false
+    match connection_icon_bytes(key) {
+        Some(bytes) => Icon::default()
+            .data(bytes)
+            .with_size(px(16.))
+            .text_color(color),
+        None => Icon::new(AssetIcon::Database)
+            .with_size(px(16.))
+            .text_color(color),
     }
 }
 
-impl IntoElement for MenuTrigger {
-    type Element = <gpui_kit::Stateful<gpui_kit::Div> as IntoElement>::Element;
-
-    fn into_element(self) -> Self::Element {
-        self.0.into_element()
-    }
-}
-
-pub(crate) fn query_menu_row<F>(
-    id: String,
-    label: String,
-    selected: bool,
-    icon: Option<AssetIcon>,
-    colors: gpui_kit::component::ThemeColor,
-    on_click: F,
-) -> gpui_kit::Stateful<gpui_kit::Div>
-where
-    F: Fn(&gpui_kit::ClickEvent, &mut Window, &mut App) + 'static,
-{
-    let muted = colors.muted_foreground;
-    h_flex()
-        .id(SharedString::from(id))
-        .h(px(30.))
-        .px_2()
-        .gap_2()
-        .items_center()
-        .rounded(px(5.))
-        .cursor_pointer()
-        .when(selected, |this| this.bg(colors.secondary))
-        .hover(|style| style.bg(colors.sidebar_accent))
-        .when_some(icon, |this, icon| {
-            this.child(Icon::new(icon).with_size(px(15.)).text_color(muted))
-        })
-        .child(
-            div()
-                .flex_1()
-                .text_size(px(13.))
-                .font_weight(if selected {
-                    FontWeight::MEDIUM
-                } else {
-                    FontWeight::NORMAL
-                })
-                .child(label),
-        )
-        .when(selected, |this| {
-            this.child(
-                Icon::new(AssetIcon::Check)
-                    .with_size(px(14.))
-                    .text_color(colors.primary),
-            )
-        })
-        .on_click(on_click)
-}
-
-pub(crate) fn query_menu_caption(
-    text: &'static str,
-    colors: gpui_kit::component::ThemeColor,
-) -> impl IntoElement {
-    div()
-        .px_2()
-        .pt_1()
-        .pb(px(2.))
-        .text_size(px(11.))
-        .font_weight(FontWeight::MEDIUM)
-        .text_color(colors.muted_foreground)
-        .child(text)
-}
-
-pub(crate) fn tool_menu_row(
-    id: &'static str,
-    icon: AssetIcon,
-    label: &'static str,
-    notice: &'static str,
-    weak: gpui_kit::WeakEntity<Omdbx>,
-    colors: gpui_kit::component::ThemeColor,
-) -> gpui_kit::AnyElement {
-    tree_row(
-        id.to_string(),
-        8.,
-        Icon::new(icon),
-        label.to_string(),
-        colors,
-        move |_, _, cx| {
-            let _ = weak.update(cx, |this, cx| {
-                this.tools_open = false;
-                this.show_notice(notice, cx);
-            });
-        },
-    )
-    .mx(px(0.))
-    .into_any_element()
-}
-
-/// One sidebar tree row: indent, chevron/icon, name, hover.
-pub(crate) fn tree_row(
+/// A tree row that can carry the tinted background of its connection group and
+/// the stronger wash of the selected row.
+pub(crate) fn tree_row_tinted(
     id: String,
     indent: f32,
     icon: Icon,
     name: String,
     colors: gpui_kit::component::ThemeColor,
+    tint: Option<Hsla>,
+    selected_bg: Option<Hsla>,
     on_click: impl Fn(&gpui_kit::ClickEvent, &mut Window, &mut App) + 'static,
-) -> gpui_kit::Stateful<gpui_kit::Div> {
-    h_flex()
-        .id(SharedString::from(id))
-        .h(px(32.))
+) -> Button {
+    let background = selected_bg
+        .or(tint)
+        .unwrap_or_else(gpui_kit::transparent_black);
+    let hover = if selected_bg.is_some() {
+        background
+    } else {
+        colors.sidebar_accent
+    };
+    Button::new(SharedString::from(id))
+        .custom(gpui_kit::component::button::ButtonCustomVariant::from_colors(
+            background,
+            colors.foreground,
+            hover,
+            hover,
+        ))
+        .focus_ring(false)
+        .w_full()
+        .h_8()
         .flex_none()
-        .mx_2()
         .pl(px(indent))
         .pr_2()
         .gap_2()
-        .items_center()
-        .rounded_md()
-        .cursor_pointer()
-        .text_size(px(13.))
-        .hover(|style| style.bg(colors.sidebar_accent))
-        .child(icon.with_size(px(16.)).text_color(colors.muted_foreground))
+        .justify_start()
+        .rounded(px(1.))
+        .accessibility_label(name.clone())
+        .child(icon.with_size(px(16.)))
         .child(div().min_w_0().truncate().child(name))
         .child(div().flex_1())
         .on_click(on_click)
+        .on_key_down(|event, window, cx| match event.keystroke.key.as_str() {
+            "down" => window.focus_next(cx),
+            "up" => window.focus_prev(cx),
+            _ => {}
+        })
 }
 
 // ---------------------------------------------------------------- view
 
-
-impl Omdbx {
-    /// Sidebar glyph: the filled left panel means "expand", the divider means
-    /// "collapse", matching the states the button switches between.
-    pub(crate) fn sidebar_glyph(open: bool, color: Hsla) -> impl IntoElement {
-        let frame = div()
-            .w(px(14.))
-            .h(px(14.))
-            .flex_none()
-            .rounded(px(2.))
-            .border_1()
-            .border_color(color);
-        if open {
-            frame.child(div().h_full().w(px(1.)).ml(px(3.)).bg(color))
+impl Omdb {
+    /// Sidebar glyph: a Lucide panel icon, the same stroke language as the
+    /// other window-level actions. Closing and opening carry the matching
+    /// arrow so the button says what the click will do.
+    pub(crate) fn sidebar_glyph(open: bool, color: Hsla) -> Icon {
+        let glyph = if open {
+            icondata_lu::LuPanelLeftClose
         } else {
-            frame.child(div().h_full().w(px(4.)).bg(color))
-        }
+            icondata_lu::LuPanelLeftOpen
+        };
+        crate::ui::icons::lucide(glyph, 16.).text_color(color)
     }
 
-    pub(crate) fn props_glyph(open: bool, color: Hsla) -> impl IntoElement {
-        let frame = div()
-            .w(px(14.))
-            .h(px(14.))
-            .flex_none()
-            .rounded(px(2.))
-            .border_1()
-            .border_color(color);
-        if open {
-            frame.child(div().h_full().w(px(1.)).ml(px(8.)).bg(color))
+    pub(crate) fn props_glyph(open: bool, color: Hsla) -> Icon {
+        let glyph = if open {
+            icondata_lu::LuPanelRightClose
         } else {
-            frame.child(div().h_full().w(px(4.)).ml(px(8.)).bg(color))
-        }
+            icondata_lu::LuPanelRightOpen
+        };
+        crate::ui::icons::lucide(glyph, 16.).text_color(color)
     }
 
-    pub(crate) fn sidebar_toggle(&self, cx: &mut Context<Self>) -> gpui_kit::Stateful<gpui_kit::Div> {
+    pub(crate) fn sidebar_toggle(
+        &self,
+        cx: &mut Context<Self>,
+    ) -> gpui_kit::component::button::Button {
         let colors = cx.theme().colors;
         ui::button::icon_button(
             "sidebar-toggle",
@@ -309,6 +246,11 @@ impl Omdbx {
                 cx.notify();
             }),
         )
+        .omdb_tooltip(if self.sidebar_open {
+            tr("折叠侧栏")
+        } else {
+            tr("展开侧栏")
+        })
     }
 
     /// The white content card, inset from the shell by a small gap.
@@ -318,21 +260,96 @@ impl Omdbx {
             .flex_1()
             .min_h_0()
             .min_w_0()
+            // With the sidebar collapsed the window edge needs the same gutter
+            // as the right side; with it open the card starts at the pane edge.
             .pl(px(0.))
-            .pr(px(8.))
-            .pb(px(8.))
-            // no tab strip: keep the same 8px gap at the top as the sides
-            .when(self.tabs.is_empty() && self.queries.is_empty(), |this| {
-                this.pt(px(8.))
-            })
+            .pr(px(0.))
+            .pb(px(0.))
+            .pt(px(0.))
             .child({
                 let bounds = self.content_bounds.clone();
-                let split = self.props_split * self.props_anim;
-                let main_grow = if self.props_anim > 0.0 {
-                    1.0 - split
-                } else {
-                    1.0
+                let split_ratio = match self.props_split_custom {
+                    true => self.props_split,
+                    false => PROPS_SPLIT_DEFAULT,
                 };
+                let divider = div()
+                    .id("content-props-split")
+                    .relative()
+                    .w(px(1.))
+                    .h_full()
+                    .flex_none()
+                    .bg(colors.border)
+                    .cursor_col_resize()
+                    .occlude()
+                    .child(
+                        div()
+                            .absolute()
+                            .top_0()
+                            .bottom_0()
+                            .left(px(-4.))
+                            .right(px(-4.)),
+                    )
+                    .on_drag(PropsDividerDrag, |drag, _, _, cx| {
+                        cx.stop_propagation();
+                        cx.new(|_| drag.clone())
+                    })
+                    .on_drag_move(cx.listener(
+                        |this, e: &gpui_kit::DragMoveEvent<PropsDividerDrag>, _, cx| {
+                            let bounds = this.content_bounds.get();
+                            if bounds.size.width > px(0.) {
+                                let available = (bounds.size.width - px(1.)).max(px(1.));
+                                let ratio = ((bounds.origin.x + bounds.size.width
+                                    - e.event.position.x)
+                                    / available)
+                                    .clamp(PROPS_SPLIT_MIN, PROPS_SPLIT_MAX);
+                                this.props_split = ratio;
+                                this.props_split_custom = true;
+                                cx.notify();
+                            }
+                        },
+                    ));
+                let mut panel = h_flex()
+                    .h_full()
+                    .min_h_0()
+                    .flex_none()
+                    .overflow_hidden()
+                    .bg(crate::theme::pane(cx))
+                    .child(divider);
+                if self.props_open {
+                    panel = panel.child(
+                        v_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .h_full()
+                            // The filter bar runs across the whole content row,
+                            // including the inspector's column.
+                            .child(
+                                h_flex()
+                                    .h_9()
+                                    .w_full()
+                                    .flex_none()
+                                    .px_2()
+                                    .justify_start()
+                                    .border_b_1()
+                                    .border_color(colors.border)
+                                    .child(self.inspector_tabs(cx)),
+                            )
+                            .child(self.reference_row_panel(cx)),
+                    );
+                }
+                let panel = panel.with_spring(
+                    format!("content-props-panel-{}", self.props_instant_epoch),
+                    gpui_kit::SpringAnimation::new(gpui_kit::SpringConfig::new(260., 30., 1.))
+                        .to(if self.props_open { 1. } else { 0. })
+                        .with_epsilon(0.001),
+                    move |this, value| {
+                        // A relative width scales with the window; there is no
+                        // fixed inspector width or max width to leave a strip
+                        // unused after fullscreen resizing.
+                        this.w(gpui_kit::relative(split_ratio * value))
+                            .opacity(value)
+                    },
+                );
                 h_flex()
                     .relative()
                     .size_full()
@@ -340,70 +357,35 @@ impl Omdbx {
                     .on_prepaint(move |value, _, _| bounds.set(value))
                     .child(
                         v_flex()
-                            .flex_basis(gpui_kit::relative(0.))
-                            .flex_grow(main_grow)
+                            .flex_1()
                             .h_full()
                             .min_h_0()
                             .min_w_0()
-                            .rounded(px(10.))
                             .overflow_hidden()
-                            .bg(colors.background)
-                            .border_1()
-                            .border_color(colors.border)
+                            .bg(crate::theme::pane(cx))
                             .child(self.main_pane(cx)),
                     )
-                    .when(self.props_anim > 0.0, |this| {
-                        this.child(
-                            div()
-                                .id("content-props-split")
-                                .w(px(9. * self.props_anim))
-                                .h_full()
-                                .flex_none()
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .cursor_col_resize()
-                                .occlude()
-                                .on_drag(PropsDividerDrag, |drag, _, _, cx| {
-                                    cx.stop_propagation();
-                                    cx.new(|_| drag.clone())
-                                })
-                                .on_drag_move(cx.listener(
-                                    |this,
-                                     e: &gpui_kit::DragMoveEvent<PropsDividerDrag>,
-                                     _,
-                                     cx| {
-                                        let bounds = this.content_bounds.get();
-                                        if bounds.size.width > px(0.) {
-                                            let available =
-                                                (bounds.size.width - px(9.)).max(px(1.));
-                                            let ratio = ((bounds.origin.x
-                                                + bounds.size.width
-                                                - e.event.position.x)
-                                                / available)
-                                                .clamp(0.2, 0.5);
-                                            this.props_split = ratio;
-                                            cx.notify();
-                                        }
-                                    },
-                                )),
-                        )
-                        .child(
-                            v_flex()
-                                .flex_basis(gpui_kit::relative(0.))
-                                .flex_grow(split)
-                                .h_full()
-                                .min_h_0()
-                                .min_w_0()
-                                .opacity(self.props_anim)
-                                .rounded(px(10.))
-                                .overflow_hidden()
-                                .bg(colors.background)
-                                .border_1()
-                                .border_color(colors.border)
-                                .child(self.table_props_panel(cx)),
-                        )
-                    })
+                    .child(panel)
             })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_inspector_width_scales_with_the_content_area() {
+        let normal = 1270.0 * PROPS_SPLIT_DEFAULT;
+        let fullscreen = 2540.0 * PROPS_SPLIT_DEFAULT;
+        assert!((fullscreen - normal * 2.).abs() < f32::EPSILON);
+        assert!(PROPS_SPLIT_DEFAULT > PROPS_SPLIT_MIN);
+        assert!(PROPS_SPLIT_DEFAULT < PROPS_SPLIT_MAX);
+    }
+
+    #[test]
+    fn the_drag_bounds_leave_room_for_both_surfaces() {
+        assert!(PROPS_SPLIT_MIN > 0.);
+        assert!(PROPS_SPLIT_MAX <= 0.5);
     }
 }

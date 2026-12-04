@@ -1,131 +1,203 @@
+use gpui_kit::component::spinner::Spinner;
+
 use crate::*;
 
-impl Omdbx {
-    pub(crate) fn table_footer(&self, cx: &mut Context<Self>) -> impl IntoElement {
+impl Omdb {
+    pub(crate) fn table_footer(&self, show_query: bool, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = cx.theme().colors;
+        let muted = colors.muted_foreground;
+        let icon_size = px(16.);
+        let dirty = self.has_pending_changes();
+        let editable = self.edit_target().is_some();
+        let running = self.loading && self.running_query.is_some();
+        let save_color = if dirty { colors.success } else { muted };
+        let cancel_color = if dirty { colors.danger } else { muted };
+
+        // The controls only: their strip moved into the status bar, so nothing
+        // here draws a bar of its own.
+        h_flex()
+            .gap_1()
+            .items_center()
+            .child(
+                ui::button::action_button(
+                    "row-add",
+                    Icon::new(AssetIcon::Plus)
+                        .with_size(icon_size)
+                        .text_color(muted)
+                        .into_any_element(),
+                    editable,
+                    colors,
+                    cx.listener(|this, _, _, cx| this.add_row(cx)),
+                )
+                .omdb_tooltip(tr("添加一行")),
+            )
+            .child(
+                ui::button::action_button(
+                    "row-remove",
+                    Icon::new(AssetIcon::Minus)
+                        .with_size(icon_size)
+                        .text_color(muted)
+                        .into_any_element(),
+                    editable,
+                    colors,
+                    cx.listener(|this, _, _, cx| this.delete_selected_row(cx)),
+                )
+                .omdb_tooltip(tr("删除选中行")),
+            )
+            .child(
+                ui::button::action_button(
+                    "row-save",
+                    Icon::new(AssetIcon::Check)
+                        .with_size(icon_size)
+                        .text_color(save_color)
+                        .into_any_element(),
+                    dirty,
+                    colors,
+                    cx.listener(|this, _, window, cx| this.save_pending_edits(window, cx)),
+                )
+                .omdb_tooltip(tr("提交修改")),
+            )
+            .child(
+                ui::button::action_button(
+                    "row-cancel",
+                    Icon::new(AssetIcon::X)
+                        .with_size(px(16.))
+                        .text_color(cancel_color)
+                        .into_any_element(),
+                    dirty,
+                    colors,
+                    cx.listener(|this, _, _, cx| this.cancel_pending_edits(cx)),
+                )
+                .omdb_tooltip(tr("放弃修改")),
+            )
+            // Reload belongs to the table browser, not to a query result.
+            .when(!show_query, |this| {
+                this.child(
+                    ui::button::icon_button(
+                        "table-reload",
+                        Icon::new(AssetIcon::RotateCw)
+                            .with_size(icon_size)
+                            .text_color(muted)
+                            .into_any_element(),
+                        colors,
+                        cx.listener(|this, _, window, cx| this.load_active(window, cx)),
+                    )
+                    .omdb_tooltip(tr("重新加载")),
+                )
+            })
+            .child(
+                ui::button::action_button(
+                    "stop-query",
+                    div()
+                        .w(px(11.))
+                        .h(px(11.))
+                        .rounded(px(ui::tokens::CONTROL_RADIUS))
+                        .bg(if running { colors.foreground } else { muted })
+                        .into_any_element(),
+                    running,
+                    colors,
+                    cx.listener(|this, _, _, cx| this.stop_query(cx)),
+                )
+                .omdb_tooltip(tr("停止查询")),
+            )
+    }
+
+    /// The pager, drawn at the other end of the status bar from the row actions.
+    pub(crate) fn table_pager(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = cx.theme().colors;
         let muted = colors.muted_foreground;
         let page = self.table_page;
-        let icon_size = px(15.);
-        let dirty = self.has_pending_changes();
-        let running = self.loading && self.running_query.is_some();
-        let save_color = if dirty {
-            gpui_kit::rgb(0x2F9E44).into()
+        // Both surfaces offer a page size: the query's is how many rows the
+        // next run asks for, the table's is how many rows this page fetches.
+        let current_limit = if self.show_query {
+            self.query_limit
         } else {
-            muted
+            self.table_page_size
         };
-        let cancel_color = if dirty {
-            gpui_kit::rgb(0xE03131).into()
-        } else {
-            muted
-        };
-
-        h_flex()
-            .h(px(32.))
-            .flex_none()
-            .px_3()
-            .gap_1()
-            .items_center()
-            .border_t_1()
-            .border_color(colors.border)
-            .bg(colors.background)
-            .child(ui::button::icon_button(
-                "row-add",
-                Icon::new(AssetIcon::Plus)
-                    .with_size(icon_size)
-                    .text_color(muted)
-                    .into_any_element(),
-                colors,
-                cx.listener(|this, _, _, cx| this.add_row(cx)),
-            ))
-            .child(ui::button::icon_button(
-                "row-remove",
-                Icon::new(AssetIcon::Minus)
-                    .with_size(icon_size)
-                    .text_color(muted)
-                    .into_any_element(),
-                colors,
-                cx.listener(|this, _, _, cx| this.delete_selected_row(cx)),
-            ))
-            .child(ui::button::action_button(
-                "row-save",
-                Icon::new(AssetIcon::Check)
-                    .with_size(icon_size)
-                    .text_color(save_color)
-                    .into_any_element(),
-                dirty,
-                colors,
-                cx.listener(|this, _, window, cx| this.save_pending_edits(window, cx)),
-            ))
-            .child(ui::button::action_button(
-                "row-cancel",
-                div()
-                    .text_size(px(14.))
-                    .text_color(cancel_color)
-                    .child("✕")
-                    .into_any_element(),
-                dirty,
-                colors,
-                cx.listener(|this, _, _, cx| this.cancel_pending_edits(cx)),
-            ))
-            .child(ui::button::icon_button(
-                "table-reload",
-                Icon::new(AssetIcon::RotateCw)
-                    .with_size(icon_size)
-                    .text_color(muted)
-                    .into_any_element(),
-                colors,
-                cx.listener(|this, _, window, cx| this.load_active(window, cx)),
-            ))
-            .child(ui::button::action_button(
-                "stop-query",
-                div()
-                    .w(px(11.))
-                    .h(px(11.))
-                    .rounded(px(2.))
-                    .bg(if running { colors.foreground } else { muted })
-                    .into_any_element(),
-                running,
-                colors,
-                cx.listener(|this, _, _, cx| this.stop_query(cx)),
-            ))
-            .child(div().flex_1())
-            .child(
-                h_flex()
-                    .gap_2()
-                    .items_center()
-                    .text_size(px(11.))
-                    .text_color(muted)
-                    .child(div().child(format!("第 {page} 页")))
-                    .child(ui::button::icon_button(
-                        "page-prev",
-                        Icon::new(AssetIcon::ChevronLeft)
-                            .with_size(px(14.))
-                            .text_color(muted)
-                            .into_any_element(),
-                        colors,
-                        cx.listener(|this, _, window, cx| {
-                            if this.table_page > 1 {
-                                this.table_page -= 1;
-                                this.load_active(window, cx);
-                            }
-                        }),
-                    ))
-                    .child(ui::button::icon_button(
-                        "page-next",
-                        Icon::new(AssetIcon::ChevronRight)
-                            .with_size(px(14.))
-                            .text_color(muted)
-                            .into_any_element(),
-                        colors,
-                        cx.listener(|this, _, window, cx| {
-                            if this.table_has_more {
-                                this.table_page += 1;
-                                this.load_active(window, cx);
-                            }
-                        }),
-                    ))
-                    .child(div().ml_1().child(format!("{} 行/页", ROW_LIMIT))),
+        let weak = cx.entity().downgrade();
+        let show_query = self.show_query;
+        let limit = Button::new("pager-limit")
+            .ghost()
+            .with_size(gpui_kit::component::Size::XSmall)
+            .label(if show_query {
+                trf("{current_limit} 行/次", &[("current_limit", current_limit.to_string())])
+            } else {
+                trf("{current_limit} 行/页", &[("current_limit", current_limit.to_string())])
+            })
+            .icon(
+                Icon::new(IconName::ChevronDown)
+                    .with_size(px(16.))
+                    .text_color(muted),
             )
+            .dropdown_menu_with_anchor(gpui_kit::Anchor::TopRight, move |menu, _, cx| {
+                let mut menu = app_menu(menu, cx);
+                for value in [100_usize, 500, 1000, 5000] {
+                    let weak = weak.clone();
+                    menu = menu.item(
+                        PopupMenuItem::new(trf("{value} 行", &[("value", value.to_string())])).on_click(
+                            move |_, window, cx| {
+                                let _ = weak.update(cx, |this, cx| {
+                                    if show_query {
+                                        this.set_query_limit(value, cx);
+                                    } else {
+                                        this.set_table_page_size(value, window, cx);
+                                    }
+                                });
+                            },
+                        ),
+                    );
+                }
+                menu
+            })
+            .into_any_element();
+        h_flex()
+            .gap_2()
+            .items_center()
+            .text_xs()
+            .text_color(muted)
+            .child(div().child(trf("共 {} 行", &[("", self.rows.len().to_string())])))
+            // Query results are one bounded run, not a paged table. Paging
+            // here used to reload the active table behind the query result.
+            .when(!show_query, |this| {
+                this.child(div().child(trf("第 {page} 页", &[("page", page.to_string())])))
+                    .child(
+                        ui::button::action_button(
+                            "page-prev",
+                            Icon::new(AssetIcon::ChevronLeft)
+                                .with_size(px(16.))
+                                .text_color(muted)
+                                .into_any_element(),
+                            page > 1,
+                            colors,
+                            cx.listener(|this, _, window, cx| {
+                                if this.table_page > 1 {
+                                    this.table_page -= 1;
+                                    this.load_active(window, cx);
+                                }
+                            }),
+                        )
+                        .omdb_tooltip(tr("上一页")),
+                    )
+                    .child(
+                        ui::button::action_button(
+                            "page-next",
+                            Icon::new(AssetIcon::ChevronRight)
+                                .with_size(px(16.))
+                                .text_color(muted)
+                                .into_any_element(),
+                            self.table_has_more,
+                            colors,
+                            cx.listener(|this, _, window, cx| {
+                                if this.table_has_more {
+                                    this.table_page += 1;
+                                    this.load_active(window, cx);
+                                }
+                            }),
+                        )
+                        .omdb_tooltip(tr("下一页")),
+                    )
+            })
+            .child(limit)
     }
 
     /// Table with an outer frame, a small gap, and a rounded content area.
@@ -135,62 +207,65 @@ impl Omdbx {
         colors: gpui_kit::component::ThemeColor,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let header_height = self.header_height();
+        let header_height = self.header_height(cx);
         let viewport = self.grid_viewport.clone();
         let app_id = cx.entity().entity_id();
         let grid_for_viewport = grid.clone();
-        div()
-            .size_full()
-            .rounded(px(10.))
+        div().size_full().child(
+            div()
+                .relative()
+                .size_full()
+                .bg(crate::theme::grid_surface(cx))
+                .overflow_hidden()
+                .child(
+                    div()
+                        .size_full()
+                        .on_prepaint(move |bounds, window, _| {
+                            let width = f32::from(bounds.size.width);
+                            if (viewport.get() - width).abs() > 0.5 {
+                                viewport.set(width);
+                                let grid = grid_for_viewport.clone();
+                                window.on_next_frame(move |_, cx| {
+                                    grid.update(cx, |state, cx| state.refresh(cx));
+                                    cx.notify(app_id);
+                                });
+                            }
+                        })
+                        .child(
+                            DataTable::new(grid)
+                                .bordered(false)
+                                .stripe(false)
+                                .with_size(gpui_kit::component::Size::Size(px(self
+                                    .grid_row_height
+                                    * self.grid_zoom)))
+                                .header_row_height(header_height),
+                        ),
+                ),
+        )
+    }
+
+    /// Shown while a table's rows are being fetched, so a slow server does not
+    /// look like an empty table.
+    pub(crate) fn loading_state(
+        label: &'static str,
+        colors: gpui_kit::component::ThemeColor,
+    ) -> impl IntoElement {
+        v_flex()
+            .flex_1()
+            .items_center()
+            .justify_center()
+            .gap_2()
+            .child(Spinner::new().color(colors.muted_foreground))
             .child(
                 div()
-                    .relative()
-                    .size_full()
-                    .rounded(px(10.))
-                    .bg(colors.background)
-                    .overflow_hidden()
-                    // the table head is transparent, so this rounded band is
-                    // what gives the content area its top corners
-                    .child(
-                        div()
-                            .absolute()
-                            .top_0()
-                            .left_0()
-                            .right_0()
-                            .h(header_height)
-                            .border_t_1()
-                            .border_color(colors.border)
-                            .bg(gpui_kit::rgb(0xF0F0F1)),
-                    )
-                    .child(
-                        div()
-                            .size_full()
-                            .on_prepaint(move |bounds, window, _| {
-                                let width = f32::from(bounds.size.width);
-                                if (viewport.get() - width).abs() > 0.5 {
-                                    viewport.set(width);
-                                    let grid = grid_for_viewport.clone();
-                                    window.on_next_frame(move |_, cx| {
-                                        grid.update(cx, |state, cx| state.refresh(cx));
-                                        cx.notify(app_id);
-                                    });
-                                }
-                            })
-                            .child(
-                                DataTable::new(grid)
-                                    .bordered(false)
-                                    .stripe(false)
-                                    .with_size(gpui_kit::component::Size::Size(px(
-                                        self.grid_row_height * self.grid_zoom,
-                                    )))
-                                    .header_row_height(header_height),
-                            ),
-                    ),
+                    .text_sm()
+                    .text_color(colors.muted_foreground)
+                    .child(label),
             )
     }
 
     pub(crate) fn empty_state(
-        title: &'static str,
+        title: impl Into<gpui_kit::SharedString>,
         hint: impl IntoElement,
         colors: gpui_kit::component::ThemeColor,
     ) -> impl IntoElement {
@@ -206,30 +281,33 @@ impl Omdbx {
             )
             .child(
                 div()
-                    .text_size(px(14.))
+                    .text_sm()
                     .font_weight(FontWeight::MEDIUM)
-                    .child(title),
+                    .child(title.into()),
             )
             .child(
                 div()
-                    .text_size(px(12.))
+                    .text_xs()
                     .text_color(colors.muted_foreground)
                     .child(hint),
             )
     }
 
-    pub(crate) fn header_height(&self) -> gpui_kit::Pixels {
-        let has_comment = self.show_comments
+    pub(crate) fn header_height(&self, cx: &App) -> gpui_kit::Pixels {
+        // The header follows the data font, so a larger data font does not
+        // clip the name or the type, while a deliberately short row does not
+        // squeeze the header. A column comment is a second line under the
+        // name, and the header grows to hold it only when one is shown.
+        let base = self.grid_header_height * self.grid_zoom;
+        let comments = self.show_comments
             && self
                 .column_meta
                 .iter()
                 .any(|meta| !meta.comment.is_empty());
-        let base = match (self.grid_show_types, has_comment) {
-            (true, true) => 64.,
-            (true, false) | (false, true) => 48.,
-            (false, false) => ui::tokens::HEADER_ROW_BASE,
+        let extra = match comments {
+            true => (crate::fonts::active(cx).data_meta_size() + 4.) * self.grid_zoom,
+            false => 0.,
         };
-        px(base * self.grid_zoom)
+        px(base + extra)
     }
-
 }

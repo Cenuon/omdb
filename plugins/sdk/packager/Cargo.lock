@@ -118,7 +118,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "dbx-plugin-packager"
+name = "omdb-plugin-packager"
 version = "0.1.0"
 dependencies = [
  "base64",

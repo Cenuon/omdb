@@ -37,7 +37,7 @@ function Assert-FileHash {
 Assert-FileHash -Path $loaderPath -Expected $loaderSha256
 Assert-FileHash -Path $loaderDllPath -Expected $loaderDllSha256
 
-$probeDirectory = Join-Path ([System.IO.Path]::GetTempPath()) "dbx-win7-webview2-loader-probe"
+$probeDirectory = Join-Path ([System.IO.Path]::GetTempPath()) "omdb-win7-webview2-loader-probe"
 New-Item -ItemType Directory -Path $probeDirectory -Force | Out-Null
 $probeLoader = Join-Path $probeDirectory "WebView2Loader.dll"
 Copy-Item -LiteralPath $loaderDllPath -Destination $probeLoader -Force

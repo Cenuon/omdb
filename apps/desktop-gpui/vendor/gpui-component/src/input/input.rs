@@ -21,7 +21,6 @@ use rust_i18n::t;
 
 use super::state::{TextInputState, sync_focused_input_registry};
 use super::{InputContentType, InputState, sync_native_content_type};
-use crate::ThemeStyled as _;
 
 /// Set when the platform draws the touch selection UI of a focused input.
 #[derive(Default)]
@@ -569,6 +568,7 @@ impl RenderOnce for Input {
         sync_focused_input_registry(&state, window, cx);
 
         state.ensure_highlighter_factory(crate::highlighter::input_highlighter_factory(), cx);
+        let is_code_editor = state.presentation(cx).is_code_editor();
         state.set_editor_style(
             gpui_base::input::InputEditorStyle {
                 foreground: if self.hide_text {
@@ -576,7 +576,14 @@ impl RenderOnce for Input {
                 } else {
                     cx.theme().foreground
                 },
-                muted_foreground: cx.theme().muted_foreground,
+                // The line-number gutter is read at a glance against the
+                // editor page, not against a muted caption surface. Keep it
+                // secondary without letting it fade into the background.
+                muted_foreground: if is_code_editor {
+                    cx.theme().foreground.opacity(0.7)
+                } else {
+                    cx.theme().muted_foreground
+                },
                 background: cx.theme().editor_background(),
                 border: cx.theme().border,
                 selection: cx.theme().selection,
@@ -820,10 +827,9 @@ impl RenderOnce for Input {
             .items_center()
             .gap(gap_x)
             .refine_style(&self.style)
-            .when(
-                focused && self.appearance && self.bordered && self.focus_bordered,
-                |this| this.focus_ring_style(window, cx),
-            )
+            // Focus is already visible as the themed 1px border above. The
+            // shared focus-ring helper paints a second, thicker band outside
+            // the input, which reads as a heavy outline on a form field.
             .children(prefix.map(|p| {
                 div()
                     .when(presentation.is_disabled(), |this| this.opacity(0.5))

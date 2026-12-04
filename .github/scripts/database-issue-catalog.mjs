@@ -1,7 +1,7 @@
 import fs from "node:fs";
 
 const extraAliases = {
-  mysql: ["mariadb", "percona", "tidb", "greatsql", "oceanbase mysql", "oceanbase mysql mode", "oceanbase mysql 模式", "tdsql mysql", "tdsql-mysql", "polardb mysql", "polardb for mysql", "polardb-x", "polardbx"],
+  mysql: ["mariadb", "percona", "tidb", "greatsql", "oceanbase mysql", "oceanbase mysql mode", "oceanbase mysql 模式", "tdsql mysql", "tdsql-mysql", "polardb mysql", "polardb for mysql", "polardb-x", "polaromdb"],
   postgres: ["postgresql", "postgres", "pgsql", "pg", "hologres", "cloudberry", "apache cloudberry", "cockroachdb", "cockroach db", "polardb postgresql", "polardb for postgresql", "polardb postgres", "polardb for postgres"],
   sqlite: ["sqlite3", "sql lite"],
   clickhouse: ["click house", "ch"],
@@ -48,7 +48,7 @@ const supplementalDrivers = [
   { dbType: "tidb", label: "TiDB" },
   { dbType: "oceanbase", label: "OceanBase" },
   { dbType: "tdsql", label: "TDSQL" },
-  { dbType: "polardb", label: "PolarDB", aliases: ["polardb-x", "polardbx"] },
+  { dbType: "polardb", label: "PolarDB", aliases: ["polardb-x", "polaromdb"] },
   { dbType: "greatsql", label: "GreatSQL" },
   { dbType: "selectdb", label: "SelectDB" },
   { dbType: "cockroachdb", label: "CockroachDB", aliases: ["cockroach db"] },
@@ -61,7 +61,7 @@ const supplementalDrivers = [
   { dbType: "mqtt", label: "MQTT", aliases: ["emqx", "hivemq", "mosquitto"] },
 ];
 
-const manifestUrl = new URL("../../crates/dbx-core/assets/database-drivers.manifest.json", import.meta.url);
+const manifestUrl = new URL("../../crates/omdb-core/assets/database-drivers.manifest.json", import.meta.url);
 const manifest = JSON.parse(fs.readFileSync(manifestUrl, "utf8"));
 const manifestDbTypes = new Set(manifest.drivers.map((driver) => driver.dbType));
 const supplementalByDbType = new Map(supplementalDrivers.map((driver) => [driver.dbType, driver]));

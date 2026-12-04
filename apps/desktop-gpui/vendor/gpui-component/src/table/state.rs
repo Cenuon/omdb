@@ -1665,6 +1665,9 @@ where
             .ml(-HANDLE_PADDING)
             .justify_end()
             .items_center()
+            // omdb patch: restored to the stock colour. The body draws its own
+            // rule on the same pixel from the delegate, so this is the only
+            // rule in the header and the two line up.
             .child(
                 div()
                     .h_full()
@@ -1798,7 +1801,9 @@ where
                 .w_0()
                 .flex_shrink_0()
                 .border_r_1()
-                .border_color(cx.theme().border)
+                // omdb patch: the divider that closes the pinned column reads
+                // as a grid line, not as a panel edge.
+                .border_color(cx.theme().table_row_border)
         })
     }
 
@@ -1858,7 +1863,7 @@ where
                 .role(gpui::Role::Button)
                 .aria_label(t!("Table.SortBy", column = col_group.column.name).to_string())
                 .p(px(2.))
-                .rounded(cx.theme().radius / 2.)
+                .rounded(cx.theme().radius)
                 .map(|this| match is_on {
                     true => this,
                     false => this.opacity(0.5),
@@ -2654,19 +2659,19 @@ where
                                     thumb
                                         .width(TABLE_SCROLLBAR_THICKNESS)
                                         .inset(px(0.))
-                                        .radius(px(2.))
+                                        .radius(px(1.))
                                 })
                                 .thumb_hover(|thumb| {
                                     thumb
                                         .width(TABLE_SCROLLBAR_THICKNESS)
                                         .inset(px(0.))
-                                        .radius(px(2.))
+                                        .radius(px(1.))
                                 })
                                 .thumb_active(|thumb| {
                                     thumb
                                         .width(TABLE_SCROLLBAR_THICKNESS)
                                         .inset(px(0.))
-                                        .radius(px(2.))
+                                        .radius(px(1.))
                                 })
                                 .track(|track| track.width(TABLE_SCROLLBAR_THICKNESS))
                         })
@@ -2695,19 +2700,19 @@ where
                                 thumb
                                     .width(TABLE_SCROLLBAR_THICKNESS)
                                     .inset(px(0.))
-                                    .radius(px(2.))
+                                    .radius(px(1.))
                             })
                             .thumb_hover(|thumb| {
                                 thumb
                                     .width(TABLE_SCROLLBAR_THICKNESS)
                                     .inset(px(0.))
-                                    .radius(px(2.))
+                                    .radius(px(1.))
                             })
                             .thumb_active(|thumb| {
                                 thumb
                                     .width(TABLE_SCROLLBAR_THICKNESS)
                                     .inset(px(0.))
-                                    .radius(px(2.))
+                                    .radius(px(1.))
                             })
                             .track(|track| track.width(TABLE_SCROLLBAR_THICKNESS))
                     })

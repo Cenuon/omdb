@@ -1,0 +1,7220 @@
+{
+  " · Java 运行时已安装": {
+    "en": " · Java runtime installed",
+    "ja": " · Javaランタイム導入済み",
+    "ko": " · Java 런타임 설치됨",
+    "ru": " · Среда Java установлена"
+  },
+  " · 需要 Java 运行时": {
+    "en": " · Java runtime required",
+    "ja": " · Javaランタイムが必要",
+    "ko": " · Java 런타임 필요",
+    "ru": " · Требуется среда Java"
+  },
+  "0 表示不限制（推荐）。设置后只停止等待，不会中断服务端语句；重试前请先确认数据。": {
+    "en": "0 means unlimited (recommended). Setting a value only stops waiting; it does not interrupt the server-side statement. Confirm the data before retrying.",
+    "ja": "0 は無制限（推奨）。設定しても待機を止めるだけで、サーバー側の文は中断されません。再試行前にデータを確認してください。",
+    "ko": "0은 무제한(권장)입니다. 값을 설정해도 대기만 중단되며 서버 측 문은 중단되지 않습니다. 다시 시도하기 전에 데이터를 확인하세요.",
+    "ru": "0 — без ограничения (рекомендуется). Тайм-аут прекращает только ожидание и не прерывает серверный запрос; перед повтором проверьте данные."
+  },
+  "0 表示不限制；单个连接可以覆盖该值。": {
+    "en": "0 means unlimited; individual connections can override it.",
+    "ja": "0 は無制限です。接続ごとに上書きできます。",
+    "ko": "0은 무제한이며 개별 연결에서 재정의할 수 있습니다.",
+    "ru": "0 — без ограничения; отдельные подключения могут переопределить значение."
+  },
+  "ACL Token": {
+    "en": "ACL Token",
+    "ja": "ACLトークン",
+    "ko": "ACL 토큰",
+    "ru": "ACL-токен"
+  },
+  "AMQP 地址": {
+    "en": "AMQP addresses",
+    "ja": "AMQPアドレス",
+    "ko": "AMQP 주소",
+    "ru": "Адреса AMQP"
+  },
+  "API Key": {
+    "en": "API Key",
+    "ja": "APIキー",
+    "ko": "API 키",
+    "ru": "Ключ API"
+  },
+  "API 平面": {
+    "en": "API plane",
+    "ja": "APIプレーン",
+    "ko": "API 플레인",
+    "ru": "Плоскость API"
+  },
+  "API 路径": {
+    "en": "API path",
+    "ja": "APIパス",
+    "ko": "API 경로",
+    "ru": "Путь API"
+  },
+  "Agent 目标地址": {
+    "en": "Agent target address",
+    "ja": "Agentターゲットアドレス",
+    "ko": "에이전트 대상 주소",
+    "ru": "Адрес целевого агента"
+  },
+  "Agent 目标节点": {
+    "en": "Agent target node",
+    "ja": "Agentターゲットノード",
+    "ko": "에이전트 대상 노드",
+    "ru": "Узел целевого агента"
+  },
+  "Agent 驱动": {
+    "en": "Agent drivers",
+    "ja": "Agentドライバー",
+    "ko": "Agent 드라이버",
+    "ru": "Драйверы Agent"
+  },
+  "Bootstrap 服务器": {
+    "en": "Bootstrap servers",
+    "ja": "Bootstrapサーバー",
+    "ko": "부트스트랩 서버",
+    "ru": "Bootstrap-серверы"
+  },
+  "Broker 地址": {
+    "en": "Broker address",
+    "ja": "ブローカーアドレス",
+    "ko": "브로커 주소",
+    "ru": "Адрес брокера"
+  },
+  "Broker 端口": {
+    "en": "Broker port",
+    "ja": "ブローカーポート",
+    "ko": "브로커 포트",
+    "ru": "Порт брокера"
+  },
+  "CA 证书": {
+    "en": "CA certificate",
+    "ja": "CA証明書",
+    "ko": "CA 인증서",
+    "ru": "Сертификат CA"
+  },
+  "CA 证书路径": {
+    "en": "CA certificate path",
+    "ja": "CA証明書パス",
+    "ko": "CA 인증서 경로",
+    "ru": "Путь к сертификату CA"
+  },
+  "Consistent": {
+    "en": "Consistent",
+    "ja": "Consistent",
+    "ko": "Consistent",
+    "ru": "Consistent"
+  },
+  "Consul 选项": {
+    "en": "Consul options",
+    "ja": "Consulオプション",
+    "ko": "Consul 옵션",
+    "ru": "Параметры Consul"
+  },
+  "Endpoint": {
+    "en": "Endpoint",
+    "ja": "エンドポイント",
+    "ko": "엔드포인트",
+    "ru": "Конечная точка"
+  },
+  "Endpoints": {
+    "en": "Endpoints",
+    "ja": "エンドポイント",
+    "ko": "엔드포인트",
+    "ru": "Конечные точки"
+  },
+  "GBase 服务名": {
+    "en": "GBase server name",
+    "ja": "GBaseサーバー名",
+    "ko": "GBase 서버 이름",
+    "ru": "Имя сервера GBase"
+  },
+  "GaussDB JDBC 驱动": {
+    "en": "GaussDB JDBC driver",
+    "ja": "GaussDB JDBC ドライバー",
+    "ko": "GaussDB JDBC 드라이버",
+    "ru": "Драйвер GaussDB JDBC"
+  },
+  "GaussDB 选项": {
+    "en": "GaussDB options",
+    "ja": "GaussDB オプション",
+    "ko": "GaussDB 옵션",
+    "ru": "Параметры GaussDB"
+  },
+  "HTTP": {
+    "en": "HTTP",
+    "ja": "HTTP",
+    "ko": "HTTP",
+    "ru": "HTTP"
+  },
+  "HTTP 服务": {
+    "en": "HTTP service",
+    "ja": "HTTP サービス",
+    "ko": "HTTP 서비스",
+    "ru": "HTTP-служба"
+  },
+  "HTTP 隧道": {
+    "en": "HTTP tunnel",
+    "ja": "HTTPトンネル",
+    "ko": "HTTP 터널",
+    "ru": "HTTP-туннель"
+  },
+  "Host 不能为空": {
+    "en": "Host cannot be empty",
+    "ja": "Host は必須です",
+    "ko": "Host는 비워 둘 수 없습니다",
+    "ru": "Host не может быть пустым"
+  },
+  "Informix 服务名": {
+    "en": "Informix server name",
+    "ja": "Informixサーバー名",
+    "ko": "Informix 서버 이름",
+    "ru": "Имя сервера Informix"
+  },
+  "Insert 语句": {
+    "en": "Insert Statement",
+    "ja": "INSERT 文",
+    "ko": "INSERT 문",
+    "ru": "Оператор INSERT"
+  },
+  "JDBC URL": {
+    "en": "JDBC URL",
+    "ja": "JDBC URL",
+    "ko": "JDBC URL",
+    "ru": "JDBC URL"
+  },
+  "JDBC 插件": {
+    "en": "JDBC plugin",
+    "ja": "JDBCプラグイン",
+    "ko": "JDBC 플러그인",
+    "ru": "Плагин JDBC"
+  },
+  "JDBC 插件 {}": {
+    "en": "JDBC plugin {}",
+    "ja": "JDBCプラグイン {}",
+    "ko": "JDBC 플러그인 {}",
+    "ru": "Плагин JDBC {}"
+  },
+  "JDBC 插件 {}，可更新到 {}": {
+    "en": "JDBC plugin {}, update available: {}",
+    "ja": "JDBCプラグイン {}、{} に更新可能",
+    "ko": "JDBC 플러그인 {}, {}로 업데이트 가능",
+    "ru": "Плагин JDBC {}, доступно обновление до {}"
+  },
+  "JDBC 插件已安装": {
+    "en": "JDBC plugin installed",
+    "ja": "JDBCプラグイン導入済み",
+    "ko": "JDBC 플러그인 설치됨",
+    "ru": "Плагин JDBC установлен"
+  },
+  "JDBC 插件未安装": {
+    "en": "JDBC plugin not installed",
+    "ja": "JDBCプラグイン未導入",
+    "ko": "JDBC 플러그인 설치 안 됨",
+    "ru": "Плагин JDBC не установлен"
+  },
+  "JDBC 驱动": {
+    "en": "JDBC driver",
+    "ja": "JDBCドライバー",
+    "ko": "JDBC 드라이버",
+    "ru": "Драйвер JDBC"
+  },
+  "JDBC 驱动已删除": {
+    "en": "JDBC driver deleted",
+    "ja": "JDBCドライバーを削除しました",
+    "ko": "JDBC 드라이버 삭제됨",
+    "ru": "Драйвер JDBC удалён"
+  },
+  "JDBC 驱动类": {
+    "en": "JDBC driver class",
+    "ja": "JDBCドライバークラス",
+    "ko": "JDBC 드라이버 클래스",
+    "ru": "Класс драйвера JDBC"
+  },
+  "JDBC 驱动路径": {
+    "en": "JDBC driver paths",
+    "ja": "JDBCドライバーパス",
+    "ko": "JDBC 드라이버 경로",
+    "ru": "Пути драйверов JDBC"
+  },
+  "Kafka": {
+    "en": "Kafka",
+    "ja": "Kafka",
+    "ko": "Kafka",
+    "ru": "Kafka"
+  },
+  "Keystore 密码": {
+    "en": "Keystore password",
+    "ja": "キーストアのパスワード",
+    "ko": "키스토어 비밀번호",
+    "ru": "Пароль keystore"
+  },
+  "Keystore 路径": {
+    "en": "Keystore path",
+    "ja": "キーストアのパス",
+    "ko": "키스토어 경로",
+    "ru": "Путь к keystore"
+  },
+  "Kibana 代理": {
+    "en": "Kibana proxy",
+    "ja": "Kibanaプロキシ",
+    "ko": "Kibana 프록시",
+    "ru": "Прокси Kibana"
+  },
+  "Kibana 基础路径": {
+    "en": "Kibana base path",
+    "ja": "Kibanaベースパス",
+    "ko": "Kibana 기본 경로",
+    "ru": "Базовый путь Kibana"
+  },
+  "M 模式（JDBC）": {
+    "en": "M mode (JDBC)",
+    "ja": "M モード（JDBC）",
+    "ko": "M 모드(JDBC)",
+    "ru": "Режим M (JDBC)"
+  },
+  "MCP 权限尚未载入": {
+    "en": "MCP permissions are not loaded yet",
+    "ja": "MCP 権限がまだ読み込まれていません",
+    "ko": "MCP 권한이 아직 로드되지 않았습니다",
+    "ru": "Разрешения MCP ещё не загружены"
+  },
+  "MCP 查询的最长执行时间；跟随连接时使用连接自身的查询超时。": {
+    "en": "Longest execution time for MCP queries; “Inherit” uses the connection's own query timeout.",
+    "ja": "MCP クエリの最大実行時間。「接続に従う」は接続自身のクエリタイムアウトを使用します。",
+    "ko": "MCP 쿼리의 최대 실행 시간입니다. ‘연결 따르기’는 연결 자체의 쿼리 시간 제한을 사용합니다.",
+    "ru": "Максимальное время выполнения запросов MCP; «как у подключения» использует собственный тайм-аут подключения."
+  },
+  "MCP 调用": {
+    "en": "MCP call",
+    "ja": "MCP 呼び出し",
+    "ko": "MCP 호출",
+    "ru": "Вызов MCP"
+  },
+  "MCP 配置": {
+    "en": "MCP configuration",
+    "ja": "MCP 設定",
+    "ko": "MCP 구성",
+    "ru": "Конфигурация MCP"
+  },
+  "Nacos 高级连接选项": {
+    "en": "Nacos advanced connection options",
+    "ja": "Nacos 詳細接続オプション",
+    "ko": "Nacos 고급 연결 옵션",
+    "ru": "Дополнительные параметры подключения Nacos"
+  },
+  "NameServer 地址": {
+    "en": "NameServer address",
+    "ja": "NameServerアドレス",
+    "ko": "NameServer 주소",
+    "ru": "Адрес NameServer"
+  },
+  "Navicat MySQL": {
+    "en": "Navicat MySQL",
+    "ja": "Navicat MySQL",
+    "ko": "Navicat MySQL",
+    "ru": "Navicat MySQL"
+  },
+  "OAuth / 设备码 / 账号密码模式需要 Connected App 的 Client ID。": {
+    "en": "OAuth, device-code and password modes need a Connected App Client ID.",
+    "ja": "OAuth、デバイスコード、パスワードモードにはConnected AppのClient IDが必要です。",
+    "ko": "OAuth, 기기 코드 및 비밀번호 모드에는 Connected App의 Client ID가 필요합니다.",
+    "ru": "Для режимов OAuth, кода устройства и пароля нужен Client ID Connected App."
+  },
+  "Oracle 新增行需要至少填写一个字段": {
+    "en": "Oracle inserts require at least one field.",
+    "ja": "Oracle の行追加では少なくとも 1 つのフィールドが必要です。",
+    "ko": "Oracle 행 추가에는 최소 하나의 필드가 필요합니다.",
+    "ru": "Для вставки в Oracle нужно заполнить хотя бы одно поле."
+  },
+  "Oracle 模式": {
+    "en": "Oracle mode",
+    "ja": "Oracleモード",
+    "ko": "Oracle 모드",
+    "ru": "Режим Oracle"
+  },
+  "Oracle 选项": {
+    "en": "Oracle options",
+    "ja": "Oracleオプション",
+    "ko": "Oracle 옵션",
+    "ru": "Параметры Oracle"
+  },
+  "PROD 标记显示范围": {
+    "en": "Prod badge scope",
+    "ja": "PROD表示範囲",
+    "ko": "PROD 배지 범위",
+    "ru": "Область метки PROD"
+  },
+  "Prometheus 指标": {
+    "en": "Prometheus metrics",
+    "ja": "Prometheus メトリクス",
+    "ko": "Prometheus 메트릭",
+    "ru": "Метрики Prometheus"
+  },
+  "Proxy 使用 TLS": {
+    "en": "Proxy uses TLS",
+    "ja": "プロキシでTLSを使用",
+    "ko": "프록시에서 TLS 사용",
+    "ru": "Прокси использует TLS"
+  },
+  "Proxy 地址": {
+    "en": "Proxy address",
+    "ja": "プロキシアドレス",
+    "ko": "프록시 주소",
+    "ru": "Адрес прокси"
+  },
+  "SASL 机制": {
+    "en": "SASL mechanism",
+    "ja": "SASLメカニズム",
+    "ko": "SASL 메커니즘",
+    "ru": "Механизм SASL"
+  },
+  "SCAN 分页大小": {
+    "en": "SCAN page size",
+    "ja": "SCAN ページサイズ",
+    "ko": "SCAN 페이지 크기",
+    "ru": "Размер страницы SCAN"
+  },
+  "SOQL 读取无需额外授权；写入没有事务回滚，需要逐次确认。": {
+    "en": "SOQL reads need no extra grant; writes have no transaction rollback and are confirmed one by one.",
+    "ja": "SOQL の読み取りに追加権限は不要です。書き込みはトランザクションで巻き戻せないため、毎回確認します。",
+    "ko": "SOQL 읽기에는 추가 권한이 필요 없습니다. 쓰기는 트랜잭션 롤백이 없으므로 매번 확인합니다.",
+    "ru": "Чтение SOQL не требует дополнительных прав; запись не откатывается транзакцией и подтверждается каждый раз."
+  },
+  "SQL Server 选项": {
+    "en": "SQL Server options",
+    "ja": "SQL Serverオプション",
+    "ko": "SQL Server 옵션",
+    "ru": "Параметры SQL Server"
+  },
+  "SQL 文件": {
+    "en": "SQL files",
+    "ja": "SQLファイル",
+    "ko": "SQL 파일",
+    "ru": "Файлы SQL"
+  },
+  "SQL 文件已打开，运行即可执行": {
+    "en": "SQL file opened; run it to execute.",
+    "ja": "SQL ファイルを開きました。実行してください。",
+    "ko": "SQL 파일을 열었습니다. 실행하세요.",
+    "ru": "SQL-файл открыт; выполните его."
+  },
+  "SQL 查询编辑器": {
+    "en": "SQL Query Editor",
+    "ja": "SQL クエリエディタ",
+    "ko": "SQL 쿼리 편집기",
+    "ru": "Редактор SQL-запросов"
+  },
+  "SQL 编辑器和查询摘要中的代码，建议使用等宽字体。例如 Lilex、Menlo。": {
+    "en": "Code in the SQL editor and query summary; a monospace font is recommended. For example, Lilex, Menlo.",
+    "ja": "SQL エディタとクエリ概要のコード。等幅フォントを推奨します。例: Lilex、Menlo。",
+    "ko": "SQL 편집기와 쿼리 요약의 코드. 고정폭 글꼴을 권장합니다. 예: Lilex, Menlo.",
+    "ru": "Код в редакторе SQL и сводке запроса; рекомендуется моноширинный шрифт. Например, Lilex, Menlo."
+  },
+  "SQL 编辑器的字号，9–32。": {
+    "en": "SQL editor font size, 9–32.",
+    "ja": "SQL エディタの文字サイズ、9～32。",
+    "ko": "SQL 편집기 글자 크기, 9–32.",
+    "ru": "Размер шрифта редактора SQL, 9–32."
+  },
+  "SQL 脚本": {
+    "en": "SQL Script",
+    "ja": "SQL スクリプト",
+    "ko": "SQL 스크립트",
+    "ru": "SQL-скрипт"
+  },
+  "SQL 预览": {
+    "en": "SQL preview",
+    "ja": "SQL プレビュー",
+    "ko": "SQL 미리보기",
+    "ru": "Предпросмотр SQL"
+  },
+  "SSH": {
+    "en": "SSH",
+    "ja": "SSH",
+    "ko": "SSH",
+    "ru": "SSH"
+  },
+  "SSH / HTTP 隧道": {
+    "en": "SSH / HTTP tunnels",
+    "ja": "SSH / HTTPトンネル",
+    "ko": "SSH / HTTP 터널",
+    "ru": "Туннели SSH / HTTP"
+  },
+  "SSH Agent Socket": {
+    "en": "SSH agent socket",
+    "ja": "SSHエージェントソケット",
+    "ko": "SSH 에이전트 소켓",
+    "ru": "Сокет агента SSH"
+  },
+  "SSH 主机": {
+    "en": "SSH host",
+    "ja": "SSHホスト",
+    "ko": "SSH 호스트",
+    "ru": "Хост SSH"
+  },
+  "SSH 密码": {
+    "en": "SSH password",
+    "ja": "SSHパスワード",
+    "ko": "SSH 비밀번호",
+    "ru": "Пароль SSH"
+  },
+  "SSH 用户名": {
+    "en": "SSH username",
+    "ja": "SSHユーザー名",
+    "ko": "SSH 사용자 이름",
+    "ru": "Имя пользователя SSH"
+  },
+  "SSH 端口": {
+    "en": "SSH port",
+    "ja": "SSHポート",
+    "ko": "SSH 포트",
+    "ru": "Порт SSH"
+  },
+  "SSH 认证方式": {
+    "en": "SSH authentication",
+    "ja": "SSH認証",
+    "ko": "SSH 인증",
+    "ru": "Аутентификация SSH"
+  },
+  "SSH 隧道": {
+    "en": "SSH tunnel",
+    "ja": "SSHトンネル",
+    "ko": "SSH 터널",
+    "ru": "SSH-туннель"
+  },
+  "SSL": {
+    "en": "SSL",
+    "ja": "SSL",
+    "ko": "SSL",
+    "ru": "SSL"
+  },
+  "Salesforce 写入": {
+    "en": "Salesforce writes",
+    "ja": "Salesforce への書き込み",
+    "ko": "Salesforce 쓰기",
+    "ru": "Запись в Salesforce"
+  },
+  "Salesforce 授权": {
+    "en": "Salesforce authorization",
+    "ja": "Salesforce認証",
+    "ko": "Salesforce 인증",
+    "ru": "Авторизация Salesforce"
+  },
+  "Salesforce 授权成功": {
+    "en": "Salesforce authorization succeeded",
+    "ja": "Salesforce認証に成功しました",
+    "ko": "Salesforce 인증 성공",
+    "ru": "Авторизация Salesforce выполнена"
+  },
+  "Schema": {
+    "en": "Schema",
+    "ja": "スキーマ",
+    "ko": "스키마",
+    "ru": "Схема"
+  },
+  "Stale": {
+    "en": "Stale",
+    "ja": "Stale",
+    "ko": "Stale",
+    "ru": "Stale"
+  },
+  "TLS 与超时": {
+    "en": "TLS and timeouts",
+    "ja": "TLSとタイムアウト",
+    "ko": "TLS 및 시간 초과",
+    "ru": "TLS и тайм-ауты"
+  },
+  "TLS 模式": {
+    "en": "TLS mode",
+    "ja": "TLS モード",
+    "ko": "TLS 모드",
+    "ru": "Режим TLS"
+  },
+  "TLS 证书": {
+    "en": "TLS certificates",
+    "ja": "TLS証明書",
+    "ko": "TLS 인증서",
+    "ru": "Сертификаты TLS"
+  },
+  "TLS/SSL": {
+    "en": "TLS/SSL",
+    "ja": "TLS/SSL",
+    "ko": "TLS/SSL",
+    "ru": "TLS/SSL"
+  },
+  "TNS 别名": {
+    "en": "TNS alias",
+    "ja": "TNS別名",
+    "ko": "TNS 별칭",
+    "ru": "Псевдоним TNS"
+  },
+  "Token": {
+    "en": "Token",
+    "ja": "トークン",
+    "ko": "토큰",
+    "ru": "Токен"
+  },
+  "Truststore 密码": {
+    "en": "Truststore password",
+    "ja": "トラストストアのパスワード",
+    "ko": "트러스트스토어 비밀번호",
+    "ru": "Пароль truststore"
+  },
+  "Truststore 路径": {
+    "en": "Truststore path",
+    "ja": "トラストストアのパス",
+    "ko": "트러스트스토어 경로",
+    "ru": "Путь к truststore"
+  },
+  "Update 语句": {
+    "en": "Update Statement",
+    "ja": "UPDATE 文",
+    "ko": "UPDATE 문",
+    "ru": "Оператор UPDATE"
+  },
+  "WebSocket 路径": {
+    "en": "WebSocket path",
+    "ja": "WebSocketパス",
+    "ko": "WebSocket 경로",
+    "ru": "Путь WebSocket"
+  },
+  "ZooKeeper 服务器": {
+    "en": "ZooKeeper servers",
+    "ja": "ZooKeeperサーバー",
+    "ko": "ZooKeeper 서버",
+    "ru": "Серверы ZooKeeper"
+  },
+  "docs/dbx-docs.json": {
+    "en": "docs/dbx-docs.json",
+    "ja": "docs/dbx-docs.json",
+    "ko": "docs/dbx-docs.json",
+    "ru": "docs/dbx-docs.json"
+  },
+  "r-nacos 控制台 URL": {
+    "en": "r-nacos console URL",
+    "ja": "r-nacos コンソール URL",
+    "ko": "r-nacos 콘솔 URL",
+    "ru": "URL консоли r-nacos"
+  },
+  "r-nacos 控制台功能": {
+    "en": "r-nacos console features",
+    "ja": "r-nacos コンソール機能",
+    "ko": "r-nacos 콘솔 기능",
+    "ru": "Функции консоли r-nacos"
+  },
+  "tnsnames.ora 所在目录": {
+    "en": "Directory containing tnsnames.ora",
+    "ja": "tnsnames.oraのあるディレクトリ",
+    "ko": "tnsnames.ora가 있는 디렉터리",
+    "ru": "Каталог с tnsnames.ora"
+  },
+  "{command} 失败: {message}": {
+    "en": "{command} failed: {message}",
+    "ja": "{command} に失敗しました: {message}",
+    "ko": "{command} 실패: {message}",
+    "ru": "{command}: ошибка: {message}"
+  },
+  "{count} 个工具待批准": {
+    "en": "{count} tools awaiting approval",
+    "ja": "{count} 件のツールが承認待ち",
+    "ko": "{count}개의 도구가 승인 대기 중",
+    "ru": "Ожидают одобрения инструментов: {count}"
+  },
+  "{count} 行导入失败": {
+    "en": "{count} rows failed",
+    "ja": "{count} 行のインポートに失敗しました",
+    "ko": "{count}개 행 가져오기 실패",
+    "ru": "Не удалось импортировать строк: {count}"
+  },
+  "{current_limit} 行/次": {
+    "en": "{current_limit} rows/run",
+    "ja": "{current_limit} 行/回",
+    "ko": "{current_limit}개 행/회",
+    "ru": "{current_limit} строк/запуск"
+  },
+  "{current_limit} 行/页": {
+    "en": "{current_limit} rows/page",
+    "ja": "{current_limit} 行/ページ",
+    "ko": "{current_limit}개 행/페이지",
+    "ru": "{current_limit} строк/страница"
+  },
+  "{rows} 行": {
+    "en": "{rows} rows",
+    "ja": "{rows} 行",
+    "ko": "{rows}개 행",
+    "ru": "Строк: {rows}"
+  },
+  "{value} 行": {
+    "en": "{value} rows",
+    "ja": "{value} 行",
+    "ko": "{value}개 행",
+    "ru": "{value} строк"
+  },
+  "{} 副本": {
+    "en": "{} Copy",
+    "ja": "{} のコピー",
+    "ko": "{} 복사본",
+    "ru": "{} (копия)"
+  },
+  "{} 副本 {}": {
+    "en": "{} Copy {}",
+    "ja": "{} のコピー {}",
+    "ko": "{} 복사본 {}",
+    "ru": "{} (копия {})"
+  },
+  "{} 条": {
+    "en": "{} entries",
+    "ja": "{} 件",
+    "ko": "{}개",
+    "ru": "{} записей"
+  },
+  "{} 行 / {} 列": {
+    "en": "{} rows / {} columns",
+    "ja": "{} 行 / {} 列",
+    "ko": "{}개 행 / {}개 열",
+    "ru": "Строк: {} / столбцов: {}"
+  },
+  "{} 连接": {
+    "en": "{} Connection",
+    "ja": "{} 接続",
+    "ko": "{} 연결",
+    "ru": "Подключение {}"
+  },
+  "—": {
+    "en": "—",
+    "ja": "—",
+    "ko": "—",
+    "ru": "—"
+  },
+  "一致性": {
+    "en": "Consistency",
+    "ja": "整合性",
+    "ko": "일관성",
+    "ru": "Согласованность"
+  },
+  "上一个补全": {
+    "en": "Previous completion",
+    "ja": "前の補完候補",
+    "ko": "이전 자동 완성",
+    "ru": "Предыдущее автодополнение"
+  },
+  "上一步": {
+    "en": "Back",
+    "ja": "戻る",
+    "ko": "이전",
+    "ru": "Назад"
+  },
+  "上一页": {
+    "en": "Previous page",
+    "ja": "前のページ",
+    "ko": "이전 페이지",
+    "ru": "Предыдущая страница"
+  },
+  "上下文": {
+    "en": "Context",
+    "ja": "コンテキスト",
+    "ko": "컨텍스트",
+    "ru": "Контекст"
+  },
+  "上下文写法无法识别。例如 Input 或 Input && mode == full。": {
+    "en": "Unrecognized context. Try Input or Input && mode == full.",
+    "ja": "コンテキストを認識できません。例: Input または Input && mode == full。",
+    "ko": "컨텍스트를 인식할 수 없습니다. 예: Input 또는 Input && mode == full.",
+    "ru": "Не удалось распознать контекст. Например: Input или Input && mode == full."
+  },
+  "上下文路径": {
+    "en": "Context path",
+    "ja": "コンテキストパス",
+    "ko": "컨텍스트 경로",
+    "ru": "Контекстный путь"
+  },
+  "下一个补全": {
+    "en": "Next completion",
+    "ja": "次の補完候補",
+    "ko": "다음 자동 완성",
+    "ru": "Следующее автодополнение"
+  },
+  "下一步": {
+    "en": "Next",
+    "ja": "次へ",
+    "ko": "다음",
+    "ru": "Далее"
+  },
+  "下一页": {
+    "en": "Next page",
+    "ja": "次のページ",
+    "ko": "다음 페이지",
+    "ru": "Следующая страница"
+  },
+  "不受超时限制。CREATE/ALTER/DROP 会一直执行到完成，或由你手动取消。": {
+    "en": "Not subject to the timeout. CREATE/ALTER/DROP runs to completion or until you cancel it.",
+    "ja": "タイムアウトの対象外です。CREATE/ALTER/DROP は完了するか手動でキャンセルするまで実行されます。",
+    "ko": "시간 초과가 적용되지 않습니다. CREATE/ALTER/DROP은 완료되거나 직접 취소할 때까지 실행됩니다.",
+    "ru": "Тайм-аут не применяется. CREATE/ALTER/DROP выполняется до завершения или отмены."
+  },
+  "不可访问": {
+    "en": "No access",
+    "ja": "アクセス不可",
+    "ko": "접근 불가",
+    "ru": "Нет доступа"
+  },
+  "不导入": {
+    "en": "Skip",
+    "ja": "インポートしない",
+    "ko": "가져오지 않음",
+    "ru": "Не импортировать"
+  },
+  "不适用": {
+    "en": "Not applicable",
+    "ja": "該当なし",
+    "ko": "해당 없음",
+    "ru": "Не применимо"
+  },
+  "不限制": {
+    "en": "Unlimited",
+    "ja": "無制限",
+    "ko": "무제한",
+    "ru": "Без ограничений"
+  },
+  "不限制会让执行缓慢或有锁的查询一直占用连接。": {
+    "en": "Unlimited lets slow or lock-holding queries occupy the connection indefinitely.",
+    "ja": "無制限にすると、遅いクエリやロックを保持するクエリが接続を占有し続けます。",
+    "ko": "무제한으로 두면 느리거나 잠금을 보유한 쿼리가 연결을 계속 점유합니다.",
+    "ru": "Без ограничений медленные запросы или запросы с блокировками будут занимать подключение бесконечно."
+  },
+  "与桌面应用共用同一数据目录；stdio 进程无需桌面应用保持运行。": {
+    "en": "Shares the same data directory as the desktop app; the stdio process does not require the app to be running.",
+    "ja": "デスクトップアプリと同じデータディレクトリを共有します。stdio プロセスにアプリの起動は不要です。",
+    "ko": "데스크톱 앱과 같은 데이터 디렉터리를 공유합니다. stdio 프로세스는 앱이 실행 중일 필요가 없습니다.",
+    "ru": "Использует тот же каталог данных, что и приложение; процессу stdio не нужно, чтобы приложение было запущено."
+  },
+  "中文": {
+    "en": "Chinese",
+    "ja": "中国語",
+    "ko": "중국어",
+    "ru": "Китайский"
+  },
+  "中文名": {
+    "en": "Name",
+    "ja": "名前",
+    "ko": "이름",
+    "ru": "Название"
+  },
+  "为单个连接设置更严格的执行权限和可见数据库；未设置的连接跟随全局。": {
+    "en": "Tighten execution and visible databases per connection; unset connections follow the global policy.",
+    "ja": "接続ごとに実行権限と表示データベースを厳しく設定します。未設定の接続はグローバルに従います。",
+    "ko": "연결별로 실행 권한과 표시 데이터베이스를 더 엄격하게 설정합니다. 설정하지 않은 연결은 전역 정책을 따릅니다.",
+    "ru": "Ужесточите права выполнения и видимые базы для отдельного подключения; без настроек действует глобальная политика."
+  },
+  "为当前连接在侧栏和数据库选择器中显示内置系统库（information_schema、performance_schema、mysql、sys）。": {
+    "en": "Show built-in system databases (information_schema, performance_schema, mysql, sys) in the sidebar and database picker for this connection.",
+    "ja": "この接続の組み込みシステムデータベース（information_schema、performance_schema、mysql、sys）をサイドバーとデータベース選択に表示します。",
+    "ko": "이 연결의 내장 시스템 데이터베이스(information_schema, performance_schema, mysql, sys)를 사이드바와 데이터베이스 선택기에 표시합니다.",
+    "ru": "Показывать встроенные системные базы данных (information_schema, performance_schema, mysql, sys) в боковой панели и выборе баз данных для этого подключения."
+  },
+  "为这个连接启用加密传输。": {
+    "en": "Encrypt traffic for this connection.",
+    "ja": "この接続の通信を暗号化します。",
+    "ko": "이 연결의 트래픽을 암호화합니다.",
+    "ru": "Шифровать трафик для этого подключения."
+  },
+  "主机": {
+    "en": "Host",
+    "ja": "ホスト",
+    "ko": "호스트",
+    "ru": "Хост"
+  },
+  "主机 / 首个节点": {
+    "en": "Host / first node",
+    "ja": "ホスト / 最初のノード",
+    "ko": "호스트 / 첫 번째 노드",
+    "ru": "Хост / первый узел"
+  },
+  "主机地址": {
+    "en": "Host",
+    "ja": "ホスト",
+    "ko": "호스트",
+    "ru": "Хост"
+  },
+  "主窗口与副窗口的基础字号，9–16。": {
+    "en": "Base font size for main and secondary windows, 9–16.",
+    "ja": "メインウィンドウとサブウィンドウの基本文字サイズ、9～16。",
+    "ko": "메인 창과 보조 창의 기본 글자 크기, 9–16.",
+    "ru": "Базовый размер шрифта главного и дополнительных окон, 9–16."
+  },
+  "主窗口与设置、新建连接使用同一字号；数据表和查询编辑器可单独设置。": {
+    "en": "The main window, Settings, and New Connection share one size; the data table and query editor can be set separately.",
+    "ja": "メインウィンドウ、設定、新規接続は同じ文字サイズを使用します。データテーブルとクエリエディタは個別に設定できます。",
+    "ko": "메인 창, 설정, 새 연결은 같은 글자 크기를 사용합니다. 데이터 테이블과 쿼리 편집기는 따로 설정할 수 있습니다.",
+    "ru": "Главное окно, настройки и новое подключение используют один размер; таблица данных и редактор запросов настраиваются отдельно."
+  },
+  "主节点（Primary）": {
+    "en": "Primary",
+    "ja": "プライマリ",
+    "ko": "프라이머리",
+    "ru": "Основной (Primary)"
+  },
+  "主连接未启用认证；请单独设置控制台凭据。": {
+    "en": "The main connection has no authentication; set console credentials separately.",
+    "ja": "メイン接続では認証が有効になっていません。コンソールの認証情報を個別に設定してください。",
+    "ko": "기본 연결에 인증이 없습니다. 콘솔 자격 증명을 별도로 설정하세요.",
+    "ru": "В основном подключении не включена аутентификация; задайте учётные данные консоли отдельно."
+  },
+  "主键冲突": {
+    "en": "Primary key conflict",
+    "ja": "主キーの競合",
+    "ko": "기본 키 충돌",
+    "ru": "Конфликт первичного ключа"
+  },
+  "主键冲突时": {
+    "en": "On primary key conflict",
+    "ja": "主キー競合時",
+    "ko": "기본 키 충돌 시",
+    "ru": "При конфликте первичного ключа"
+  },
+  "主题": {
+    "en": "Theme",
+    "ja": "テーマ",
+    "ko": "테마",
+    "ru": "Тема"
+  },
+  "主题…": {
+    "en": "Theme…",
+    "ja": "テーマ…",
+    "ko": "테마…",
+    "ru": "Тема…"
+  },
+  "主题、字体与窗口外观，改动立即应用到所有窗口。": {
+    "en": "Theme, fonts and window appearance; changes apply to every window immediately.",
+    "ja": "テーマ・フォント・ウィンドウの外観。変更はすべてのウィンドウにすぐ反映されます。",
+    "ko": "테마, 글꼴 및 창 모양입니다. 변경 사항은 모든 창에 즉시 적용됩니다.",
+    "ru": "Тема, шрифты и оформление окон; изменения сразу применяются ко всем окнам."
+  },
+  "主题与窗口外观，改动立即应用到所有窗口。": {
+    "en": "Theme and window appearance; changes apply to all windows immediately.",
+    "ja": "テーマとウィンドウの外観。変更はすべてのウィンドウにすぐ反映されます。",
+    "ko": "테마와 창 모양은 모든 창에 즉시 적용됩니다.",
+    "ru": "Тема и внешний вид окон; изменения сразу применяются ко всем окнам."
+  },
+  "主题已安装：{name}": {
+    "en": "Theme installed: {name}",
+    "ja": "テーマをインストールしました：{name}",
+    "ko": "테마 설치됨: {name}",
+    "ru": "Тема установлена: {name}"
+  },
+  "主题文件夹": {
+    "en": "Theme Folder",
+    "ja": "テーマフォルダ",
+    "ko": "테마 폴더",
+    "ru": "Папка тем"
+  },
+  "主题选择器": {
+    "en": "Theme picker",
+    "ja": "テーマ選択",
+    "ko": "테마 선택",
+    "ru": "Выбор темы"
+  },
+  "事务空闲超时（秒）": {
+    "en": "Transaction idle timeout (seconds)",
+    "ja": "トランザクションアイドルタイムアウト（秒）",
+    "ko": "트랜잭션 유휴 시간 초과(초)",
+    "ru": "Тайм-аут простоя транзакции (с)"
+  },
+  "仅 DDL": {
+    "en": "DDL only",
+    "ja": "DDL のみ",
+    "ko": "DDL만",
+    "ru": "Только DDL"
+  },
+  "仅 DML": {
+    "en": "DML only",
+    "ja": "DML のみ",
+    "ko": "DML만",
+    "ru": "Только DML"
+  },
+  "仅 MySQL 系与 MongoDB 生效：回收连接池内的空闲物理连接，不改变连接状态（仍显示为已连接）。": {
+    "en": "Only MySQL-family and MongoDB connections: reclaim idle physical connections in the pool without changing connection state (still shown as connected).",
+    "ja": "MySQL系とMongoDBのみ有効: 接続プール内のアイドル物理接続を回収します。接続状態は変わりません（接続済みのまま表示されます）。",
+    "ko": "MySQL 계열 및 MongoDB에만 적용됩니다. 연결 풀의 유휴 물리 연결을 회수하며 연결 상태는 변경되지 않습니다(연결됨으로 표시).",
+    "ru": "Только MySQL и MongoDB: освобождает простаивающие физические соединения в пуле, не меняя состояние подключения (остаётся «подключено»)."
+  },
+  "仅在 MySQL 服务端要求明文密码认证插件时开启。": {
+    "en": "Enable only when the MySQL server requires the cleartext password authentication plugin.",
+    "ja": "MySQL サーバーが平文パスワード認証プラグインを要求する場合のみ有効にします。",
+    "ko": "MySQL 서버가 평문 비밀번호 인증 플러그인을 요구할 때만 켜십시오.",
+    "ru": "Включайте, только если сервер MySQL требует плагин аутентификации открытым паролем."
+  },
+  "仅对授权语句生效，撤权时不生效。": {
+    "en": "Applies to GRANT statements only, not REVOKE.",
+    "ja": "GRANT 文にのみ適用され、REVOKE では適用されません。",
+    "ko": "GRANT 문에만 적용되며 REVOKE에는 적용되지 않습니다.",
+    "ru": "Применяется только к GRANT, но не к REVOKE."
+  },
+  "仅当服务端只支持旧版 TLS 握手时开启。": {
+    "en": "Enable only when the server supports legacy TLS handshakes only.",
+    "ja": "サーバーがレガシー TLS ハンドシェイクのみをサポートする場合に有効にします。",
+    "ko": "서버가 레거시 TLS 핸드셰이크만 지원할 때 켜십시오.",
+    "ru": "Включайте, только если сервер поддерживает только устаревшие TLS-рукопожатия."
+  },
+  "仅影响侧栏标记显示，不改变生产环境保护规则。": {
+    "en": "Only affects sidebar badge display; it does not change production protection rules.",
+    "ja": "サイドバーの表示だけに影響し、本番環境保護ルールは変更しません。",
+    "ko": "사이드바 배지 표시에만 영향을 주며 프로덕션 보호 규칙은 변경하지 않습니다.",
+    "ru": "Влияет только на отображение метки в боковой панели и не меняет правила защиты продакшена."
+  },
+  "仅所选数据库": {
+    "en": "Selected databases only",
+    "ja": "選択したデータベースのみ",
+    "ko": "선택한 데이터베이스만",
+    "ru": "Только выбранные базы"
+  },
+  "仅结构": {
+    "en": "Structure Only",
+    "ja": "構造のみ",
+    "ko": "구조만",
+    "ru": "Только структура"
+  },
+  "仅选中的连接": {
+    "en": "Selected connections only",
+    "ja": "選択した接続のみ",
+    "ko": "선택한 연결만",
+    "ru": "Только выбранные подключения"
+  },
+  "仅选中的连接会出现在 MCP 客户端里；分组可见性不能绕过这个列表。": {
+    "en": "Only selected connections appear in MCP clients; group visibility cannot bypass this list.",
+    "ja": "選択した接続のみが MCP クライアントに表示されます。グループの表示設定でこのリストを回避することはできません。",
+    "ko": "선택한 연결만 MCP 클라이언트에 표시되며, 그룹 가시성으로 이 목록을 우회할 수 없습니다.",
+    "ru": "В MCP-клиентах отображаются только выбранные подключения; видимость групп не обходит этот список."
+  },
+  "从 Maven 安装": {
+    "en": "Install from Maven",
+    "ja": "Mavenからインストール",
+    "ko": "Maven에서 설치",
+    "ru": "Установить из Maven"
+  },
+  "从剪贴板导入": {
+    "en": "Import from Clipboard",
+    "ja": "クリップボードからインポート",
+    "ko": "클립보드에서 가져오기",
+    "ru": "Импорт из буфера обмена"
+  },
+  "从文件导入": {
+    "en": "Import from file",
+    "ja": "ファイルからインポート",
+    "ko": "파일에서 가져오기",
+    "ru": "Импорт из файла"
+  },
+  "从连接中选择需要生产保护的数据库。首次打开默认全选。": {
+    "en": "Choose which databases in this connection need production protection. All are selected by default.",
+    "ja": "この接続で本番環境保護が必要なデータベースを選択します。初回はすべて選択されています。",
+    "ko": "이 연결에서 프로덕션 보호가 필요한 데이터베이스를 선택합니다. 처음에는 모두 선택됩니다.",
+    "ru": "Выберите базы данных этого подключения, которым нужна защита продакшена. По умолчанию выбраны все."
+  },
+  "令牌": {
+    "en": "Token",
+    "ja": "トークン",
+    "ko": "토큰",
+    "ru": "Токен"
+  },
+  "令牌已轮换": {
+    "en": "Token rotated",
+    "ja": "トークンを更新しました",
+    "ko": "토큰이 교체되었습니다",
+    "ru": "Токен обновлён"
+  },
+  "以 SYSDBA 身份连接": {
+    "en": "Connect as SYSDBA",
+    "ja": "SYSDBAとして接続",
+    "ko": "SYSDBA로 연결",
+    "ru": "Подключиться как SYSDBA"
+  },
+  "以 SYSDBA 身份连接，用于需要管理员权限的实例。": {
+    "en": "Connect as SYSDBA for instances that require administrator privileges.",
+    "ja": "管理者権限が必要なインスタンスには SYSDBA として接続します。",
+    "ko": "관리자 권한이 필요한 인스턴스에는 SYSDBA로 연결합니다.",
+    "ru": "Подключаться как SYSDBA для экземпляров, требующих прав администратора."
+  },
+  "以 key=value 追加到连接 URL，多个参数用 & 分隔。": {
+    "en": "Appended to the connection URL as key=value; separate multiple parameters with &.",
+    "ja": "接続URLにkey=valueで追加します。複数のパラメータは&で区切ります。",
+    "ko": "연결 URL에 key=value로 추가됩니다. 여러 매개변수는 &로 구분하세요.",
+    "ru": "Добавляется к URL подключения как key=value; несколько параметров разделяйте &."
+  },
+  "任意（不指定）": {
+    "en": "Any (unspecified)",
+    "ja": "任意（指定なし）",
+    "ko": "임의(지정 안 함)",
+    "ru": "Любой (не указан)"
+  },
+  "优先": {
+    "en": "Preferred",
+    "ja": "優先",
+    "ko": "우선",
+    "ru": "Предпочтительно"
+  },
+  "优化表": {
+    "en": "Optimize table",
+    "ja": "テーブルを最適化",
+    "ko": "테이블 최적화",
+    "ru": "Оптимизировать таблицу"
+  },
+  "传输层": {
+    "en": "Transport",
+    "ja": "トランスポート",
+    "ko": "전송 계층",
+    "ru": "Транспорт"
+  },
+  "使用主连接凭据": {
+    "en": "Use main connection credentials",
+    "ja": "メイン接続の認証情報を使用",
+    "ko": "기본 연결 자격 증명 사용",
+    "ru": "Использовать учётные данные основного подключения"
+  },
+  "使用侧栏高级视图时，展开“表”分组会自动加载该连接的全部分页，使表名筛选覆盖所有表。表很多时可能需要更长时间。": {
+    "en": "In the advanced sidebar view, expanding the Tables group loads every page for this connection so table-name filtering covers all tables. This can take longer for very large schemas.",
+    "ja": "サイドバーの詳細表示で「テーブル」グループを展開すると、この接続の全ページを自動読み込みし、テーブル名フィルターがすべてのテーブルを対象にします。テーブルが多い場合は時間がかかることがあります。",
+    "ko": "사이드바 고급 보기에서 '테이블' 그룹을 펼치면 이 연결의 모든 페이지를 자동으로 불러와 테이블 이름 필터가 모든 테이블을 대상으로 합니다. 테이블이 많으면 시간이 더 걸릴 수 있습니다.",
+    "ru": "В расширенном виде боковой панели раскрытие группы «Таблицы» загружает все страницы этого подключения, чтобы фильтр по именам таблиц охватывал все таблицы. При большом числе таблиц это может занять больше времени."
+  },
+  "使用浏览器完成 OAuth 授权，回调地址由 Connected App 配置。": {
+    "en": "Complete OAuth in the browser; the callback URL is configured in the Connected App.",
+    "ja": "ブラウザでOAuth認証を完了します。コールバックURLはConnected Appで設定します。",
+    "ko": "브라우저에서 OAuth 인증을 완료합니다. 콜백 URL은 Connected App에 설정되어 있습니다.",
+    "ru": "Завершите OAuth в браузере; URL обратного вызова настраивается в Connected App."
+  },
+  "例如 jdbc:mysql://127.0.0.1:3306/db": {
+    "en": "For example jdbc:mysql://127.0.0.1:3306/db",
+    "ja": "例: jdbc:mysql://127.0.0.1:3306/db",
+    "ko": "예: jdbc:mysql://127.0.0.1:3306/db",
+    "ru": "Например: jdbc:mysql://127.0.0.1:3306/db"
+  },
+  "侧边栏分组的执行权限会被组内连接继承；单个连接上的设置优先。": {
+    "en": "Group execution policies are inherited by member connections; per-connection settings win.",
+    "ja": "サイドバーグループの実行権限は所属接続に継承され、接続ごとの設定が優先されます。",
+    "ko": "사이드바 그룹의 실행 권한은 그룹 내 연결에 상속되며, 연결별 설정이 우선합니다.",
+    "ru": "Права выполнения группы наследуются её подключениями; настройки отдельного подключения важнее."
+  },
+  "保存": {
+    "en": "Save",
+    "ja": "保存",
+    "ko": "저장",
+    "ru": "Сохранить"
+  },
+  "保存修改": {
+    "en": "Save changes",
+    "ja": "変更を保存",
+    "ko": "변경 사항 저장",
+    "ru": "Сохранить изменения"
+  },
+  "保存前建议先测试连接": {
+    "en": "Test the connection before saving.",
+    "ja": "保存前に接続テストを推奨します。",
+    "ko": "저장하기 전에 연결을 테스트하는 것이 좋습니다.",
+    "ru": "Рекомендуется проверить подключение перед сохранением."
+  },
+  "保存失败: {error}": {
+    "en": "Save failed: {error}",
+    "ja": "保存に失敗しました: {error}",
+    "ko": "저장 실패: {error}",
+    "ru": "Не удалось сохранить: {error}"
+  },
+  "保存密码": {
+    "en": "Save password",
+    "ja": "パスワードを保存",
+    "ko": "비밀번호 저장",
+    "ru": "Сохранить пароль"
+  },
+  "保存并应用": {
+    "en": "Save & Apply",
+    "ja": "保存して適用",
+    "ko": "저장 후 적용",
+    "ru": "Сохранить и применить"
+  },
+  "保存当前主机、端口和数据库等非敏感设置，后续可一键切换": {
+    "en": "Save non-sensitive settings such as host, port, and database for one-click switching later.",
+    "ja": "ホスト、ポート、データベースなど機密でない設定を保存し、後でワンクリックで切り替えられます。",
+    "ko": "호스트, 포트, 데이터베이스 등 민감하지 않은 설정을 저장하여 나중에 원클릭으로 전환할 수 있습니다.",
+    "ru": "Сохраните несекретные настройки — хост, порт, базу данных — для переключения одним щелчком."
+  },
+  "保存当前配置为文件…": {
+    "en": "Save Current Profile as File…",
+    "ja": "現在の設定をファイルに保存…",
+    "ko": "현재 설정을 파일로 저장…",
+    "ru": "Сохранить текущий профиль в файл…"
+  },
+  "保存插件权限": {
+    "en": "Save plugin access",
+    "ja": "プラグイン権限を保存",
+    "ko": "플러그인 권한 저장",
+    "ru": "Сохранить доступ плагина"
+  },
+  "保存数据为...": {
+    "en": "Save Data As...",
+    "ja": "データを保存...",
+    "ko": "데이터 저장...",
+    "ru": "Сохранить данные как..."
+  },
+  "保存权限": {
+    "en": "Save Permissions",
+    "ja": "権限を保存",
+    "ko": "권한 저장",
+    "ru": "Сохранить права"
+  },
+  "保存的密码、颜色、分组和配置文件会一并移除。": {
+    "en": "Saved passwords, colors, groups, and profiles will also be removed.",
+    "ja": "保存されたパスワード、色、グループ、プロファイルも削除されます。",
+    "ko": "저장된 비밀번호, 색상, 그룹, 프로필도 함께 제거됩니다.",
+    "ru": "Сохранённые пароли, цвета, группы и профили также будут удалены."
+  },
+  "保存连接": {
+    "en": "Save Connection",
+    "ja": "接続を保存",
+    "ko": "연결 저장",
+    "ru": "Сохранить подключение"
+  },
+  "保存连接配置文件": {
+    "en": "Save Connection Profile",
+    "ja": "接続プロファイルを保存",
+    "ko": "연결 프로필 저장",
+    "ru": "Сохранить профиль подключения"
+  },
+  "保护范围": {
+    "en": "Protection scope",
+    "ja": "保護範囲",
+    "ko": "보호 범위",
+    "ru": "Область защиты"
+  },
+  "保持连接间隔": {
+    "en": "Keepalive interval",
+    "ja": "キープアライブ間隔",
+    "ko": "연결 유지 간격",
+    "ru": "Интервал keepalive"
+  },
+  "保持连接间隔（秒）": {
+    "en": "Keepalive interval (seconds)",
+    "ja": "キープアライブ間隔（秒）",
+    "ko": "연결 유지 간격(초)",
+    "ru": "Интервал keepalive (с)"
+  },
+  "保留条数": {
+    "en": "Retention",
+    "ja": "保持件数",
+    "ko": "보관 개수",
+    "ru": "Хранить записей"
+  },
+  "保留条数已更新": {
+    "en": "Retention updated",
+    "ja": "保持件数を更新しました",
+    "ko": "보관 개수가 업데이트되었습니다",
+    "ru": "Лимит хранения обновлён"
+  },
+  "信息": {
+    "en": "Info",
+    "ja": "情報",
+    "ko": "정보",
+    "ru": "Информация"
+  },
+  "修改侧边栏中的组名": {
+    "en": "Change the group name in the sidebar.",
+    "ja": "サイドバーのグループ名を変更します。",
+    "ko": "사이드바의 그룹 이름을 변경합니다.",
+    "ru": "Измените имя группы на боковой панели."
+  },
+  "修改密码": {
+    "en": "Change password",
+    "ja": "パスワードを変更",
+    "ko": "비밀번호 변경",
+    "ru": "Изменить пароль"
+  },
+  "修改日期": {
+    "en": "Updated at",
+    "ja": "更新日時",
+    "ko": "수정 일시",
+    "ru": "Обновлено"
+  },
+  "修改表名": {
+    "en": "Change the table name.",
+    "ja": "テーブル名を変更します。",
+    "ko": "테이블 이름을 변경합니다.",
+    "ru": "Измените имя таблицы."
+  },
+  "停止并报错": {
+    "en": "Stop and report error",
+    "ja": "停止してエラー",
+    "ko": "중지하고 오류 보고",
+    "ru": "Остановить с ошибкой"
+  },
+  "停止查询": {
+    "en": "Stop Query",
+    "ja": "クエリを停止",
+    "ko": "쿼리 중지",
+    "ru": "Остановить запрос"
+  },
+  "允许": {
+    "en": "Allow",
+    "ja": "許可",
+    "ko": "허용",
+    "ru": "Разрешить"
+  },
+  "允许 MCP 调用 {tool}？": {
+    "en": "Allow MCP call {tool}?",
+    "ja": "MCP 呼び出し {tool} を許可しますか？",
+    "ko": "MCP 호출 {tool}을(를) 허용할까요?",
+    "ru": "Разрешить вызов MCP {tool}?"
+  },
+  "允许 Salesforce 写入": {
+    "en": "Allow Salesforce writes",
+    "ja": "Salesforce への書き込みを許可",
+    "ko": "Salesforce 쓰기 허용",
+    "ru": "Разрешить запись в Salesforce"
+  },
+  "允许 exec 通道代理": {
+    "en": "Allow exec-channel proxy",
+    "ja": "execチャネルプロキシを許可",
+    "ko": "exec 채널 프록시 허용",
+    "ru": "Разрешить прокси через exec-канал"
+  },
+  "允许外部访问": {
+    "en": "Allow external access",
+    "ja": "外部アクセスを許可",
+    "ko": "외부 접근 허용",
+    "ru": "Разрешить внешний доступ"
+  },
+  "允许执行": {
+    "en": "Run",
+    "ja": "実行を許可",
+    "ko": "실행 허용",
+    "ru": "Выполнить"
+  },
+  "允许执行这段高风险 SQL？": {
+    "en": "Run this high-risk SQL?",
+    "ja": "この高リスク SQL を実行しますか？",
+    "ko": "이 고위험 SQL을 실행할까요?",
+    "ru": "Выполнить этот опасный SQL?"
+  },
+  "允许无效 TLS 证书": {
+    "en": "Allow invalid TLS certificates",
+    "ja": "無効なTLS証明書を許可",
+    "ko": "잘못된 TLS 인증서 허용",
+    "ru": "Разрешить недействительные сертификаты TLS"
+  },
+  "允许的 Host（逗号分隔）": {
+    "en": "Allowed Hosts (comma-separated)",
+    "ja": "許可する Host（カンマ区切り）",
+    "ko": "허용할 Host(쉼표로 구분)",
+    "ru": "Разрешённые Host (через запятую)"
+  },
+  "允许的 Origin（逗号分隔）": {
+    "en": "Allowed Origins (comma-separated)",
+    "ja": "許可する Origin（カンマ区切り）",
+    "ko": "허용할 Origin(쉼표로 구분)",
+    "ru": "Разрешённые Origin (через запятую)"
+  },
+  "允许继续授权 (WITH GRANT OPTION)": {
+    "en": "Allow granting onward (WITH GRANT OPTION)",
+    "ja": "再付与を許可 (WITH GRANT OPTION)",
+    "ko": "재부여 허용 (WITH GRANT OPTION)",
+    "ru": "Разрешить передачу прав (WITH GRANT OPTION)"
+  },
+  "允许转授权": {
+    "en": "Allow grant option",
+    "ja": "再付与を許可",
+    "ko": "재부여 허용",
+    "ru": "Разрешить передачу прав"
+  },
+  "允许远程访问": {
+    "en": "Allow Remote Access",
+    "ja": "リモートアクセスを許可",
+    "ko": "원격 액세스 허용",
+    "ru": "Разрешить удалённый доступ"
+  },
+  "先打开一张表": {
+    "en": "Open a table first.",
+    "ja": "先にテーブルを開いてください。",
+    "ko": "먼저 테이블을 여세요.",
+    "ru": "Сначала откройте таблицу."
+  },
+  "全局": {
+    "en": "Global",
+    "ja": "グローバル",
+    "ko": "전역",
+    "ru": "Глобально"
+  },
+  "全局 (*.*)": {
+    "en": "Global (*.*)",
+    "ja": "グローバル (*.*)",
+    "ko": "전역 (*.*)",
+    "ru": "Глобально (*.*)"
+  },
+  "全局上限：只读只允许查询；数据读写允许普通写入；完全访问允许 DDL 和高风险操作。": {
+    "en": "Global ceiling: Read-only allows queries; Read/Write allows ordinary writes; Full access allows DDL and high-risk operations.",
+    "ja": "全体の上限: 読み取り専用はクエリのみ、データ読み書きは通常の書き込みを許可、完全アクセスは DDL と高リスク操作を許可します。",
+    "ko": "전역 상한: 읽기 전용은 쿼리만, 데이터 읽기/쓰기는 일반 쓰기를 허용하며, 전체 액세스는 DDL과 고위험 작업을 허용합니다.",
+    "ru": "Глобальный предел: «Только чтение» разрешает запросы; «Чтение и запись» — обычные записи; «Полный доступ» — DDL и рискованные операции."
+  },
+  "全局查询超时（秒）": {
+    "en": "Global query timeout (seconds)",
+    "ja": "グローバルクエリタイムアウト（秒）",
+    "ko": "전역 쿼리 시간 초과(초)",
+    "ru": "Глобальный тайм-аут запроса (с)"
+  },
+  "全局模式是上限；个别连接或数据库可能更严格。": {
+    "en": "The global mode is a ceiling; individual connections or databases may be stricter.",
+    "ja": "グローバルモードは上限です。接続やデータベースごとにさらに厳しく設定される場合があります。",
+    "ko": "전역 모드는 상한이며, 개별 연결이나 데이터베이스는 더 엄격할 수 있습니다.",
+    "ru": "Глобальный режим — это верхний предел; отдельные подключения или базы могут быть строже."
+  },
+  "全局连接超时和查询超时；单个连接可以覆盖这些值。": {
+    "en": "Global connect and query timeouts; individual connections can override them.",
+    "ja": "グローバル接続・クエリタイムアウト。接続ごとに上書きできます。",
+    "ko": "전역 연결 및 쿼리 시간 초과입니다. 개별 연결에서 재정의할 수 있습니다.",
+    "ru": "Глобальные тайм-ауты подключения и запроса; отдельные подключения могут их переопределить."
+  },
+  "全局连接超时（秒）": {
+    "en": "Global connect timeout (seconds)",
+    "ja": "グローバル接続タイムアウト（秒）",
+    "ko": "전역 연결 시간 초과(초)",
+    "ru": "Глобальный тайм-аут подключения (с)"
+  },
+  "全局默认可在 设置 → 连接 中修改。": {
+    "en": "The global default can be changed in Settings → Connections.",
+    "ja": "グローバル既定値は 設定 → 接続 で変更できます。",
+    "ko": "전역 기본값은 설정 → 연결에서 변경할 수 있습니다.",
+    "ru": "Глобальное значение по умолчанию меняется в Настройки → Подключения."
+  },
+  "全选": {
+    "en": "Select all",
+    "ja": "すべて選択",
+    "ko": "모두 선택",
+    "ru": "Выбрать все"
+  },
+  "全部关闭": {
+    "en": "Close All",
+    "ja": "すべて閉じる",
+    "ko": "모두 닫기",
+    "ru": "Закрыть все"
+  },
+  "全部展开": {
+    "en": "Expand All",
+    "ja": "すべて展開",
+    "ko": "모두 펼치기",
+    "ru": "Развернуть все"
+  },
+  "全部工具": {
+    "en": "All tools",
+    "ja": "すべてのツール",
+    "ko": "모든 도구",
+    "ru": "Все инструменты"
+  },
+  "全部折叠": {
+    "en": "Collapse All",
+    "ja": "すべて折りたたむ",
+    "ko": "모두 접기",
+    "ru": "Свернуть все"
+  },
+  "全部数据库": {
+    "en": "All databases",
+    "ja": "すべてのデータベース",
+    "ko": "모든 데이터베이스",
+    "ru": "Все базы данных"
+  },
+  "全部显示": {
+    "en": "Show All",
+    "ja": "すべて表示",
+    "ko": "모두 표시",
+    "ru": "Показать все"
+  },
+  "全部表": {
+    "en": "All tables",
+    "ja": "すべてのテーブル",
+    "ko": "모든 테이블",
+    "ru": "Все таблицы"
+  },
+  "全部跳过": {
+    "en": "Skip all",
+    "ja": "すべてスキップ",
+    "ko": "모두 건너뛰기",
+    "ru": "Пропустить все"
+  },
+  "全部页": {
+    "en": "All Pages",
+    "ja": "すべてのページ",
+    "ko": "모든 페이지",
+    "ru": "Все страницы"
+  },
+  "共 {total} 条记录，显示最近 {shown} 条。": {
+    "en": "{total} records total, showing the latest {shown}.",
+    "ja": "全 {total} 件、最新 {shown} 件を表示。",
+    "ko": "총 {total}건 중 최근 {shown}건 표시.",
+    "ru": "Всего записей: {total}, показаны последние {shown}."
+  },
+  "共 {} 行": {
+    "en": "{} rows total",
+    "ja": "合計 {} 行",
+    "ko": "총 {}개 행",
+    "ru": "Всего строк: {}"
+  },
+  "共享…": {
+    "en": "Share…",
+    "ja": "共有…",
+    "ko": "공유…",
+    "ru": "Поделиться…"
+  },
+  "关于": {
+    "en": "About",
+    "ja": "このアプリについて",
+    "ko": "정보",
+    "ru": "О программе"
+  },
+  "关系型数据库": {
+    "en": "Relational Databases",
+    "ja": "リレーショナルデータベース",
+    "ko": "관계형 데이터베이스",
+    "ru": "Реляционные базы данных"
+  },
+  "关闭": {
+    "en": "Close",
+    "ja": "閉じる",
+    "ko": "닫기",
+    "ru": "Закрыть"
+  },
+  "关闭其他选项卡": {
+    "en": "Close Other Tabs",
+    "ja": "他のタブを閉じる",
+    "ko": "다른 탭 닫기",
+    "ru": "Закрыть другие вкладки"
+  },
+  "关闭右侧的选项卡": {
+    "en": "Close Tabs to the Right",
+    "ja": "右側のタブを閉じる",
+    "ko": "오른쪽 탭 닫기",
+    "ru": "Закрыть вкладки справа"
+  },
+  "关闭所有连接": {
+    "en": "Close All Connections",
+    "ja": "すべての接続を閉じる",
+    "ko": "모든 연결 닫기",
+    "ru": "Закрыть все подключения"
+  },
+  "关闭数据库": {
+    "en": "Close Database",
+    "ja": "データベースを閉じる",
+    "ko": "데이터베이스 닫기",
+    "ru": "Закрыть базу данных"
+  },
+  "关闭标签页": {
+    "en": "Close Tab",
+    "ja": "タブを閉じる",
+    "ko": "탭 닫기",
+    "ru": "Закрыть вкладку"
+  },
+  "关闭连通性检查": {
+    "en": "Disable connectivity check",
+    "ja": "接続チェックを無効化",
+    "ko": "연결 검사 비활성화",
+    "ru": "Отключить проверку подключения"
+  },
+  "兼容模式": {
+    "en": "Compatibility mode",
+    "ja": "互換モード",
+    "ko": "호환 모드",
+    "ru": "Режим совместимости"
+  },
+  "内置主题": {
+    "en": "Built-in Theme",
+    "ja": "組み込みテーマ",
+    "ko": "기본 제공 테마",
+    "ru": "Встроенная тема"
+  },
+  "内置驱动": {
+    "en": "Built-in driver",
+    "ja": "内蔵ドライバー",
+    "ko": "내장 드라이버",
+    "ru": "Встроенный драйвер"
+  },
+  "再选一张表看看": {
+    "en": "Pick another table to explore.",
+    "ja": "別のテーブルを選んでみてください。",
+    "ko": "다른 테이블을 선택해 보세요.",
+    "ru": "Выберите другую таблицу."
+  },
+  "写": {
+    "en": "Write",
+    "ja": "書き込み",
+    "ko": "쓰기",
+    "ru": "Запись"
+  },
+  "写 SQL…": {
+    "en": "Write SQL…",
+    "ja": "SQL を入力…",
+    "ko": "SQL 입력…",
+    "ru": "Напишите SQL…"
+  },
+  "写入超时（秒）": {
+    "en": "Write timeout (seconds)",
+    "ja": "書き込みタイムアウト（秒）",
+    "ko": "쓰기 시간 초과(초)",
+    "ru": "Тайм-аут записи (с)"
+  },
+  "冻结列": {
+    "en": "Freeze Column",
+    "ja": "列を固定",
+    "ko": "열 고정",
+    "ru": "Закрепить столбец"
+  },
+  "准备导入…": {
+    "en": "Preparing import…",
+    "ja": "インポートを準備中…",
+    "ko": "가져오기 준비 중…",
+    "ru": "Подготовка импорта…"
+  },
+  "出错的行会单独重试并记录，其余行继续导入；逐行写入会较慢。": {
+    "en": "Failed rows are retried and logged individually while the rest continue; row-by-row writes are slower.",
+    "ja": "失敗した行は個別に再試行・記録され、残りは続行します。1行ずつ書き込むため遅くなります。",
+    "ko": "실패한 행은 개별적으로 재시도 및 기록되고 나머지는 계속 진행됩니다. 행별 쓰기로 인해 느려집니다.",
+    "ru": "Неудачные строки повторяются и записываются отдельно, остальные продолжаются; построчная запись медленнее."
+  },
+  "分区": {
+    "en": "Partition",
+    "ja": "パーティション",
+    "ko": "파티션",
+    "ru": "Раздел"
+  },
+  "分析表": {
+    "en": "Analyze table",
+    "ja": "テーブルを分析",
+    "ko": "테이블 분석",
+    "ru": "Анализировать таблицу"
+  },
+  "分组权限": {
+    "en": "Group permissions",
+    "ja": "グループ権限",
+    "ko": "그룹 권한",
+    "ru": "Права групп"
+  },
+  "分隔文本": {
+    "en": "Delimited text",
+    "ja": "区切りテキスト",
+    "ko": "구분 텍스트",
+    "ru": "Текст с разделителями"
+  },
+  "分隔符": {
+    "en": "Delimiter",
+    "ja": "区切り文字",
+    "ko": "구분자",
+    "ru": "Разделитель"
+  },
+  "分页大小": {
+    "en": "Page size",
+    "ja": "ページサイズ",
+    "ko": "페이지 크기",
+    "ru": "Размер страницы"
+  },
+  "切换连接配置文件": {
+    "en": "Switch Connection Profile",
+    "ja": "接続プロファイルを切り替え",
+    "ko": "연결 프로필 전환",
+    "ru": "Переключить профиль подключения"
+  },
+  "切换配置失败: {message}": {
+    "en": "Failed to switch profile: {message}",
+    "ja": "プロファイルの切り替えに失敗しました: {message}",
+    "ko": "프로필 전환 실패: {message}",
+    "ru": "Не удалось переключить профиль: {message}"
+  },
+  "列不存在": {
+    "en": "Column does not exist.",
+    "ja": "列が存在しません。",
+    "ko": "열이 존재하지 않습니다.",
+    "ru": "Столбец не существует."
+  },
+  "列数": {
+    "en": "Columns",
+    "ja": "列数",
+    "ko": "열 수",
+    "ru": "Столбцы"
+  },
+  "创建 BI 工作区…": {
+    "en": "Create BI Workspace…",
+    "ja": "BI ワークスペースを作成…",
+    "ko": "BI 작업 공간 만들기…",
+    "ru": "Создать рабочее пространство BI…"
+  },
+  "创建日期": {
+    "en": "Created at",
+    "ja": "作成日時",
+    "ko": "생성 일시",
+    "ru": "Создано"
+  },
+  "初始化脚本": {
+    "en": "Init script",
+    "ja": "初期化スクリプト",
+    "ko": "초기화 스크립트",
+    "ru": "Скрипт инициализации"
+  },
+  "删除": {
+    "en": "Remove",
+    "ja": "削除",
+    "ko": "삭제",
+    "ru": "Удалить"
+  },
+  "删除当前配置文件": {
+    "en": "Delete Current Profile",
+    "ja": "現在のプロファイルを削除",
+    "ko": "현재 프로필 삭제",
+    "ru": "Удалить текущий профиль"
+  },
+  "删除数据库": {
+    "en": "Drop Database",
+    "ja": "データベースを削除",
+    "ko": "데이터베이스 삭제",
+    "ru": "Удалить базу данных"
+  },
+  "删除数据库「{database}」？": {
+    "en": "Delete database \"{database}\"?",
+    "ja": "データベース「{database}」を削除しますか？",
+    "ko": "데이터베이스 \"{database}\"을(를) 삭제할까요?",
+    "ru": "Удалить базу данных «{database}»?"
+  },
+  "删除数据库失败: {message}": {
+    "en": "Failed to delete database: {message}",
+    "ja": "データベースの削除に失敗しました: {message}",
+    "ko": "데이터베이스 삭제 실패: {message}",
+    "ru": "Не удалось удалить базу данных: {message}"
+  },
+  "删除用户": {
+    "en": "Delete user",
+    "ja": "ユーザーを削除",
+    "ko": "사용자 삭제",
+    "ru": "Удалить пользователя"
+  },
+  "删除组": {
+    "en": "Delete Group",
+    "ja": "グループを削除",
+    "ko": "그룹 삭제",
+    "ru": "Удалить группу"
+  },
+  "删除组…": {
+    "en": "Delete Group…",
+    "ja": "グループを削除…",
+    "ko": "그룹 삭제…",
+    "ru": "Удалить группу…"
+  },
+  "删除组「{name}」？": {
+    "en": "Delete group \"{name}\"?",
+    "ja": "グループ「{name}」を削除しますか？",
+    "ko": "그룹 \"{name}\"을(를) 삭제할까요?",
+    "ru": "Удалить группу «{name}»?"
+  },
+  "删除表": {
+    "en": "Drop Table",
+    "ja": "テーブルを削除",
+    "ko": "테이블 삭제",
+    "ru": "Удалить таблицу"
+  },
+  "删除表「{table}」？": {
+    "en": "Delete table \"{table}\"?",
+    "ja": "テーブル「{table}」を削除しますか？",
+    "ko": "테이블 \"{table}\"을(를) 삭제할까요?",
+    "ru": "Удалить таблицу «{table}»?"
+  },
+  "删除表失败: {message}": {
+    "en": "Failed to delete table: {message}",
+    "ja": "テーブルの削除に失敗しました: {message}",
+    "ko": "테이블 삭제 실패: {message}",
+    "ru": "Не удалось удалить таблицу: {message}"
+  },
+  "删除记录": {
+    "en": "Delete record",
+    "ja": "記録を削除",
+    "ko": "기록 삭제",
+    "ru": "Удалить запись"
+  },
+  "删除记录...": {
+    "en": "Delete record",
+    "ja": "記録を削除",
+    "ko": "기록 삭제",
+    "ru": "Удалить запись"
+  },
+  "删除连接": {
+    "en": "Delete Connection",
+    "ja": "接続を削除",
+    "ko": "연결 삭제",
+    "ru": "Удалить подключение"
+  },
+  "删除连接「{name}」？": {
+    "en": "Delete connection \"{name}\"?",
+    "ja": "接続「{name}」を削除しますか？",
+    "ko": "연결 \"{name}\"을(를) 삭제할까요?",
+    "ru": "Удалить подключение «{name}»?"
+  },
+  "删除连接失败: {message}": {
+    "en": "Failed to delete connection: {message}",
+    "ja": "接続の削除に失敗しました: {message}",
+    "ko": "연결 삭제 실패: {message}",
+    "ru": "Не удалось удалить подключение: {message}"
+  },
+  "删除选中行": {
+    "en": "Delete Selected Rows",
+    "ja": "選択した行を削除",
+    "ko": "선택한 행 삭제",
+    "ru": "Удалить выбранные строки"
+  },
+  "制表符分隔值（字段名称和数据）": {
+    "en": "Tab-separated values (names and data)",
+    "ja": "タブ区切り（フィールド名とデータ）",
+    "ko": "탭 구분 값(필드 이름 및 데이터)",
+    "ru": "Значения через табуляцию (имена и данные)"
+  },
+  "制表符分隔值（字段名称）": {
+    "en": "Tab-separated values (names)",
+    "ja": "タブ区切り（フィールド名）",
+    "ko": "탭 구분 값(필드 이름)",
+    "ru": "Значения через табуляцию (имена)"
+  },
+  "制表符分隔值（数据）": {
+    "en": "Tab-separated values (data)",
+    "ja": "タブ区切り（データ）",
+    "ko": "탭 구분 값(데이터)",
+    "ru": "Значения через табуляцию (данные)"
+  },
+  "刷新": {
+    "en": "Refresh",
+    "ja": "更新",
+    "ko": "새로 고침",
+    "ru": "Обновить"
+  },
+  "刷新连接": {
+    "en": "Refresh connections",
+    "ja": "接続を更新",
+    "ko": "연결 새로고침",
+    "ru": "Обновить подключения"
+  },
+  "刷新驱动列表": {
+    "en": "Refresh driver list",
+    "ja": "ドライバーリストを更新",
+    "ko": "드라이버 목록 새로 고침",
+    "ru": "Обновить список драйверов"
+  },
+  "前 {count} 行": {
+    "en": "First {count} rows",
+    "ja": "先頭 {count} 行",
+    "ko": "처음 {count} 행",
+    "ru": "Первые {count} строк"
+  },
+  "剪贴板没有文本": {
+    "en": "Clipboard has no text.",
+    "ja": "クリップボードにテキストがありません。",
+    "ko": "클립보드에 텍스트가 없습니다.",
+    "ru": "В буфере обмена нет текста."
+  },
+  "剪贴板里没有可导入的内容": {
+    "en": "Clipboard has nothing to import.",
+    "ja": "クリップボードにインポートできる内容がありません。",
+    "ko": "클립보드에 가져올 내용이 없습니다.",
+    "ru": "В буфере обмена нет данных для импорта."
+  },
+  "加密密钥": {
+    "en": "Encryption Key",
+    "ja": "暗号化キー",
+    "ko": "암호화 키",
+    "ru": "Ключ шифрования"
+  },
+  "包含 {count} 个连接。": {
+    "en": "{count} connections",
+    "ja": "{count} 個の接続",
+    "ko": "연결 {count}개",
+    "ru": "Подключений: {count}"
+  },
+  "包含: {}": {
+    "en": "Includes: {}",
+    "ja": "含む: {}",
+    "ko": "포함: {}",
+    "ru": "Включает: {}"
+  },
+  "升序": {
+    "en": "Ascending",
+    "ja": "昇順",
+    "ko": "오름차순",
+    "ru": "По возрастанию"
+  },
+  "协议版本": {
+    "en": "Protocol version",
+    "ja": "プロトコルバージョン",
+    "ko": "프로토콜 버전",
+    "ru": "Версия протокола"
+  },
+  "单机": {
+    "en": "Standalone",
+    "ja": "スタンドアロン",
+    "ko": "단일 서버",
+    "ru": "Автономный"
+  },
+  "单独设置凭据": {
+    "en": "Set credentials separately",
+    "ja": "認証情報を個別に設定",
+    "ko": "자격 증명 별도 설정",
+    "ru": "Задать учётные данные отдельно"
+  },
+  "卸载": {
+    "en": "Uninstall",
+    "ja": "アンインストール",
+    "ko": "제거",
+    "ru": "Удалить"
+  },
+  "原生（PostgreSQL 兼容）": {
+    "en": "Native (PostgreSQL compatible)",
+    "ja": "ネイティブ（PostgreSQL 互換）",
+    "ko": "네이티브(PostgreSQL 호환)",
+    "ru": "Собственный (совместим с PostgreSQL)"
+  },
+  "双击数据库类型或点击「下一步」继续。": {
+    "en": "Double-click a database type or click Next to continue.",
+    "ja": "データベースの種類をダブルクリックするか、「次へ」をクリックしてください。",
+    "ko": "데이터베이스 유형을 두 번 클릭하거나 \"다음\"을 클릭하세요.",
+    "ru": "Дважды щёлкните тип базы данных или нажмите «Далее»."
+  },
+  "取消": {
+    "en": "Cancel",
+    "ja": "キャンセル",
+    "ko": "취소",
+    "ru": "Отмена"
+  },
+  "取消星标": {
+    "en": "Remove Star",
+    "ja": "スターを解除",
+    "ko": "별표 해제",
+    "ru": "Убрать из избранного"
+  },
+  "只读": {
+    "en": "Read-only",
+    "ja": "読み取り専用",
+    "ko": "읽기 전용",
+    "ru": "Только чтение"
+  },
+  "只读模式": {
+    "en": "Read-only mode",
+    "ja": "読み取り専用モード",
+    "ko": "읽기 전용 모드",
+    "ru": "Режим только для чтения"
+  },
+  "只读连接": {
+    "en": "Read-only connection",
+    "ja": "読み取り専用接続",
+    "ko": "읽기 전용 연결",
+    "ru": "Подключение только для чтения"
+  },
+  "可以保留当前类型，也可以更换数据库类型。": {
+    "en": "Keep the current type or choose a different database type.",
+    "ja": "現在の種類を維持するか、別のデータベース種類に変更できます。",
+    "ko": "현재 유형을 유지하거나 다른 데이터베이스 유형을 선택할 수 있습니다.",
+    "ru": "Оставьте текущий тип или выберите другой тип базы данных."
+  },
+  "可在高级页配置 Prometheus 指标、分页大小、TLS 证书校验和 r-nacos 扩展。": {
+    "en": "Configure Prometheus metrics, page size, TLS certificate verification, and r-nacos extensions on the advanced page.",
+    "ja": "詳細ページで Prometheus メトリクス、ページサイズ、TLS 証明書検証、r-nacos 拡張を設定できます。",
+    "ko": "고급 페이지에서 Prometheus 지표, 페이지 크기, TLS 인증서 확인 및 r-nacos 확장을 구성할 수 있습니다.",
+    "ru": "На вкладке «Дополнительно» можно настроить метрики Prometheus, размер страницы, проверку TLS-сертификата и расширения r-nacos."
+  },
+  "可安装 {}": {
+    "en": "Available: {}",
+    "ja": "インストール可能: {}",
+    "ko": "설치 가능: {}",
+    "ru": "Доступно: {}"
+  },
+  "可用": {
+    "en": "Available",
+    "ja": "利用可能",
+    "ko": "사용 가능",
+    "ru": "Доступно"
+  },
+  "可空": {
+    "en": "Nullable",
+    "ja": "NULL 可",
+    "ko": "Null 허용",
+    "ru": "Допускает NULL"
+  },
+  "可选": {
+    "en": "Optional",
+    "ja": "任意",
+    "ko": "선택",
+    "ru": "Необязательно"
+  },
+  "名称": {
+    "en": "Name",
+    "ja": "名前",
+    "ko": "이름",
+    "ru": "Имя"
+  },
+  "名称不能为空": {
+    "en": "Name cannot be empty.",
+    "ja": "名前は必須です。",
+    "ko": "이름은 비워 둘 수 없습니다.",
+    "ru": "Имя не может быть пустым."
+  },
+  "否": {
+    "en": "No",
+    "ja": "いいえ",
+    "ko": "아니요",
+    "ru": "Нет"
+  },
+  "启动参数为 --mcp-stdio；客户端会以 stdio 传输运行这个可执行文件。": {
+    "en": "The launch argument is --mcp-stdio; clients run this executable over the stdio transport.",
+    "ja": "起動引数は --mcp-stdio です。クライアントはこの実行ファイルを stdio トランスポートで起動します。",
+    "ko": "실행 인수는 --mcp-stdio입니다. 클라이언트는 이 실행 파일을 stdio 전송으로 실행합니다.",
+    "ru": "Аргумент запуска — --mcp-stdio; клиенты запускают этот исполняемый файл через транспорт stdio."
+  },
+  "启用": {
+    "en": "Enable",
+    "ja": "有効化",
+    "ko": "활성화",
+    "ru": "Включить"
+  },
+  "启用 HTTP 服务": {
+    "en": "Enable HTTP Service",
+    "ja": "HTTP サービスを有効にする",
+    "ko": "HTTP 서비스 사용",
+    "ru": "Включить HTTP-сервис"
+  },
+  "启用 Retry Writes": {
+    "en": "Enable Retry Writes",
+    "ja": "Retry Writesを有効化",
+    "ko": "Retry Writes 사용",
+    "ru": "Включить Retry Writes"
+  },
+  "启用 TLS": {
+    "en": "Enable TLS",
+    "ja": "TLSを有効化",
+    "ko": "TLS 사용",
+    "ru": "Включить TLS"
+  },
+  "启用 TLS/SSL": {
+    "en": "Enable TLS/SSL",
+    "ja": "TLS/SSL を有効にする",
+    "ko": "TLS/SSL 사용",
+    "ru": "Включить TLS/SSL"
+  },
+  "启用后可选择保护全部数据库或指定数据库。": {
+    "en": "When enabled, choose whether to protect all databases or selected databases.",
+    "ja": "有効にすると、すべてのデータベースを保護するか、指定したデータベースを保護するかを選択できます。",
+    "ko": "사용하면 모든 데이터베이스를 보호할지 지정된 데이터베이스를 보호할지 선택할 수 있습니다.",
+    "ru": "После включения можно выбрать защиту всех или отдельных баз данных."
+  },
+  "启用并保存 HTTP 服务后生成配置。": {
+    "en": "Enable and save the HTTP service to generate a configuration.",
+    "ja": "HTTP サービスを有効にして保存すると設定が生成されます。",
+    "ko": "HTTP 서비스를 활성화하고 저장하면 구성이 생성됩니다.",
+    "ru": "Включите и сохраните HTTP-службу, чтобы создать конфигурацию."
+  },
+  "启用生产环境保护": {
+    "en": "Enable production protection",
+    "ja": "本番環境保護を有効化",
+    "ko": "프로덕션 보호 사용",
+    "ru": "Включить защиту продакшена"
+  },
+  "启用管理接口": {
+    "en": "Enable management API",
+    "ja": "管理APIを有効化",
+    "ko": "관리 API 사용",
+    "ru": "Включить API управления"
+  },
+  "命令": {
+    "en": "Command",
+    "ja": "コマンド",
+    "ko": "명령",
+    "ru": "Команда"
+  },
+  "命令列界面": {
+    "en": "Command Line Interface",
+    "ja": "コマンドラインインターフェース",
+    "ko": "명령줄 인터페이스",
+    "ru": "Интерфейс командной строки"
+  },
+  "命令监控": {
+    "en": "Command Monitor",
+    "ja": "コマンドモニター",
+    "ko": "명령 모니터",
+    "ru": "Монитор команд"
+  },
+  "命令行": {
+    "en": "Command line",
+    "ja": "コマンドライン",
+    "ko": "명령줄",
+    "ru": "Командная строка"
+  },
+  "命令路径": {
+    "en": "Command path",
+    "ja": "コマンドパス",
+    "ko": "명령 경로",
+    "ru": "Путь к команде"
+  },
+  "命名空间": {
+    "en": "Namespace",
+    "ja": "名前空間",
+    "ko": "네임스페이스",
+    "ru": "Пространство имён"
+  },
+  "哨兵": {
+    "en": "Sentinel",
+    "ja": "センチネル",
+    "ko": "센티널",
+    "ru": "Sentinel"
+  },
+  "哨兵主节点名": {
+    "en": "Sentinel master name",
+    "ja": "センチネルマスター名",
+    "ko": "센티널 마스터 이름",
+    "ru": "Имя мастера Sentinel"
+  },
+  "哨兵使用 TLS": {
+    "en": "Sentinel uses TLS",
+    "ja": "センチネルでTLSを使用",
+    "ko": "센티널에서 TLS 사용",
+    "ru": "Sentinel использует TLS"
+  },
+  "哨兵密码": {
+    "en": "Sentinel password",
+    "ja": "センチネルパスワード",
+    "ko": "센티널 비밀번호",
+    "ru": "Пароль Sentinel"
+  },
+  "哨兵用户名": {
+    "en": "Sentinel username",
+    "ja": "センチネルユーザー名",
+    "ko": "센티널 사용자 이름",
+    "ru": "Имя пользователя Sentinel"
+  },
+  "哨兵节点": {
+    "en": "Sentinel nodes",
+    "ja": "センチネルノード",
+    "ko": "센티널 노드",
+    "ru": "Узлы Sentinel"
+  },
+  "回看窗口": {
+    "en": "Lookback window",
+    "ja": "ルックバック期間",
+    "ko": "조회 기간",
+    "ru": "Окно ретроспективы"
+  },
+  "国产数据库": {
+    "en": "Domestic Databases",
+    "ja": "国産データベース",
+    "ko": "국산 데이터베이스",
+    "ru": "Локальные базы данных"
+  },
+  "图谱/向量": {
+    "en": "Graph / Vector",
+    "ja": "グラフ/ベクトル",
+    "ko": "그래프/벡터",
+    "ru": "Графы / векторы"
+  },
+  "在 JSON 中编辑": {
+    "en": "Edit as JSON",
+    "ja": "JSON で編集",
+    "ko": "JSON으로 편집",
+    "ru": "Изменить как JSON"
+  },
+  "在 {} 输入设备码 {}，等待授权…": {
+    "en": "Enter device code {} at {}, waiting for authorization…",
+    "ja": "{} でデバイスコード {} を入力し、認証を待っています…",
+    "ko": "{}에서 기기 코드 {}를 입력하고 인증을 기다리는 중…",
+    "ru": "Введите код устройства {} на {} и дождитесь авторизации…"
+  },
+  "在侧栏中显示当前连接的用户与权限入口。": {
+    "en": "Show the users and privileges entry for this connection in the sidebar.",
+    "ja": "サイドバーにこの接続のユーザーと権限の入口を表示します。",
+    "ko": "사이드바에 이 연결의 사용자 및 권한 항목을 표시합니다.",
+    "ru": "Показывать в боковой панели раздел пользователей и прав для этого подключения."
+  },
+  "在侧边栏中显示当前连接的原生作业入口。": {
+    "en": "Show the current connection's native jobs entry in the sidebar.",
+    "ja": "サイドバーに現在の接続のネイティブジョブ入口を表示します。",
+    "ko": "사이드바에 현재 연결의 네이티브 작업 항목을 표시합니다.",
+    "ru": "Показывать в боковой панели вход в собственные задания текущего подключения."
+  },
+  "在侧边栏中显示当前连接的数据库链接（DB Link）入口。": {
+    "en": "Show the current connection's database links (DB Link) entry in the sidebar.",
+    "ja": "サイドバーに現在の接続のデータベースリンク（DB Link）入口を表示します。",
+    "ko": "사이드바에 현재 연결의 데이터베이스 링크(DB Link) 항목을 표시합니다.",
+    "ru": "Показывать в боковой панели вход в ссылки баз данных (DB Link) текущего подключения."
+  },
+  "在单元格编辑器中编辑": {
+    "en": "Edit in Cell Editor",
+    "ja": "セルエディタで編集",
+    "ko": "셀 편집기에서 편집",
+    "ru": "Редактировать в редакторе ячеек"
+  },
+  "在导航窗格中显示": {
+    "en": "Show in Navigation Pane",
+    "ja": "ナビゲーションウィンドウに表示",
+    "ko": "탐색 창에 표시",
+    "ru": "Показать в панели навигации"
+  },
+  "在数据库中查找": {
+    "en": "Search Database",
+    "ja": "データベース検索",
+    "ko": "데이터베이스 검색",
+    "ru": "Поиск по базе данных"
+  },
+  "在数据库中查找…": {
+    "en": "Search Database",
+    "ja": "データベース検索",
+    "ko": "데이터베이스 검색",
+    "ru": "Поиск по базе данных"
+  },
+  "在浏览器中授权": {
+    "en": "Authorize in browser",
+    "ja": "ブラウザで認証",
+    "ko": "브라우저에서 인증",
+    "ru": "Авторизоваться в браузере"
+  },
+  "在补全列表中上移。": {
+    "en": "Move up in the completion list.",
+    "ja": "補完リストを上へ移動します。",
+    "ko": "자동 완성 목록에서 위로 이동합니다.",
+    "ru": "Переместиться вверх по списку автодополнения."
+  },
+  "在补全列表中下移。": {
+    "en": "Move down in the completion list.",
+    "ja": "補完リストを下へ移動します。",
+    "ko": "자동 완성 목록에서 아래로 이동합니다.",
+    "ru": "Переместиться вниз по списку автодополнения."
+  },
+  "在连接、库和模式行显示 PROD，固定到顶部时也保留标记。": {
+    "en": "Show PROD on connection, database and schema rows; the badge is kept when the row is pinned to the top.",
+    "ja": "接続・データベース・スキーマ行にPRODを表示し、上部固定時もマークを保持します。",
+    "ko": "연결, 데이터베이스 및 스키마 행에 PROD를 표시하며 상단에 고정해도 배지를 유지합니다.",
+    "ru": "Показывать PROD в строках подключений, баз данных и схем; метка сохраняется при закреплении строки сверху."
+  },
+  "地址": {
+    "en": "Addresses",
+    "ja": "アドレス",
+    "ko": "주소",
+    "ru": "Адреса"
+  },
+  "备注": {
+    "en": "Notes",
+    "ja": "メモ",
+    "ko": "메모",
+    "ru": "Заметки"
+  },
+  "备节点（Standby）": {
+    "en": "Standby",
+    "ja": "スタンバイ",
+    "ko": "스탠바이",
+    "ru": "Резервный (Standby)"
+  },
+  "复制": {
+    "en": "Duplicate",
+    "ja": "複製",
+    "ko": "복제",
+    "ru": "Дублировать"
+  },
+  "复制为": {
+    "en": "Copy As",
+    "ja": "形式を指定してコピー",
+    "ko": "형식으로 복사",
+    "ru": "Копировать как"
+  },
+  "复制字段名称": {
+    "en": "Copy Column Name",
+    "ja": "フィールド名をコピー",
+    "ko": "필드 이름 복사",
+    "ru": "Копировать имя столбца"
+  },
+  "复制客户端配置": {
+    "en": "Copy Client Configuration",
+    "ja": "クライアント設定をコピー",
+    "ko": "클라이언트 설정 복사",
+    "ru": "Копировать конфигурацию клиента"
+  },
+  "复制用户": {
+    "en": "Duplicate user",
+    "ja": "ユーザーを複製",
+    "ko": "사용자 복제",
+    "ru": "Дублировать пользователя"
+  },
+  "复制表": {
+    "en": "Copy Table",
+    "ja": "テーブルをコピー",
+    "ko": "테이블 복사",
+    "ru": "Копировать таблицу"
+  },
+  "复制表失败: {message}": {
+    "en": "Failed to copy table: {message}",
+    "ja": "テーブルのコピーに失敗しました: {message}",
+    "ko": "테이블 복사 실패: {message}",
+    "ru": "Не удалось скопировать таблицу: {message}"
+  },
+  "复制表格": {
+    "en": "Copy Table",
+    "ja": "テーブルをコピー",
+    "ko": "테이블 복사",
+    "ru": "Копировать таблицу"
+  },
+  "复制连接…": {
+    "en": "Duplicate Connection",
+    "ja": "接続を複製",
+    "ko": "연결 복제",
+    "ru": "Дублировать подключение"
+  },
+  "复制连接失败: {message}": {
+    "en": "Failed to copy connection: {message}",
+    "ja": "接続のコピーに失敗しました: {message}",
+    "ko": "연결 복사 실패: {message}",
+    "ru": "Не удалось скопировать подключение: {message}"
+  },
+  "复制选中的用户。": {
+    "en": "Duplicate the selected user.",
+    "ja": "選択したユーザーを複製します。",
+    "ko": "선택한 사용자를 복제합니다.",
+    "ru": "Дублировать выбранного пользователя."
+  },
+  "复制配置": {
+    "en": "Copy configuration",
+    "ja": "設定をコピー",
+    "ko": "구성 복사",
+    "ru": "Копировать конфигурацию"
+  },
+  "外观": {
+    "en": "Appearance",
+    "ja": "外観",
+    "ko": "모양",
+    "ru": "Внешний вид"
+  },
+  "外键": {
+    "en": "Foreign Keys",
+    "ja": "外部キー",
+    "ko": "외래 키",
+    "ru": "Внешние ключи"
+  },
+  "多个数据库用逗号分隔；留空表示全部。": {
+    "en": "Separate multiple databases with commas; leave empty to include all.",
+    "ja": "複数のデータベースはカンマで区切ります。空欄はすべてを意味します。",
+    "ko": "여러 데이터베이스는 쉼표로 구분하세요. 비워 두면 모두 포함됩니다.",
+    "ru": "Разделяйте несколько баз данных запятыми; пустое значение означает все."
+  },
+  "多个数据库用逗号分隔；留空表示全部。保存连接后可改用选择器。": {
+    "en": "Separate databases with commas; leave empty for all. Save the connection to use the picker.",
+    "ja": "データベースはカンマ区切り。空欄はすべて。保存後に選択画面を使用できます。",
+    "ko": "데이터베이스는 쉼표로 구분하며 비어 있으면 전체입니다. 연결을 저장한 후 선택기를 사용할 수 있습니다.",
+    "ru": "Разделяйте базы данных запятыми; пусто — все. Сохраните подключение, чтобы использовать выбор."
+  },
+  "失败": {
+    "en": "Failed",
+    "ja": "失敗",
+    "ko": "실패",
+    "ru": "Ошибка"
+  },
+  "失败时继续": {
+    "en": "Continue on failure",
+    "ja": "失敗時も続行",
+    "ko": "실패 시 계속",
+    "ru": "Продолжать при ошибке"
+  },
+  "字体": {
+    "en": "Font Family",
+    "ja": "フォントファミリー",
+    "ko": "글꼴",
+    "ru": "Семейство шрифтов"
+  },
+  "字号": {
+    "en": "Font size",
+    "ja": "フォントサイズ",
+    "ko": "글꼴 크기",
+    "ru": "Размер шрифта"
+  },
+  "字段": {
+    "en": "Column",
+    "ja": "フィールド",
+    "ko": "필드",
+    "ru": "Столбец"
+  },
+  "字段映射": {
+    "en": "Field mapping",
+    "ja": "フィールドマッピング",
+    "ko": "필드 매핑",
+    "ru": "Сопоставление полей"
+  },
+  "字符集": {
+    "en": "Charset",
+    "ja": "文字セット",
+    "ko": "문자 집합",
+    "ru": "Кодировка"
+  },
+  "安全协议": {
+    "en": "Security protocol",
+    "ja": "セキュリティプロトコル",
+    "ko": "보안 프로토콜",
+    "ru": "Протокол безопасности"
+  },
+  "安装": {
+    "en": "Install",
+    "ja": "インストール",
+    "ko": "설치",
+    "ru": "Установить"
+  },
+  "安装 Agent 驱动、JDBC 插件和本地 JDBC JAR。": {
+    "en": "Install Agent drivers, the JDBC plugin and local JDBC jars.",
+    "ja": "Agentドライバー、JDBCプラグイン、ローカルJDBC JARをインストールします。",
+    "ko": "Agent 드라이버, JDBC 플러그인 및 로컬 JDBC JAR을 설치합니다.",
+    "ru": "Установка драйверов Agent, плагина JDBC и локальных JAR JDBC."
+  },
+  "安装主题": {
+    "en": "Install theme",
+    "ja": "テーマをインストール",
+    "ko": "테마 설치",
+    "ru": "Установить тему"
+  },
+  "安装主题失败：{error}": {
+    "en": "Failed to install theme: {error}",
+    "ja": "テーマのインストールに失敗しました：{error}",
+    "ko": "테마 설치 실패: {error}",
+    "ru": "Не удалось установить тему: {error}"
+  },
+  "完全": {
+    "en": "Full",
+    "ja": "完全",
+    "ko": "전체",
+    "ru": "Полный"
+  },
+  "完全访问": {
+    "en": "Full access",
+    "ja": "フルアクセス",
+    "ko": "전체 접근",
+    "ru": "Полный доступ"
+  },
+  "完全访问会允许 DDL、TRUNCATE 和无条件 UPDATE/DELETE。请只对可信客户端开启。": {
+    "en": "Full access allows DDL, TRUNCATE, and unconditional UPDATE/DELETE. Enable it only for trusted clients.",
+    "ja": "完全アクセスでは DDL、TRUNCATE、条件なしの UPDATE/DELETE が許可されます。信頼できるクライアントにのみ有効にしてください。",
+    "ko": "전체 액세스는 DDL, TRUNCATE, 조건 없는 UPDATE/DELETE를 허용합니다. 신뢰할 수 있는 클라이언트에만 사용 설정하세요.",
+    "ru": "Полный доступ разрешает DDL, TRUNCATE и UPDATE/DELETE без условий. Включайте только для доверенных клиентов."
+  },
+  "完全访问会允许这个连接执行 DDL 和高风险写入。": {
+    "en": "Full access lets this connection run DDL and high-risk writes.",
+    "ja": "完全アクセスでは、この接続で DDL と高リスクの書き込みを実行できます。",
+    "ko": "전체 접근은 이 연결에서 DDL과 고위험 쓰기를 허용합니다.",
+    "ru": "Полный доступ разрешает DDL и рискованную запись для этого подключения."
+  },
+  "完成": {
+    "en": "Done",
+    "ja": "完了",
+    "ko": "완료",
+    "ru": "Готово"
+  },
+  "定期探测连接是否仍然可用。": {
+    "en": "Periodically probe whether the connection is still alive.",
+    "ja": "接続が有効か定期的に確認します。",
+    "ko": "연결이 유효한지 주기적으로 확인합니다.",
+    "ru": "Периодически проверять доступность подключения."
+  },
+  "客户端": {
+    "en": "Client",
+    "ja": "クライアント",
+    "ko": "클라이언트",
+    "ru": "Клиент"
+  },
+  "客户端按需启动本地 stdio 进程，无需开启 HTTP 服务。": {
+    "en": "Clients start a local stdio process on demand; the HTTP service is not needed.",
+    "ja": "クライアントが必要に応じてローカル stdio プロセスを起動します。HTTP サービスは不要です。",
+    "ko": "클라이언트가 필요할 때 로컬 stdio 프로세스를 시작합니다. HTTP 서비스는 필요하지 않습니다.",
+    "ru": "Клиенты запускают локальный процесс stdio по требованию; HTTP-служба не нужна."
+  },
+  "客户端按需启动本地 stdio 进程；桌面应用无需保持运行，也不会监听端口。": {
+    "en": "Clients start a local stdio process on demand; the desktop app does not need to be running and no port is opened.",
+    "ja": "クライアントが必要に応じてローカル stdio プロセスを起動します。デスクトップアプリの起動やポートの待ち受けは不要です。",
+    "ko": "클라이언트가 필요할 때 로컬 stdio 프로세스를 시작합니다. 데스크톱 앱이 실행 중일 필요가 없고 포트도 열지 않습니다.",
+    "ru": "Клиенты запускают локальный процесс stdio по требованию; приложению не нужно быть запущенным, и порт не открывается."
+  },
+  "客户端私钥": {
+    "en": "Client key",
+    "ja": "クライアント秘密鍵",
+    "ko": "클라이언트 키",
+    "ru": "Ключ клиента"
+  },
+  "客户端类型选择 HTTP；复制后粘贴到 MCP 客户端配置。": {
+    "en": "Choose HTTP as the client type; copy this into the MCP client configuration.",
+    "ja": "クライアント種別は HTTP を選択し、コピーして MCP クライアントの設定に貼り付けてください。",
+    "ko": "클라이언트 유형은 HTTP를 선택하고 복사하여 MCP 클라이언트 설정에 붙여넣으세요.",
+    "ru": "Выберите HTTP как тип клиента; скопируйте это в конфигурацию MCP-клиента."
+  },
+  "客户端证书": {
+    "en": "Client certificate",
+    "ja": "クライアント証明書",
+    "ko": "클라이언트 인증서",
+    "ru": "Сертификат клиента"
+  },
+  "客户端通过本机 HTTP 端点访问；服务仅在应用运行时可用。": {
+    "en": "Clients connect to the local HTTP endpoint; the service is available only while the app is running.",
+    "ja": "クライアントはローカル HTTP エンドポイントに接続します。サービスはアプリの実行中のみ利用できます。",
+    "ko": "클라이언트는 로컬 HTTP 엔드포인트로 연결합니다. 서비스는 앱이 실행 중일 때만 사용할 수 있습니다.",
+    "ru": "Клиенты подключаются к локальной конечной точке HTTP; служба доступна только при запущенном приложении."
+  },
+  "宽度": {
+    "en": "Width",
+    "ja": "幅",
+    "ko": "너비",
+    "ru": "Ширина"
+  },
+  "密码": {
+    "en": "Password",
+    "ja": "パスワード",
+    "ko": "비밀번호",
+    "ru": "Пароль"
+  },
+  "密码 / API Key": {
+    "en": "Password / API key",
+    "ja": "パスワード / APIキー",
+    "ko": "비밀번호 / API 키",
+    "ru": "Пароль / ключ API"
+  },
+  "密码 / Secret Key": {
+    "en": "Password / secret key",
+    "ja": "パスワード / シークレットキー",
+    "ko": "비밀번호 / 비밀 키",
+    "ru": "Пароль / секретный ключ"
+  },
+  "密码 / Token": {
+    "en": "Password / token",
+    "ja": "パスワード / トークン",
+    "ko": "비밀번호 / 토큰",
+    "ru": "Пароль / токен"
+  },
+  "对象浏览": {
+    "en": "Object browsing",
+    "ja": "オブジェクト閲覧",
+    "ko": "개체 탐색",
+    "ru": "Просмотр объектов"
+  },
+  "导入": {
+    "en": "Import",
+    "ja": "インポート",
+    "ko": "가져오기",
+    "ru": "Импорт"
+  },
+  "导入 JDBC 驱动": {
+    "en": "Import JDBC drivers",
+    "ja": "JDBCドライバーをインポート",
+    "ko": "JDBC 드라이버 가져오기",
+    "ru": "Импорт драйверов JDBC"
+  },
+  "导入向导…": {
+    "en": "Import Wizard…",
+    "ja": "インポートウィザード…",
+    "ko": "가져오기 마법사…",
+    "ru": "Мастер импорта…"
+  },
+  "导入失败": {
+    "en": "Import failed",
+    "ja": "インポートに失敗しました",
+    "ko": "가져오기 실패",
+    "ru": "Импорт не удался"
+  },
+  "导入数据": {
+    "en": "Import data",
+    "ja": "データをインポート",
+    "ko": "데이터 가져오기",
+    "ru": "Импорт данных"
+  },
+  "导入模式": {
+    "en": "Import mode",
+    "ja": "インポートモード",
+    "ko": "가져오기 모드",
+    "ru": "Режим импорта"
+  },
+  "导出": {
+    "en": "Export",
+    "ja": "エクスポート",
+    "ko": "내보내기",
+    "ru": "Экспорт"
+  },
+  "导出到文件": {
+    "en": "Export to File",
+    "ja": "ファイルにエクスポート",
+    "ko": "파일로 내보내기",
+    "ru": "Экспорт в файл"
+  },
+  "导出向导…": {
+    "en": "Export Wizard…",
+    "ja": "エクスポートウィザード…",
+    "ko": "내보내기 마법사…",
+    "ru": "Мастер экспорта…"
+  },
+  "导出失败: {error}": {
+    "en": "Export failed: {error}",
+    "ja": "エクスポートに失敗しました: {error}",
+    "ko": "내보내기 실패: {error}",
+    "ru": "Не удалось экспортировать: {error}"
+  },
+  "将选项卡移动到新窗口": {
+    "en": "Move Tab to New Window",
+    "ja": "タブを新しいウィンドウに移動",
+    "ko": "탭을 새 창으로 이동",
+    "ru": "Переместить вкладку в новое окно"
+  },
+  "小数分隔符": {
+    "en": "Decimal separator",
+    "ja": "小数点",
+    "ko": "소수점 구분 기호",
+    "ru": "Десятичный разделитель"
+  },
+  "尚未保存授权，当前按默认只读暴露已声明的读取工具。": {
+    "en": "No grant saved yet; declared read tools are currently exposed read-only by default.",
+    "ja": "まだ許可が保存されていません。宣言済みの読み取りツールは既定で読み取り専用として公開されています。",
+    "ko": "아직 권한이 저장되지 않았습니다. 선언된 읽기 도구는 기본적으로 읽기 전용으로 노출됩니다.",
+    "ru": "Разрешение ещё не сохранено; объявленные инструменты чтения по умолчанию доступны только для чтения."
+  },
+  "尚未勾选数据库；MCP 客户端将看不到这个连接的任何数据库。": {
+    "en": "No database is selected yet; MCP clients will see none of this connection's databases.",
+    "ja": "データベースが未選択です。MCP クライアントにはこの接続のデータベースが表示されません。",
+    "ko": "선택한 데이터베이스가 없습니다. MCP 클라이언트에는 이 연결의 데이터베이스가 표시되지 않습니다.",
+    "ru": "Базы ещё не выбраны; MCP-клиенты не увидят баз этого подключения."
+  },
+  "尚未导入 JDBC 驱动。": {
+    "en": "No JDBC drivers imported yet.",
+    "ja": "JDBCドライバーはまだインポートされていません。",
+    "ko": "아직 가져온 JDBC 드라이버가 없습니다.",
+    "ru": "Драйверы JDBC ещё не импортированы."
+  },
+  "尚未读取到可用驱动，点击“刷新”重试。": {
+    "en": "No drivers loaded; click Refresh to retry.",
+    "ja": "ドライバーを読み込めませんでした。「更新」をクリックして再試行してください。",
+    "ko": "드라이버를 읽지 못했습니다. 새로 고침을 눌러 다시 시도하세요.",
+    "ru": "Драйверы не загружены; нажмите «Обновить», чтобы повторить."
+  },
+  "尚未选择文件": {
+    "en": "No file selected",
+    "ja": "ファイルが選択されていません",
+    "ko": "파일이 선택되지 않음",
+    "ru": "Файл не выбран"
+  },
+  "展开侧栏": {
+    "en": "Expand Sidebar",
+    "ja": "サイドバーを展開",
+    "ko": "사이드바 펼치기",
+    "ru": "Развернуть боковую панель"
+  },
+  "展开左侧连接和库，点表名打开": {
+    "en": "Expand a connection and database on the left, then click a table.",
+    "ja": "左側の接続とデータベースを展開し、テーブル名をクリックして開きます。",
+    "ko": "왼쪽에서 연결과 데이터베이스를 펼친 뒤 테이블 이름을 클릭하세요.",
+    "ru": "Разверните подключение и базу данных слева, затем щёлкните таблицу."
+  },
+  "展开此连接或选择「仅所选数据库」以读取数据库列表。": {
+    "en": "Expand this connection or choose “Selected databases only” to load the database list.",
+    "ja": "この接続を展開するか「選択したデータベースのみ」を選ぶと一覧を読み込みます。",
+    "ko": "이 연결을 펼치거나 '선택한 데이터베이스만'을 선택하면 목록을 불러옵니다.",
+    "ru": "Разверните подключение или выберите «Только выбранные базы», чтобы загрузить список."
+  },
+  "工作台": {
+    "en": "Workbench",
+    "ja": "ワークベンチ",
+    "ko": "워크벤치",
+    "ru": "Рабочая область"
+  },
+  "工具授权": {
+    "en": "Tool grants",
+    "ja": "ツールの許可",
+    "ko": "도구 권한",
+    "ru": "Разрешения инструментов"
+  },
+  "工具权限": {
+    "en": "Tool permissions",
+    "ja": "ツール権限",
+    "ko": "도구 권한",
+    "ru": "Права инструментов"
+  },
+  "工具目录尚未载入": {
+    "en": "Tool catalog not loaded yet",
+    "ja": "ツールカタログが未読み込みです",
+    "ko": "도구 목록이 아직 로드되지 않았습니다",
+    "ru": "Каталог инструментов ещё не загружен"
+  },
+  "已保存": {
+    "en": "Saved",
+    "ja": "保存しました",
+    "ko": "저장했습니다",
+    "ru": "Сохранено"
+  },
+  "已保存 {count} 处修改": {
+    "en": "Saved {count} changes",
+    "ja": "{count} 件の変更を保存しました",
+    "ko": "{count}개 변경 사항 저장됨",
+    "ru": "Сохранено изменений: {count}"
+  },
+  "已保存配置文件「{name}」": {
+    "en": "Saved profile \"{name}\"",
+    "ja": "プロファイル「{name}」を保存しました",
+    "ko": "프로필 \"{name}\" 저장됨",
+    "ru": "Профиль «{name}» сохранён"
+  },
+  "已停止": {
+    "en": "Stopped",
+    "ja": "停止",
+    "ko": "중지됨",
+    "ru": "Остановлено"
+  },
+  "已停止查询": {
+    "en": "Query stopped.",
+    "ja": "クエリを停止しました。",
+    "ko": "쿼리를 중지했습니다.",
+    "ru": "Запрос остановлен."
+  },
+  "已停用": {
+    "en": "Disabled",
+    "ja": "無効",
+    "ko": "비활성화됨",
+    "ru": "Отключено"
+  },
+  "已关闭": {
+    "en": "Off",
+    "ja": "オフ",
+    "ko": "꺼짐",
+    "ru": "Выкл."
+  },
+  "已切换到「{}」": {
+    "en": "Switched to \"{}\"",
+    "ja": "「{}」に切り替えました",
+    "ko": "\"{}\"(으)로 전환됨",
+    "ru": "Переключено на «{}»"
+  },
+  "已创建数据库「{apply_value}」": {
+    "en": "Created database \"{apply_value}\"",
+    "ja": "データベース「{apply_value}」を作成しました",
+    "ko": "데이터베이스 \"{apply_value}\" 생성됨",
+    "ru": "Создана база данных «{apply_value}»"
+  },
+  "已创建表「{call_value}」": {
+    "en": "Created table \"{call_value}\"",
+    "ja": "テーブル「{call_value}」を作成しました",
+    "ko": "테이블 \"{call_value}\" 생성됨",
+    "ru": "Создана таблица «{call_value}»"
+  },
+  "已删除当前配置文件": {
+    "en": "Current profile deleted.",
+    "ja": "現在のプロファイルを削除しました。",
+    "ko": "현재 프로필을 삭제했습니다.",
+    "ru": "Текущий профиль удалён."
+  },
+  "已删除数据库「{call_database}」": {
+    "en": "Deleted database \"{call_database}\"",
+    "ja": "データベース「{call_database}」を削除しました",
+    "ko": "데이터베이스 \"{call_database}\" 삭제됨",
+    "ru": "База данных «{call_database}» удалена"
+  },
+  "已删除组，连接仍保留在列表中": {
+    "en": "Group deleted; its connections remain in the list.",
+    "ja": "グループを削除しました。接続は一覧に残っています。",
+    "ko": "그룹을 삭제했습니다. 연결은 목록에 남아 있습니다.",
+    "ru": "Группа удалена; подключения остались в списке."
+  },
+  "已删除表「{call_table}」": {
+    "en": "Deleted table \"{call_table}\"",
+    "ja": "テーブル「{call_table}」を削除しました",
+    "ko": "테이블 \"{call_table}\" 삭제됨",
+    "ru": "Таблица «{call_table}» удалена"
+  },
+  "已删除连接「{removed_name}」": {
+    "en": "Deleted connection \"{removed_name}\"",
+    "ja": "接続「{removed_name}」を削除しました",
+    "ko": "연결 \"{removed_name}\" 삭제됨",
+    "ru": "Подключение «{removed_name}» удалено"
+  },
+  "已刷新 {name}": {
+    "en": "Refreshed {name}",
+    "ja": "{name} を更新しました",
+    "ko": "{name} 새로 고침됨",
+    "ru": "{name} обновлено"
+  },
+  "已刷新数据库": {
+    "en": "Database refreshed.",
+    "ja": "データベースを更新しました。",
+    "ko": "데이터베이스를 새로 고쳤습니다.",
+    "ru": "База данных обновлена."
+  },
+  "已取消": {
+    "en": "Cancelled",
+    "ja": "キャンセル済み",
+    "ko": "취소됨",
+    "ru": "Отменена"
+  },
+  "已取消修改": {
+    "en": "Changes discarded.",
+    "ja": "変更を破棄しました。",
+    "ko": "변경 사항을 취소했습니다.",
+    "ru": "Изменения отменены."
+  },
+  "已取消星标": {
+    "en": "Removed from favorites.",
+    "ja": "お気に入りから解除しました。",
+    "ko": "즐겨찾기에서 제거했습니다.",
+    "ru": "Удалено из избранного."
+  },
+  "已启用": {
+    "en": "Enabled",
+    "ja": "有効",
+    "ko": "활성화됨",
+    "ru": "Включено"
+  },
+  "已启用 {enabled}/{total} 个工具。关闭「全部工具」后，只放行下方勾选的工具。": {
+    "en": "{enabled}/{total} tools enabled. Turn off “All tools” to allow only the checked tools below.",
+    "ja": "{enabled}/{total} 個のツールが有効です。「すべてのツール」をオフにすると、下で選択したツールのみ許可されます。",
+    "ko": "도구 {enabled}/{total}개 사용 중입니다. '모든 도구'를 끄면 아래에서 선택한 도구만 허용됩니다.",
+    "ru": "Включено инструментов: {enabled}/{total}. Выключите «Все инструменты», чтобы разрешить только отмеченные ниже."
+  },
+  "已复制": {
+    "en": "Copied",
+    "ja": "コピーしました",
+    "ko": "복사됨",
+    "ru": "Скопировано"
+  },
+  "已复制为「{name}」": {
+    "en": "Copied as \"{name}\"",
+    "ja": "「{name}」としてコピーしました",
+    "ko": "\"{name}\"(으)로 복사됨",
+    "ru": "Скопировано как «{name}»"
+  },
+  "已复制为「{new_name}」": {
+    "en": "Copied as \"{new_name}\"",
+    "ja": "「{new_name}」としてコピーしました",
+    "ko": "\"{new_name}\"(으)로 복사됨",
+    "ru": "Скопировано как «{new_name}»"
+  },
+  "已复制脱敏连接配置到剪贴板": {
+    "en": "Masked connection profile copied to clipboard.",
+    "ja": "マスクされた接続プロファイルをクリップボードにコピーしました。",
+    "ko": "마스킹된 연결 프로필을 클립보드에 복사했습니다.",
+    "ru": "Профиль подключения с маскировкой скопирован в буфер обмена."
+  },
+  "已复制表名「{table}」": {
+    "en": "Copied table name \"{table}\"",
+    "ja": "テーブル名「{table}」をコピーしました",
+    "ko": "테이블 이름 \"{table}\" 복사됨",
+    "ru": "Имя таблицы «{table}» скопировано"
+  },
+  "已安装 {}": {
+    "en": "Installed {}",
+    "ja": "インストール済み {}",
+    "ko": "설치됨 {}",
+    "ru": "Установлено {}"
+  },
+  "已安装 {} 个 Maven JDBC 驱动": {
+    "en": "Installed {} Maven JDBC drivers",
+    "ja": "{} 個のMaven JDBCドライバーをインストールしました",
+    "ko": "Maven JDBC 드라이버 {}개를 설치했습니다",
+    "ru": "Установлено драйверов JDBC из Maven: {}"
+  },
+  "已安装 {}，可更新到 {}": {
+    "en": "Installed {}, update available: {}",
+    "ja": "インストール済み {}、{} に更新可能",
+    "ko": "설치됨 {}, {}로 업데이트 가능",
+    "ru": "Установлено {}, доступно обновление до {}"
+  },
+  "已导入 {count} 行，按 ✓ 提交": {
+    "en": "Imported {count} rows; press ✓ to commit",
+    "ja": "{count} 行をインポートしました。✓ でコミットします",
+    "ko": "{count}개 행을 가져왔습니다. ✓를 눌러 커밋하세요",
+    "ru": "Импортировано строк: {count}; нажмите ✓ для фиксации"
+  },
+  "已导入 {rows} 行": {
+    "en": "Imported {rows} rows",
+    "ja": "{rows} 行をインポートしました",
+    "ko": "{rows} 행 가져옴",
+    "ru": "Импортировано строк: {rows}"
+  },
+  "已导入 {} 个 JDBC 驱动": {
+    "en": "Imported {} JDBC drivers",
+    "ja": "{} 個のJDBCドライバーをインポートしました",
+    "ko": "JDBC 드라이버 {}개를 가져왔습니다",
+    "ru": "Импортировано драйверов JDBC: {}"
+  },
+  "已导出 {count} 行": {
+    "en": "Exported {count} rows",
+    "ja": "{count} 行をエクスポートしました",
+    "ko": "{count}개 행 내보냄",
+    "ru": "Экспортировано строк: {count}"
+  },
+  "已将表重命名为「{call_value}」": {
+    "en": "Renamed table to \"{call_value}\"",
+    "ja": "テーブル名を「{call_value}」に変更しました",
+    "ko": "테이블 이름을 \"{call_value}\"(으)로 변경했습니다",
+    "ru": "Таблица переименована в «{call_value}»"
+  },
+  "已应用": {
+    "en": "Applied",
+    "ja": "適用しました",
+    "ko": "적용됨",
+    "ru": "Применено"
+  },
+  "已截断表「{call_table}」": {
+    "en": "Truncated table \"{call_table}\"",
+    "ja": "テーブル「{call_table}」を切り詰めました",
+    "ko": "테이블 \"{call_table}\" 잘라냄",
+    "ru": "Таблица «{call_table}» усечена"
+  },
+  "已打开 {name}": {
+    "en": "Opened {name}",
+    "ja": "{name} を開きました",
+    "ko": "{name} 열림",
+    "ru": "Открыто {name}"
+  },
+  "已执行 {command} TABLE {call_table}": {
+    "en": "Executed {command} TABLE {call_table}",
+    "ja": "{command} TABLE {call_table} を実行しました",
+    "ko": "{command} TABLE {call_table} 실행됨",
+    "ru": "Выполнено: {command} TABLE {call_table}"
+  },
+  "已新建组「{name}」": {
+    "en": "Created group \"{name}\"",
+    "ja": "グループ「{name}」を作成しました",
+    "ko": "그룹 \"{name}\" 생성됨",
+    "ru": "Создана группа «{name}»"
+  },
+  "已显示空数据库": {
+    "en": "Empty databases shown.",
+    "ja": "空のデータベースを表示しました。",
+    "ko": "빈 데이터베이스를 표시했습니다.",
+    "ru": "Пустые базы данных показаны."
+  },
+  "已添加星标": {
+    "en": "Added to favorites.",
+    "ja": "お気に入りに追加しました。",
+    "ko": "즐겨찾기에 추가했습니다.",
+    "ru": "Добавлено в избранное."
+  },
+  "已清理 {count} 条历史": {
+    "en": "Removed {count} history records",
+    "ja": "{count} 件の履歴を削除しました",
+    "ko": "{count}개의 기록을 정리했습니다",
+    "ru": "Удалено записей: {count}"
+  },
+  "已清空表「{call_table}」": {
+    "en": "Cleared table \"{call_table}\"",
+    "ja": "テーブル「{call_table}」を空にしました",
+    "ko": "테이블 \"{call_table}\" 비움",
+    "ru": "Таблица «{call_table}» очищена"
+  },
+  "已移出组": {
+    "en": "Removed from group.",
+    "ja": "グループから移動しました。",
+    "ko": "그룹에서 제거했습니다.",
+    "ru": "Удалено из группы."
+  },
+  "已移动到组": {
+    "en": "Moved to group.",
+    "ja": "グループに移動しました。",
+    "ko": "그룹으로 이동했습니다.",
+    "ru": "Перемещено в группу."
+  },
+  "已粘贴 {count} 列": {
+    "en": "Pasted {count} columns",
+    "ja": "{count} 列を貼り付けました",
+    "ko": "{count}개 열 붙여넣음",
+    "ru": "Вставлено столбцов: {count}"
+  },
+  "已粘贴 {count} 行": {
+    "en": "Pasted {count} rows",
+    "ja": "{count} 行を貼り付けました",
+    "ko": "{count}개 행 붙여넣음",
+    "ru": "Вставлено строк: {count}"
+  },
+  "已转储数据库「{database}」": {
+    "en": "Dumped database \"{database}\"",
+    "ja": "データベース「{database}」をダンプしました",
+    "ko": "데이터베이스 \"{database}\" 덤프됨",
+    "ru": "Дамп базы данных «{database}» создан"
+  },
+  "已转储表「{table_name}」": {
+    "en": "Dumped table \"{table_name}\"",
+    "ja": "テーブル「{table_name}」をダンプしました",
+    "ko": "테이블 \"{table_name}\" 덤프됨",
+    "ru": "Дамп таблицы «{table_name}» создан"
+  },
+  "已选 {} 张表": {
+    "en": "{} tables selected",
+    "ja": "{} 件のテーブルを選択",
+    "ko": "{}개 테이블 선택됨",
+    "ru": "Выбрано таблиц: {}"
+  },
+  "已选择：{}": {
+    "en": "Selected: {}",
+    "ja": "選択中: {}",
+    "ko": "선택됨: {}",
+    "ru": "Выбрано: {}"
+  },
+  "常规": {
+    "en": "General",
+    "ja": "一般",
+    "ko": "일반",
+    "ru": "Общие"
+  },
+  "序号": {
+    "en": "Sequence",
+    "ja": "連番",
+    "ko": "순번",
+    "ru": "Последовательность"
+  },
+  "库 / 模式（默认）": {
+    "en": "Database / schema (default)",
+    "ja": "データベース / スキーマ（既定）",
+    "ko": "데이터베이스 / 스키마(기본)",
+    "ru": "База данных / схема (по умолчанию)"
+  },
+  "应用": {
+    "en": "Application",
+    "ja": "アプリ",
+    "ko": "애플리케이션",
+    "ru": "Приложение"
+  },
+  "开启后点击“保存并应用”启动本机 HTTP 服务。": {
+    "en": "After enabling, click \"Save and Apply\" to start the local HTTP service.",
+    "ja": "有効にした後、「保存して適用」をクリックするとローカル HTTP サービスが起動します。",
+    "ko": "사용 설정 후 \"저장 및 적용\"을 클릭하면 로컬 HTTP 서비스가 시작됩니다.",
+    "ru": "После включения нажмите «Сохранить и применить», чтобы запустить локальный HTTP-сервис."
+  },
+  "开启后，授权范围内的高风险 SQL（DDL、无 WHERE 的写入等）会在执行前要求桌面端确认。": {
+    "en": "When on, authorized high-risk SQL (DDL, writes without WHERE, …) must be confirmed in the desktop app first.",
+    "ja": "オンにすると、許可範囲内の高リスク SQL（DDL、WHERE のない書き込みなど）は実行前にデスクトップで確認します。",
+    "ko": "켜면 허용 범위의 고위험 SQL(DDL, WHERE 없는 쓰기 등)을 실행 전에 데스크톱에서 확인합니다.",
+    "ru": "Если включено, рискованный SQL в рамках прав (DDL, запись без WHERE и т. п.) требует подтверждения в приложении."
+  },
+  "开启后，连接连续空闲超过设定秒数会自动断开。": {
+    "en": "When enabled, the connection disconnects after being idle for the configured number of seconds.",
+    "ja": "有効にすると、設定した秒数以上アイドル状態が続いた場合に接続を切断します。",
+    "ko": "사용하면 설정한 초 동안 유휴 상태가 지속될 때 연결이 자동으로 끊깁니다.",
+    "ru": "Если включено, подключение отключается после указанного простоя."
+  },
+  "开始导入": {
+    "en": "Start import",
+    "ja": "インポート開始",
+    "ko": "가져오기 시작",
+    "ru": "Начать импорт"
+  },
+  "引擎": {
+    "en": "Engine",
+    "ja": "エンジン",
+    "ko": "엔진",
+    "ru": "Движок"
+  },
+  "当前主题": {
+    "en": "Current Theme",
+    "ja": "現在のテーマ",
+    "ko": "현재 테마",
+    "ru": "Текущая тема"
+  },
+  "当前允许全部工具；取消「全部工具」后可逐个工具放行。": {
+    "en": "All tools are allowed; turn off “All tools” to allow them one by one.",
+    "ja": "現在すべてのツールを許可しています。「すべてのツール」をオフにすると個別に許可できます。",
+    "ko": "현재 모든 도구가 허용됩니다. '모든 도구'를 끄면 도구별로 허용할 수 있습니다.",
+    "ru": "Разрешены все инструменты; выключите «Все инструменты», чтобы разрешать по одному."
+  },
+  "当前列没有数据": {
+    "en": "The current column has no data.",
+    "ja": "現在の列にデータがありません。",
+    "ko": "현재 열에 데이터가 없습니다.",
+    "ru": "В текущем столбце нет данных."
+  },
+  "当前数据库类型暂不支持数据字典": {
+    "en": "Data dictionary is not supported for this database type.",
+    "ja": "このデータベース種類ではデータ辞書に対応していません。",
+    "ko": "이 데이터베이스 유형에서는 데이터 사전을 지원하지 않습니다.",
+    "ru": "Словарь данных не поддерживается для этого типа базы данных."
+  },
+  "当前日期": {
+    "en": "Current date",
+    "ja": "現在の日付",
+    "ko": "현재 날짜",
+    "ru": "Текущая дата"
+  },
+  "当前时间": {
+    "en": "Current time",
+    "ja": "現在時刻",
+    "ko": "현재 시간",
+    "ru": "Текущее время"
+  },
+  "当前没有分组。": {
+    "en": "No groups yet.",
+    "ja": "グループがありません。",
+    "ko": "그룹이 없습니다.",
+    "ru": "Групп пока нет."
+  },
+  "当前没有已保存的连接。": {
+    "en": "There are no saved connections.",
+    "ja": "保存済みの接続はありません。",
+    "ko": "저장된 연결이 없습니다.",
+    "ru": "Нет сохранённых подключений."
+  },
+  "当前版本暂不支持 BI 工作区": {
+    "en": "BI workspaces are not supported in this version.",
+    "ja": "このバージョンは BI ワークスペースに対応していません。",
+    "ko": "이 버전에서는 BI 작업 공간을 지원하지 않습니다.",
+    "ru": "Рабочие пространства BI не поддерживаются в этой версии."
+  },
+  "当前版本暂不支持导入向导": {
+    "en": "Import wizard is not supported in this version.",
+    "ja": "このバージョンはインポートウィザードに対応していません。",
+    "ko": "이 버전에서는 가져오기 마법사를 지원하지 않습니다.",
+    "ru": "Мастер импорта не поддерживается в этой версии."
+  },
+  "当前版本暂不支持数据生成": {
+    "en": "Data generation is not supported in this version.",
+    "ja": "このバージョンはデータ生成に対応していません。",
+    "ko": "이 버전에서는 데이터 생성을 지원하지 않습니다.",
+    "ru": "Генерация данных не поддерживается в этой версии."
+  },
+  "当前版本暂不支持数据脱敏": {
+    "en": "Data masking is not supported in this version.",
+    "ja": "このバージョンはデータマスキングに対応していません。",
+    "ko": "이 버전에서는 데이터 마스킹을 지원하지 않습니다.",
+    "ru": "Маскирование данных не поддерживается в этой версии."
+  },
+  "当前版本暂不支持逆向建模": {
+    "en": "Reverse engineering is not supported in this version.",
+    "ja": "このバージョンはリバースエンジニアリングに対応していません。",
+    "ko": "이 버전에서는 리버스 엔지니어링을 지원하지 않습니다.",
+    "ru": "Обратное проектирование не поддерживается в этой версии."
+  },
+  "当前生效的键盘快捷键，暂不支持在此修改。": {
+    "en": "Keyboard shortcuts currently in effect; they cannot be changed here yet.",
+    "ja": "現在有効なキーボードショートカットです。ここでは変更できません。",
+    "ko": "현재 적용된 키보드 단축키입니다. 여기에서는 변경할 수 없습니다.",
+    "ru": "Действующие сочетания клавиш; изменить их здесь пока нельзя."
+  },
+  "当前输入尚未保存，关闭后需要重新填写。": {
+    "en": "The current input has not been saved; you will need to re-enter it after closing.",
+    "ja": "現在の入力は保存されていません。閉じると再入力が必要です。",
+    "ko": "현재 입력은 저장되지 않았으며, 닫으면 다시 입력해야 합니다.",
+    "ru": "Текущие данные не сохранены; после закрытия их придётся ввести заново."
+  },
+  "当前连接": {
+    "en": "Current connection",
+    "ja": "現在の接続",
+    "ko": "현재 연결",
+    "ru": "Текущее подключение"
+  },
+  "当前配置 Nacos": {
+    "en": "Current configuration: Nacos",
+    "ja": "現在の設定: Nacos",
+    "ko": "현재 구성: Nacos",
+    "ru": "Текущая конфигурация: Nacos"
+  },
+  "当前页": {
+    "en": "Current page",
+    "ja": "現在のページ",
+    "ko": "현재 페이지",
+    "ru": "Текущая страница"
+  },
+  "彩虹": {
+    "en": "Rainbow",
+    "ja": "レインボー",
+    "ko": "무지개",
+    "ru": "Радужный"
+  },
+  "待批准": {
+    "en": "Pending approval",
+    "ja": "承認待ち",
+    "ko": "승인 대기",
+    "ru": "Ожидает одобрения"
+  },
+  "必需": {
+    "en": "Required",
+    "ja": "必須",
+    "ko": "필수",
+    "ru": "Обязательно"
+  },
+  "恢复默认": {
+    "en": "Restore default",
+    "ja": "既定に戻す",
+    "ko": "기본값 복원",
+    "ru": "Сбросить"
+  },
+  "成功": {
+    "en": "Success",
+    "ja": "成功",
+    "ko": "성공",
+    "ru": "Успешно"
+  },
+  "我确认在生产环境执行": {
+    "en": "I confirm running this in production",
+    "ja": "本番環境で実行することを確認します",
+    "ko": "프로덕션에서 실행함을 확인합니다",
+    "ru": "Подтверждаю выполнение в production"
+  },
+  "截断表": {
+    "en": "Truncate Table",
+    "ja": "テーブルをトランケート",
+    "ko": "테이블 TRUNCATE",
+    "ru": "Усечь таблицу"
+  },
+  "截断表失败: {message}": {
+    "en": "Failed to truncate table: {message}",
+    "ja": "テーブルの切り詰めに失敗しました: {message}",
+    "ko": "테이블 자르기 실패: {message}",
+    "ru": "Не удалось усечь таблицу: {message}"
+  },
+  "所有连接": {
+    "en": "All connections",
+    "ja": "すべての接続",
+    "ko": "모든 연결",
+    "ru": "Все подключения"
+  },
+  "手动事务在此时间内没有执行任何语句时将自动回滚，范围 30–86400 秒。": {
+    "en": "A manual transaction is rolled back automatically when no statement runs within this time; range 30–86400 seconds.",
+    "ja": "手動トランザクションがこの時間内に文を実行しない場合、自動的にロールバックされます。範囲は30〜86400秒です。",
+    "ko": "수동 트랜잭션이 이 시간 동안 문을 실행하지 않으면 자동으로 롤백됩니다. 범위는 30–86400초입니다.",
+    "ru": "Ручная транзакция автоматически откатывается, если за это время не выполнено ни одного запроса; диапазон 30–86400 секунд."
+  },
+  "打开": {
+    "en": "Open",
+    "ja": "開く",
+    "ko": "열기",
+    "ru": "Открыть"
+  },
+  "打开主题文件夹": {
+    "en": "Open Theme Folder",
+    "ja": "テーマフォルダを開く",
+    "ko": "테마 폴더 열기",
+    "ru": "Открыть папку тем"
+  },
+  "打开主题选择器。": {
+    "en": "Open the theme picker.",
+    "ja": "テーマ選択を開きます。",
+    "ko": "테마 선택기를 엽니다.",
+    "ru": "Открыть выбор темы."
+  },
+  "打开数据库后执行的 SQL。": {
+    "en": "SQL executed after the database is opened.",
+    "ja": "データベースを開いた後に実行するSQL。",
+    "ko": "데이터베이스를 연 후 실행할 SQL.",
+    "ru": "SQL, выполняемый после открытия базы данных."
+  },
+  "打开表": {
+    "en": "Open table",
+    "ja": "テーブルを開く",
+    "ko": "테이블 열기",
+    "ru": "Открыть таблицу"
+  },
+  "打开设置": {
+    "en": "Open settings",
+    "ja": "設定を開く",
+    "ko": "설정 열기",
+    "ru": "Открыть настройки"
+  },
+  "打开设置窗口。": {
+    "en": "Open the settings window.",
+    "ja": "設定ウィンドウを開きます。",
+    "ko": "설정 창을 엽니다.",
+    "ru": "Открыть окно настроек."
+  },
+  "打开连接": {
+    "en": "Open Connection",
+    "ja": "接続を開く",
+    "ko": "연결 열기",
+    "ru": "Открыть подключение"
+  },
+  "打开连接失败: {message}": {
+    "en": "Failed to open connection: {message}",
+    "ja": "接続を開けませんでした: {message}",
+    "ko": "연결을 열지 못했습니다: {message}",
+    "ru": "Не удалось открыть подключение: {message}"
+  },
+  "打开键位映射标签页。": {
+    "en": "Open the keymap tab.",
+    "ja": "キーマップタブを開きます。",
+    "ko": "키맵 탭을 엽니다.",
+    "ru": "Открыть вкладку клавиш."
+  },
+  "执行": {
+    "en": "Execute",
+    "ja": "実行",
+    "ko": "실행",
+    "ru": "Выполнить"
+  },
+  "执行中": {
+    "en": "In progress",
+    "ja": "処理中",
+    "ko": "진행 중",
+    "ru": "Выполняется"
+  },
+  "执行中…": {
+    "en": "Executing…",
+    "ja": "実行中…",
+    "ko": "실행 중…",
+    "ru": "Выполняется…"
+  },
+  "执行权限": {
+    "en": "Execution Permissions",
+    "ja": "実行権限",
+    "ko": "실행 권한",
+    "ru": "Права на выполнение"
+  },
+  "执行的 SQL": {
+    "en": "Executed SQL",
+    "ja": "実行した SQL",
+    "ko": "실행한 SQL",
+    "ru": "Выполненный SQL"
+  },
+  "执行计划": {
+    "en": "Explain plan",
+    "ja": "実行計画を表示",
+    "ko": "실행 계획",
+    "ru": "План выполнения"
+  },
+  "批准 {count} 个新工具": {
+    "en": "Approve {count} new tools",
+    "ja": "新しいツール {count} 件を承認",
+    "ko": "새 도구 {count}개 승인",
+    "ru": "Одобрить новые инструменты: {count}"
+  },
+  "找不到用户目录": {
+    "en": "Could not find the home directory.",
+    "ja": "ホームディレクトリが見つかりません。",
+    "ko": "홈 디렉터리를 찾을 수 없습니다.",
+    "ru": "Не удалось найти домашний каталог."
+  },
+  "找到 {count} 个匹配的工具。": {
+    "en": "Found {count} matching tools.",
+    "ja": "{count} 件の一致するツールが見つかりました。",
+    "ko": "{count}개의 일치하는 도구를 찾았습니다.",
+    "ru": "Найдено инструментов: {count}."
+  },
+  "把 VS Code / Zed 的主题 .json 放进这个文件夹，重新打开菜单即可选用": {
+    "en": "Put VS Code / Zed theme .json files in this folder, then reopen the menu to use them.",
+    "ja": "VS Code / Zed のテーマ .json をこのフォルダに入れ、メニューを開き直すと使用できます。",
+    "ko": "VS Code / Zed 테마 .json을 이 폴더에 넣고 메뉴를 다시 열면 사용할 수 있습니다.",
+    "ru": "Поместите .json-файлы тем VS Code / Zed в эту папку и снова откройте меню."
+  },
+  "把主题 JSON 放进去后，重新打开设置即可看到。": {
+    "en": "Put theme JSON files there, then reopen Settings to see them.",
+    "ja": "テーマの JSON を入れて設定を開き直すと表示されます。",
+    "ko": "테마 JSON을 넣은 뒤 설정을 다시 열면 표시됩니다.",
+    "ru": "Поместите туда JSON-файлы тем и снова откройте настройки."
+  },
+  "折叠侧栏": {
+    "en": "Collapse Sidebar",
+    "ja": "サイドバーを折りたたむ",
+    "ko": "사이드바 접기",
+    "ru": "Свернуть боковую панель"
+  },
+  "拒绝": {
+    "en": "Deny",
+    "ja": "拒否",
+    "ko": "거부",
+    "ru": "Отклонить"
+  },
+  "指定表": {
+    "en": "Specific tables",
+    "ja": "指定テーブル",
+    "ko": "지정 테이블",
+    "ru": "Указанные таблицы"
+  },
+  "指标地址": {
+    "en": "Metrics address",
+    "ja": "メトリクスアドレス",
+    "ko": "메트릭 주소",
+    "ru": "Адрес метрик"
+  },
+  "按 100% 缩放基准输入列宽，范围 40–1200": {
+    "en": "Enter column width at 100% zoom, 40–1200.",
+    "ja": "100% 表示を基準に列幅を入力（40～1200）。",
+    "ko": "100% 배율 기준으로 열 너비를 입력하세요. 40–1200.",
+    "ru": "Введите ширину столбца при 100% масштабе, 40–1200."
+  },
+  "按 100% 缩放基准输入行高，范围 16–120": {
+    "en": "Enter row height at 100% zoom, 16–120.",
+    "ja": "100% 表示を基準に行の高さを入力（16～120）。",
+    "ko": "100% 배율 기준으로 행 높이를 입력하세요. 16–120.",
+    "ru": "Введите высоту строки при 100% масштабе, 16–120."
+  },
+  "按名称映射": {
+    "en": "Map by name",
+    "ja": "名前でマッピング",
+    "ko": "이름으로 매핑",
+    "ru": "Сопоставить по имени"
+  },
+  "按此值筛选": {
+    "en": "Filter by This Value",
+    "ja": "この値でフィルター",
+    "ko": "이 값으로 필터",
+    "ru": "Фильтровать по этому значению"
+  },
+  "按键": {
+    "en": "Keystrokes",
+    "ja": "キー",
+    "ko": "키",
+    "ru": "Клавиши"
+  },
+  "按需加载": {
+    "en": "Load on demand",
+    "ja": "必要時に読み込み",
+    "ko": "필요할 때 로드",
+    "ru": "Загружать по требованию"
+  },
+  "按顺序映射": {
+    "en": "Map in order",
+    "ja": "順番にマッピング",
+    "ko": "순서대로 매핑",
+    "ru": "Сопоставить по порядку"
+  },
+  "授权": {
+    "en": "Grant",
+    "ja": "権限を付与",
+    "ko": "권한 부여",
+    "ru": "Выдать права"
+  },
+  "授权 SQL": {
+    "en": "Grant SQL",
+    "ja": "権限 SQL",
+    "ko": "권한 SQL",
+    "ru": "SQL прав"
+  },
+  "排序": {
+    "en": "Sort",
+    "ja": "並べ替え",
+    "ko": "정렬",
+    "ru": "Сортировка"
+  },
+  "排序规则": {
+    "en": "Collation",
+    "ja": "照合順序",
+    "ko": "정렬 규칙",
+    "ru": "Сортировка"
+  },
+  "接入方式": {
+    "en": "Access method",
+    "ja": "接続方法",
+    "ko": "접속 방식",
+    "ru": "Способ подключения"
+  },
+  "接入类型": {
+    "en": "Access type",
+    "ja": "接続タイプ",
+    "ko": "접속 유형",
+    "ru": "Тип подключения"
+  },
+  "接受编辑器中的补全。": {
+    "en": "Accept the completion in the editor.",
+    "ja": "エディタの補完を確定します。",
+    "ko": "편집기의 자동 완성을 수락합니다.",
+    "ru": "Принять автодополнение в редакторе."
+  },
+  "接受自签名或不受信任的服务端证书，仅用于测试环境。": {
+    "en": "Accept self-signed or untrusted server certificates. For test environments only.",
+    "ja": "自己署名または信頼されていないサーバー証明書を受け入れます。テスト環境専用です。",
+    "ko": "자체 서명 또는 신뢰할 수 없는 서버 인증서를 허용합니다. 테스트 환경에서만 사용하십시오.",
+    "ru": "Принимать самоподписанные или недоверенные сертификаты сервера. Только для тестовых сред."
+  },
+  "接受补全": {
+    "en": "Accept completion",
+    "ja": "補完を確定",
+    "ko": "자동 완성 수락",
+    "ru": "Принять автодополнение"
+  },
+  "控制 JDBC 驱动连接到 GaussDB 集群中的哪个节点，仅适用于 M 模式。": {
+    "en": "Controls which node in the GaussDB cluster the JDBC driver connects to; M mode only.",
+    "ja": "JDBC ドライバーが GaussDB クラスタのどのノードに接続するかを制御します。M モード専用。",
+    "ko": "JDBC 드라이버가 GaussDB 클러스터의 어느 노드에 연결할지 제어합니다. M 모드에서만 적용됩니다.",
+    "ru": "Определяет, к какому узлу кластера GaussDB подключается драйвер JDBC; только для режима M."
+  },
+  "控制台 API": {
+    "en": "Console API",
+    "ja": "コンソールAPI",
+    "ko": "콘솔 API",
+    "ru": "API консоли"
+  },
+  "控制台密码": {
+    "en": "Console password",
+    "ja": "コンソールパスワード",
+    "ko": "콘솔 비밀번호",
+    "ru": "Пароль консоли"
+  },
+  "控制台用户名": {
+    "en": "Console username",
+    "ja": "コンソールユーザー名",
+    "ko": "콘솔 사용자 이름",
+    "ru": "Имя пользователя консоли"
+  },
+  "控制台认证": {
+    "en": "Console authentication",
+    "ja": "コンソール認証",
+    "ko": "콘솔 인증",
+    "ru": "Аутентификация консоли"
+  },
+  "提交修改": {
+    "en": "Commit Changes",
+    "ja": "変更をコミット",
+    "ko": "변경 사항 커밋",
+    "ru": "Зафиксировать изменения"
+  },
+  "提高权限上限后可授权": {
+    "en": "Raise the ceiling to authorize",
+    "ja": "権限上限を上げると許可できます",
+    "ko": "권한 상한을 높이면 승인할 수 있습니다",
+    "ru": "Повысьте предел, чтобы разрешить"
+  },
+  "插件": {
+    "en": "Plugins",
+    "ja": "プラグイン",
+    "ko": "플러그인",
+    "ru": "Плагины"
+  },
+  "插件作者未声明 external_tools，无法开放给 MCP 客户端。": {
+    "en": "The plugin author did not declare `external_tools`, so it cannot be exposed to MCP clients.",
+    "ja": "プラグイン作者が `external_tools` を宣言していないため、MCP クライアントに公開できません。",
+    "ko": "플러그인 작성자가 `external_tools`를 선언하지 않아 MCP 클라이언트에 노출할 수 없습니다.",
+    "ru": "Автор плагина не объявил `external_tools`, поэтому плагин нельзя открыть MCP-клиентам."
+  },
+  "插件只有在清单中声明 external_tools 后，才能把工具开放给 MCP 客户端。桌面内嵌服务会直接展开插件工具。": {
+    "en": "A plugin can expose tools to MCP clients only after its manifest declares `external_tools`. The embedded desktop service advertises plugin tools flat.",
+    "ja": "プラグインはマニフェストで `external_tools` を宣言した場合のみ、ツールを MCP クライアントに公開できます。デスクトップ内蔵サービスはプラグインツールを直接展開します。",
+    "ko": "플러그인은 매니페스트에 `external_tools`를 선언한 경우에만 MCP 클라이언트에 도구를 노출할 수 있습니다. 데스크톱 내장 서비스는 플러그인 도구를 바로 펼쳐서 제공합니다.",
+    "ru": "Плагин может открыть инструменты MCP-клиентам, только если в его манифесте объявлено `external_tools`. Встроенная служба настольного приложения публикует инструменты плагинов напрямую."
+  },
+  "插件工具": {
+    "en": "Plugin tools",
+    "ja": "プラグインツール",
+    "ko": "플러그인 도구",
+    "ru": "Инструменты плагинов"
+  },
+  "插件工具的最高执行级别；超过上限的工具不会暴露。": {
+    "en": "Highest execution level for the plugin's tools; tools above the ceiling are not exposed.",
+    "ja": "プラグインツールの最大実行レベル。上限を超えるツールは公開されません。",
+    "ko": "플러그인 도구의 최대 실행 수준입니다. 상한을 초과하는 도구는 노출되지 않습니다.",
+    "ru": "Наибольший уровень выполнения для инструментов плагина; инструменты выше предела не публикуются."
+  },
+  "插件提供的 MCP 工具如何暴露：自动由服务器决定，全部展开或按需加载。": {
+    "en": "How plugin MCP tools are exposed: chosen by the server, all expanded, or loaded on demand.",
+    "ja": "プラグインの MCP ツールの公開方法：サーバーに任せる、すべて展開、必要時に読み込み。",
+    "ko": "플러그인 MCP 도구 노출 방식: 서버가 결정, 모두 펼치기, 필요할 때 로드.",
+    "ru": "Как показывать MCP-инструменты плагинов: решает сервер, все сразу или по требованию."
+  },
+  "插件未授权": {
+    "en": "Plugin not authorized",
+    "ja": "プラグイン未許可",
+    "ko": "플러그인 미승인",
+    "ru": "Плагин не разрешён"
+  },
+  "插件权限": {
+    "en": "Plugin access",
+    "ja": "プラグイン権限",
+    "ko": "플러그인 권한",
+    "ru": "Доступ плагинов"
+  },
+  "插件权限已保存": {
+    "en": "Plugin access saved",
+    "ja": "プラグイン権限を保存しました",
+    "ko": "플러그인 권한이 저장되었습니다",
+    "ru": "Доступ плагина сохранён"
+  },
+  "插件没有返回工具清单。": {
+    "en": "The plugin returned no tool listing.",
+    "ja": "プラグインはツール一覧を返しませんでした。",
+    "ko": "플러그인이 도구 목록을 반환하지 않았습니다.",
+    "ru": "Плагин не вернул список инструментов."
+  },
+  "插件清单尚未载入。": {
+    "en": "The plugin list has not loaded yet.",
+    "ja": "プラグイン一覧はまだ読み込まれていません。",
+    "ko": "플러그인 목록이 아직 로드되지 않았습니다.",
+    "ru": "Список плагинов ещё не загружен."
+  },
+  "插入": {
+    "en": "Insert",
+    "ja": "挿入",
+    "ko": "삽입",
+    "ru": "Вставить"
+  },
+  "搜索工具…": {
+    "en": "Search tools…",
+    "ja": "ツールを検索…",
+    "ko": "도구 검색…",
+    "ru": "Поиск инструментов…"
+  },
+  "搜索数据库": {
+    "en": "Search databases",
+    "ja": "データベースを検索",
+    "ko": "데이터베이스 검색",
+    "ru": "Поиск баз данных"
+  },
+  "搜索数据库类型": {
+    "en": "Search database types",
+    "ja": "データベースタイプを検索",
+    "ko": "데이터베이스 유형 검색",
+    "ru": "Поиск типов баз данных"
+  },
+  "搜索用户": {
+    "en": "Search users",
+    "ja": "ユーザーを検索",
+    "ko": "사용자 검색",
+    "ru": "Поиск пользователей"
+  },
+  "搜索表": {
+    "en": "Search tables",
+    "ja": "テーブルを検索",
+    "ko": "테이블 검색",
+    "ru": "Поиск таблиц"
+  },
+  "摘要": {
+    "en": "Summary",
+    "ja": "サマリー",
+    "ko": "요약",
+    "ru": "Сводка"
+  },
+  "撤权": {
+    "en": "Revoke",
+    "ja": "取り消す",
+    "ko": "권한 회수",
+    "ru": "Отозвать"
+  },
+  "撤销": {
+    "en": "Revoke",
+    "ja": "権限を剥奪",
+    "ko": "권한 취소",
+    "ru": "Отозвать"
+  },
+  "撤销权限": {
+    "en": "Revoke privileges",
+    "ja": "権限を剥奪",
+    "ko": "권한 취소",
+    "ru": "Отозвать права"
+  },
+  "操作": {
+    "en": "Actions",
+    "ja": "操作",
+    "ko": "작업",
+    "ru": "Действия"
+  },
+  "操作失败: {message}": {
+    "en": "Operation failed: {message}",
+    "ja": "操作に失敗しました: {message}",
+    "ko": "작업 실패: {message}",
+    "ru": "Операция не удалась: {message}"
+  },
+  "支持 CSV、TSV、自定义分隔文本、JSON、Excel 和 SQL 脚本。": {
+    "en": "Supports CSV, TSV, custom-delimited text, JSON, Excel, and SQL scripts.",
+    "ja": "CSV、TSV、カスタム区切りテキスト、JSON、Excel、SQL スクリプトに対応しています。",
+    "ko": "CSV, TSV, 사용자 지정 구분 텍스트, JSON, Excel 및 SQL 스크립트를 지원합니다.",
+    "ru": "Поддерживаются CSV, TSV, текст с произвольным разделителем, JSON, Excel и SQL-скрипты."
+  },
+  "收藏夹未完成": {
+    "en": "Favorites are not available yet.",
+    "ja": "お気に入りは未対応です。",
+    "ko": "즐겨찾기는 아직 지원되지 않습니다.",
+    "ru": "Избранное пока недоступно."
+  },
+  "放弃": {
+    "en": "Discard",
+    "ja": "破棄",
+    "ko": "저장 안 함",
+    "ru": "Отменить"
+  },
+  "放弃修改": {
+    "en": "Discard changes",
+    "ja": "変更を破棄",
+    "ko": "변경 사항 버리기",
+    "ru": "Отменить изменения"
+  },
+  "放弃未保存的连接？": {
+    "en": "Discard unsaved connection?",
+    "ja": "未保存の接続を破棄しますか？",
+    "ko": "저장되지 않은 연결을 버릴까요?",
+    "ru": "Отменить несохранённое подключение?"
+  },
+  "数仓分析": {
+    "en": "Analytics",
+    "ja": "データウェアハウス",
+    "ko": "데이터 웨어하우스",
+    "ru": "Аналитика"
+  },
+  "数据": {
+    "en": "Data",
+    "ja": "データ",
+    "ko": "데이터",
+    "ru": "Данные"
+  },
+  "数据中心": {
+    "en": "Datacenter",
+    "ja": "データセンター",
+    "ko": "데이터 센터",
+    "ru": "Центр обработки данных"
+  },
+  "数据字典": {
+    "en": "Data Dictionary",
+    "ja": "データ辞書",
+    "ko": "데이터 사전",
+    "ru": "Словарь данных"
+  },
+  "数据字典…": {
+    "en": "Data Dictionary…",
+    "ja": "データ辞書…",
+    "ko": "데이터 사전…",
+    "ru": "Словарь данных…"
+  },
+  "数据库": {
+    "en": "Database",
+    "ja": "データベース",
+    "ko": "데이터베이스",
+    "ru": "База данных"
+  },
+  "数据库 / Bucket": {
+    "en": "Database / bucket",
+    "ja": "データベース / バケット",
+    "ko": "데이터베이스 / 버킷",
+    "ru": "База данных / бакет"
+  },
+  "数据库 / 索引": {
+    "en": "Database / index",
+    "ja": "データベース / インデックス",
+    "ko": "데이터베이스 / 인덱스",
+    "ru": "База данных / индекс"
+  },
+  "数据库 URL": {
+    "en": "Database URL",
+    "ja": "データベースURL",
+    "ko": "데이터베이스 URL",
+    "ru": "URL базы данных"
+  },
+  "数据库信息": {
+    "en": "Database info",
+    "ja": "データベース情報",
+    "ko": "데이터베이스 정보",
+    "ru": "Сведения о базе данных"
+  },
+  "数据库名": {
+    "en": "Database Name",
+    "ja": "データベース名",
+    "ko": "데이터베이스 이름",
+    "ru": "Имя базы данных"
+  },
+  "数据库文件": {
+    "en": "Database File",
+    "ja": "データベースファイル",
+    "ko": "데이터베이스 파일",
+    "ru": "Файл базы данных"
+  },
+  "数据库文件 / 主机地址": {
+    "en": "Database file / host",
+    "ja": "データベースファイル / ホスト",
+    "ko": "데이터베이스 파일 / 호스트",
+    "ru": "Файл базы данных / хост"
+  },
+  "数据库文件路径": {
+    "en": "Database File Path",
+    "ja": "データベースファイルのパス",
+    "ko": "데이터베이스 파일 경로",
+    "ru": "Путь к файлу базы данных"
+  },
+  "数据库文件路径或主机地址": {
+    "en": "Database file path or host",
+    "ja": "データベースファイルパスまたはホスト",
+    "ko": "데이터베이스 파일 경로 또는 호스트",
+    "ru": "Путь к файлу базы данных или хост"
+  },
+  "数据库索引": {
+    "en": "Database index",
+    "ja": "データベースインデックス",
+    "ko": "데이터베이스 인덱스",
+    "ru": "Индекс базы данных"
+  },
+  "数据库范围": {
+    "en": "Database scope",
+    "ja": "データベース範囲",
+    "ko": "데이터베이스 범위",
+    "ru": "Область баз данных"
+  },
+  "数据开始行": {
+    "en": "Data start row",
+    "ja": "データ開始行",
+    "ko": "데이터 시작 행",
+    "ru": "Строка начала данных"
+  },
+  "数据生成…": {
+    "en": "Data Generation",
+    "ja": "データ生成",
+    "ko": "데이터 생성",
+    "ru": "Генерация данных"
+  },
+  "数据结尾行（0 表示无）": {
+    "en": "Data end row (0 = none)",
+    "ja": "データ終了行（0 = なし）",
+    "ko": "데이터 끝 행(0 = 없음)",
+    "ru": "Конечная строка данных (0 = нет)"
+  },
+  "数据脱敏…": {
+    "en": "Data Masking…",
+    "ja": "データマスキング…",
+    "ko": "데이터 마스킹…",
+    "ru": "Маскирование данных…"
+  },
+  "数据表": {
+    "en": "Table Data",
+    "ja": "テーブルデータ",
+    "ko": "테이블 데이터",
+    "ru": "Данные таблицы"
+  },
+  "数据表字体": {
+    "en": "Data Table Font",
+    "ja": "データテーブルのフォント",
+    "ko": "데이터 테이블 글꼴",
+    "ru": "Шрифт таблицы данных"
+  },
+  "数据表字号": {
+    "en": "Data Table Size",
+    "ja": "データテーブルの文字サイズ",
+    "ko": "데이터 테이블 글자 크기",
+    "ru": "Размер шрифта таблицы данных"
+  },
+  "数据访问": {
+    "en": "Data access",
+    "ja": "データアクセス",
+    "ko": "데이터 접근",
+    "ru": "Доступ к данным"
+  },
+  "数据读写": {
+    "en": "Data read/write",
+    "ja": "データ読み書き",
+    "ko": "데이터 읽기/쓰기",
+    "ru": "Чтение/запись данных"
+  },
+  "数据长度": {
+    "en": "Data length",
+    "ja": "データ長",
+    "ko": "데이터 길이",
+    "ru": "Длина данных"
+  },
+  "文件": {
+    "en": "File",
+    "ja": "ファイル",
+    "ko": "파일",
+    "ru": "Файл"
+  },
+  "文件夹": {
+    "en": "Folder",
+    "ja": "フォルダー",
+    "ko": "폴더",
+    "ru": "Папка"
+  },
+  "文件类型": {
+    "en": "File type",
+    "ja": "ファイルの種類",
+    "ko": "파일 형식",
+    "ru": "Тип файла"
+  },
+  "文件编码": {
+    "en": "File encoding",
+    "ja": "ファイルの文字コード",
+    "ko": "파일 인코딩",
+    "ru": "Кодировка файла"
+  },
+  "文档/缓存/检索": {
+    "en": "Document / Cache / Search",
+    "ja": "ドキュメント/キャッシュ/検索",
+    "ko": "문서/캐시/검색",
+    "ru": "Документы / кэш / поиск"
+  },
+  "文档笔记的存储位置。留空则保存在应用数据目录中；指向仓库中的文件后，即可在 Pull Request 中审阅 Schema 文档。": {
+    "en": "Where schema notes are stored. Leave empty to keep them in the app data directory; point at a repository file to review schema docs in pull requests.",
+    "ja": "スキーマノートの保存先。空欄ならアプリのデータディレクトリに保存し、リポジトリ内のファイルを指定すると Pull Request でスキーマドキュメントを確認できます。",
+    "ko": "스키마 노트 저장 위치입니다. 비워 두면 앱 데이터 디렉터리에 저장하고, 저장소 파일을 지정하면 Pull Request에서 스키마 문서를 검토할 수 있습니다.",
+    "ru": "Где хранятся заметки к схеме. Оставьте пустым для каталога данных приложения; укажите файл репозитория, чтобы просматривать документацию схемы в pull request."
+  },
+  "新密码": {
+    "en": "New password",
+    "ja": "新しいパスワード",
+    "ko": "새 비밀번호",
+    "ru": "Новый пароль"
+  },
+  "新建一个查询标签页。": {
+    "en": "Open a new query tab.",
+    "ja": "新しいクエリタブを開きます。",
+    "ko": "새 쿼리 탭을 엽니다.",
+    "ru": "Открыть новую вкладку запроса."
+  },
+  "新建数据库": {
+    "en": "Create Database",
+    "ja": "データベースを作成",
+    "ko": "데이터베이스 만들기",
+    "ru": "Создать базу данных"
+  },
+  "新建数据库…": {
+    "en": "Create Database",
+    "ja": "データベースを作成",
+    "ko": "데이터베이스 만들기",
+    "ru": "Создать базу данных"
+  },
+  "新建查询": {
+    "en": "New Query",
+    "ja": "新しいクエリ",
+    "ko": "새 쿼리",
+    "ru": "Новый запрос"
+  },
+  "新建用户": {
+    "en": "New user",
+    "ja": "新規ユーザー",
+    "ko": "새 사용자",
+    "ru": "Новый пользователь"
+  },
+  "新建用户。": {
+    "en": "Create a user.",
+    "ja": "ユーザーを作成します。",
+    "ko": "사용자를 만듭니다.",
+    "ru": "Создать пользователя."
+  },
+  "新建组": {
+    "en": "New Group",
+    "ja": "新しいグループ",
+    "ko": "새 그룹",
+    "ru": "Новая группа"
+  },
+  "新建组…": {
+    "en": "New Group…",
+    "ja": "新しいグループ…",
+    "ko": "새 그룹…",
+    "ru": "Новая группа…"
+  },
+  "新建表": {
+    "en": "Create Table",
+    "ja": "テーブルを作成",
+    "ko": "테이블 만들기",
+    "ru": "Создать таблицу"
+  },
+  "新建连接": {
+    "en": "New Connection",
+    "ja": "新しい接続",
+    "ko": "새 연결",
+    "ru": "Новое подключение"
+  },
+  "新连接默认使用该值；单个连接可改为自定义值。": {
+    "en": "New connections use this value by default; individual connections can override it.",
+    "ja": "新しい接続はこの値を既定で使用します。接続ごとに変更できます。",
+    "ko": "새 연결은 기본적으로 이 값을 사용하며 개별 연결에서 변경할 수 있습니다.",
+    "ru": "Новые подключения используют это значение по умолчанию; отдельные подключения могут его переопределить."
+  },
+  "无": {
+    "en": "None",
+    "ja": "なし",
+    "ko": "없음",
+    "ru": "Нет"
+  },
+  "无法创建主题目录：{error}": {
+    "en": "Could not create the theme folder: {error}",
+    "ja": "テーマフォルダを作成できません: {error}",
+    "ko": "테마 폴더를 만들 수 없습니다: {error}",
+    "ru": "Не удалось создать папку тем: {error}"
+  },
+  "无法生成配置。": {
+    "en": "Unable to generate a configuration.",
+    "ja": "設定を生成できません。",
+    "ko": "구성을 생성할 수 없습니다.",
+    "ru": "Не удалось создать конфигурацию."
+  },
+  "无法识别按键「{key}」。": {
+    "en": "Unrecognized keystroke “{key}”.",
+    "ja": "キー「{key}」を認識できません。",
+    "ko": "키 “{key}”을(를) 인식할 수 없습니다.",
+    "ru": "Не удалось распознать клавишу «{key}»."
+  },
+  "日本語": {
+    "en": "Japanese",
+    "ja": "日本語",
+    "ko": "일본어",
+    "ru": "Японский"
+  },
+  "旧令牌会立即失效，已连接的 MCP 客户端需要更新配置后才能继续访问。": {
+    "en": "The old token stops working immediately; connected MCP clients must update their configuration to continue.",
+    "ja": "旧トークンは直ちに無効になります。接続中の MCP クライアントは設定を更新するまでアクセスできません。",
+    "ko": "이전 토큰은 즉시 무효화되며, 연결된 MCP 클라이언트는 설정을 업데이트해야 계속 액세스할 수 있습니다.",
+    "ru": "Старый токен сразу перестанет работать; подключённым MCP-клиентам нужно обновить конфигурацию."
+  },
+  "旧版 TLS 兼容": {
+    "en": "Legacy TLS compatibility",
+    "ja": "レガシー TLS 互換",
+    "ko": "레거시 TLS 호환",
+    "ru": "Совместимость со старым TLS"
+  },
+  "时序数据库": {
+    "en": "Time Series",
+    "ja": "時系列データベース",
+    "ko": "시계열 데이터베이스",
+    "ru": "Временные ряды"
+  },
+  "明文密码认证": {
+    "en": "Cleartext password authentication",
+    "ja": "平文パスワード認証",
+    "ko": "평문 비밀번호 인증",
+    "ru": "Аутентификация открытым паролем"
+  },
+  "映射字段": {
+    "en": "Mapped fields",
+    "ja": "マッピング済みフィールド",
+    "ko": "매핑된 필드",
+    "ru": "Сопоставлено полей"
+  },
+  "是": {
+    "en": "Yes",
+    "ja": "はい",
+    "ko": "예",
+    "ru": "Да"
+  },
+  "显示": {
+    "en": "Display",
+    "ja": "表示",
+    "ko": "표시",
+    "ru": "Отображение"
+  },
+  "显示/隐藏筛选&排序": {
+    "en": "Show/Hide Filters & Sort",
+    "ja": "フィルターと並べ替えの表示/非表示",
+    "ko": "필터 및 정렬 표시/숨기기",
+    "ru": "Показать/скрыть фильтры и сортировку"
+  },
+  "显示原生作业": {
+    "en": "Show native jobs",
+    "ja": "ネイティブジョブを表示",
+    "ko": "네이티브 작업 표시",
+    "ru": "Показывать собственные задания"
+  },
+  "显示字段类型": {
+    "en": "Show Column Types",
+    "ja": "フィールド型を表示",
+    "ko": "필드 유형 표시",
+    "ru": "Показать типы столбцов"
+  },
+  "显示属性": {
+    "en": "Show Properties",
+    "ja": "プロパティを表示",
+    "ko": "속성 표시",
+    "ru": "Показать свойства"
+  },
+  "显示或隐藏列": {
+    "en": "Show or Hide Columns",
+    "ja": "列の表示/非表示",
+    "ko": "열 표시/숨기기",
+    "ru": "Показать или скрыть столбцы"
+  },
+  "显示或隐藏列...": {
+    "en": "Show or Hide Columns...",
+    "ja": "列の表示/非表示...",
+    "ko": "열 표시/숨기기...",
+    "ru": "Показать или скрыть столбцы..."
+  },
+  "显示数据库链接": {
+    "en": "Show database links",
+    "ja": "データベースリンクを表示",
+    "ko": "데이터베이스 링크 표시",
+    "ru": "Показывать ссылки баз данных"
+  },
+  "显示注释": {
+    "en": "Show Comments",
+    "ja": "コメントを表示",
+    "ko": "코멘트 표시",
+    "ru": "Показать комментарии"
+  },
+  "显示用户与权限": {
+    "en": "Show users and privileges",
+    "ja": "ユーザーと権限を表示",
+    "ko": "사용자 및 권한 표시",
+    "ru": "Показывать пользователей и права"
+  },
+  "显示空数据库": {
+    "en": "Show Empty Databases",
+    "ja": "空のデータベースを表示",
+    "ko": "빈 데이터베이스 표시",
+    "ru": "Показывать пустые базы данных"
+  },
+  "显示系统 Schema": {
+    "en": "Show system schemas",
+    "ja": "システムスキーマを表示",
+    "ko": "시스템 스키마 표시",
+    "ru": "Показывать системные схемы"
+  },
+  "显示系统库": {
+    "en": "Show system databases",
+    "ja": "システムデータベースを表示",
+    "ko": "시스템 데이터베이스 표시",
+    "ru": "Показывать системные базы данных"
+  },
+  "显示系统数据库 / Schema": {
+    "en": "Show system databases / schemas",
+    "ja": "システムデータベース / スキーマを表示",
+    "ko": "시스템 데이터베이스 / 스키마 표시",
+    "ru": "Показывать системные базы данных / схемы"
+  },
+  "暂无 DDL": {
+    "en": "No DDL",
+    "ja": "DDL はありません",
+    "ko": "DDL 없음",
+    "ru": "Нет DDL"
+  },
+  "暂无备注。": {
+    "en": "No notes yet.",
+    "ja": "メモはまだありません。",
+    "ko": "메모가 없습니다.",
+    "ru": "Заметок пока нет."
+  },
+  "暂无外键": {
+    "en": "No Foreign Keys",
+    "ja": "外部キーはありません",
+    "ko": "외래 키 없음",
+    "ru": "Нет внешних ключей"
+  },
+  "暂无字段": {
+    "en": "No columns",
+    "ja": "列がありません",
+    "ko": "열 없음",
+    "ru": "Нет столбцов"
+  },
+  "暂无已保存的配置文件": {
+    "en": "No saved profiles",
+    "ja": "保存済みのプロファイルはありません",
+    "ko": "저장된 프로필 없음",
+    "ru": "Нет сохранённых профилей"
+  },
+  "暂无授权记录": {
+    "en": "No grants yet",
+    "ja": "権限はまだありません",
+    "ko": "아직 권한이 없습니다",
+    "ru": "Прав пока нет"
+  },
+  "暂无数据库": {
+    "en": "No Databases",
+    "ja": "データベースはありません",
+    "ko": "데이터베이스 없음",
+    "ru": "Нет баз данных"
+  },
+  "暂无索引": {
+    "en": "No Indexes",
+    "ja": "インデックスはありません",
+    "ko": "인덱스 없음",
+    "ru": "Нет индексов"
+  },
+  "暂无触发器": {
+    "en": "No Triggers",
+    "ja": "トリガーはありません",
+    "ko": "트리거 없음",
+    "ru": "Нет триггеров"
+  },
+  "暂无连接": {
+    "en": "No connections yet",
+    "ja": "まだ接続がありません",
+    "ko": "아직 연결이 없습니다",
+    "ru": "Подключений пока нет"
+  },
+  "暂无配置文件": {
+    "en": "No Profiles",
+    "ja": "プロファイルはありません",
+    "ko": "프로필 없음",
+    "ru": "Нет профилей"
+  },
+  "暂无预览": {
+    "en": "No preview",
+    "ja": "プレビューなし",
+    "ko": "미리보기 없음",
+    "ru": "Нет предпросмотра"
+  },
+  "更多连接选项位于“高级”页": {
+    "en": "More connection options are on the \"Advanced\" page.",
+    "ja": "その他の接続オプションは「詳細」ページにあります。",
+    "ko": "추가 연결 옵션은 \"고급\" 페이지에 있습니다.",
+    "ru": "Дополнительные параметры подключения находятся на вкладке «Дополнительно»."
+  },
+  "更换类型": {
+    "en": "Change Type",
+    "ja": "種類を変更",
+    "ko": "유형 변경",
+    "ru": "Изменить тип"
+  },
+  "更新": {
+    "en": "Update",
+    "ja": "更新",
+    "ko": "업데이트",
+    "ru": "Обновить"
+  },
+  "更新已有行": {
+    "en": "Update existing rows",
+    "ja": "既存行を更新",
+    "ko": "기존 행 업데이트",
+    "ru": "Обновлять существующие строки"
+  },
+  "最大报文（字节）": {
+    "en": "Max packet size (bytes)",
+    "ja": "最大パケットサイズ（バイト）",
+    "ko": "최대 패킷 크기(바이트)",
+    "ru": "Макс. размер пакета (байт)"
+  },
+  "有未保存的更改": {
+    "en": "Unsaved changes",
+    "ja": "未保存の変更があります",
+    "ko": "저장되지 않은 변경 사항",
+    "ru": "Несохранённые изменения"
+  },
+  "服务": {
+    "en": "Services",
+    "ja": "サービス",
+    "ko": "서비스",
+    "ru": "Сервисы"
+  },
+  "服务名": {
+    "en": "Service name",
+    "ja": "サービス名",
+    "ko": "서비스 이름",
+    "ru": "Имя службы"
+  },
+  "服务名 / SID": {
+    "en": "Service name / SID",
+    "ja": "サービス名 / SID",
+    "ko": "서비스 이름 / SID",
+    "ru": "Имя службы / SID"
+  },
+  "服务名 / 数据库": {
+    "en": "Service name / database",
+    "ja": "サービス名 / データベース",
+    "ko": "서비스 이름 / 데이터베이스",
+    "ru": "Имя службы / база данных"
+  },
+  "服务地址": {
+    "en": "Service address",
+    "ja": "サービスアドレス",
+    "ko": "서비스 주소",
+    "ru": "Адрес службы"
+  },
+  "服务地址必须是有效的 URL": {
+    "en": "The service address must be a valid URL",
+    "ja": "サービスアドレスは有効な URL である必要があります",
+    "ko": "서비스 주소는 유효한 URL이어야 합니다",
+    "ru": "Адрес службы должен быть допустимым URL"
+  },
+  "服务端": {
+    "en": "Server",
+    "ja": "サーバー",
+    "ko": "서버",
+    "ru": "Сервер"
+  },
+  "未保存的修改已丢弃": {
+    "en": "Unsaved changes discarded.",
+    "ja": "未保存の変更を破棄しました。",
+    "ko": "저장되지 않은 변경 사항을 버렸습니다.",
+    "ru": "Несохранённые изменения отменены."
+  },
+  "未启用": {
+    "en": "Disabled",
+    "ja": "無効",
+    "ko": "비활성화됨",
+    "ru": "Отключён"
+  },
+  "未声明": {
+    "en": "Undeclared",
+    "ja": "未宣言",
+    "ko": "선언되지 않음",
+    "ru": "Не объявлено"
+  },
+  "未安装": {
+    "en": "Not installed",
+    "ja": "未インストール",
+    "ko": "설치 안 됨",
+    "ru": "Не установлено"
+  },
+  "未连接": {
+    "en": "Disconnected",
+    "ja": "切断しました",
+    "ko": "연결 끊김",
+    "ru": "Отключено"
+  },
+  "未选择连接，MCP 客户端将看不到任何连接。": {
+    "en": "No connections selected; MCP clients will see none.",
+    "ja": "接続が選択されていないため、MCP クライアントには何も表示されません。",
+    "ko": "연결을 선택하지 않으면 MCP 클라이언트에 아무 연결도 표시되지 않습니다.",
+    "ru": "Подключения не выбраны; MCP-клиенты не увидят ни одного."
+  },
+  "未选择（留空表示全部）": {
+    "en": "None selected (empty means all)",
+    "ja": "未選択（空欄はすべて）",
+    "ko": "선택 없음(비어 있으면 전체)",
+    "ru": "Ничего не выбрано (пусто — все)"
+  },
+  "未配置 HTTP 隧道。": {
+    "en": "No HTTP tunnel configured.",
+    "ja": "HTTPトンネルは設定されていません。",
+    "ko": "HTTP 터널이 구성되지 않았습니다.",
+    "ru": "HTTP-туннель не настроен."
+  },
+  "未配置 SSH 隧道。": {
+    "en": "No SSH tunnel configured.",
+    "ja": "SSHトンネルは設定されていません。",
+    "ko": "SSH 터널이 구성되지 않았습니다.",
+    "ru": "SSH-туннель не настроен."
+  },
+  "本地 stdio": {
+    "en": "Local stdio",
+    "ja": "ローカル stdio",
+    "ko": "로컬 stdio",
+    "ru": "Локальный stdio"
+  },
+  "本地端口": {
+    "en": "Local port",
+    "ja": "ローカルポート",
+    "ko": "로컬 포트",
+    "ru": "Локальный порт"
+  },
+  "权限": {
+    "en": "Privilege",
+    "ja": "権限",
+    "ko": "권한",
+    "ru": "Право"
+  },
+  "权限上限": {
+    "en": "Access ceiling",
+    "ja": "権限上限",
+    "ko": "권한 상한",
+    "ru": "Предел доступа"
+  },
+  "权限与保护": {
+    "en": "Permissions and protection",
+    "ja": "権限と保護",
+    "ko": "권한 및 보호",
+    "ru": "Права и защита"
+  },
+  "权限管理": {
+    "en": "Permissions",
+    "ja": "権限管理",
+    "ko": "권한 관리",
+    "ru": "Управление правами"
+  },
+  "权限管理员": {
+    "en": "Privilege administrator",
+    "ja": "権限管理者",
+    "ko": "권한 관리자",
+    "ru": "Администратор прав"
+  },
+  "权限编辑": {
+    "en": "Edit privileges",
+    "ja": "権限を編集",
+    "ko": "권한 편집",
+    "ru": "Изменить права"
+  },
+  "来源": {
+    "en": "Source",
+    "ja": "ソース",
+    "ko": "출처",
+    "ru": "Источник"
+  },
+  "来源字段": {
+    "en": "Source field",
+    "ja": "ソースフィールド",
+    "ko": "원본 필드",
+    "ru": "Исходное поле"
+  },
+  "查找内容": {
+    "en": "Search For",
+    "ja": "検索内容",
+    "ko": "검색 내용",
+    "ru": "Что искать"
+  },
+  "查看 MCP 调用记录": {
+    "en": "View MCP call history",
+    "ja": "MCP 呼び出し履歴を表示",
+    "ko": "MCP 호출 기록 보기",
+    "ru": "Просмотреть историю вызовов MCP"
+  },
+  "查看主题文档": {
+    "en": "Theme docs",
+    "ja": "テーマのドキュメント",
+    "ko": "테마 문서",
+    "ru": "Документация по темам"
+  },
+  "查询": {
+    "en": "Queries",
+    "ja": "クエリ",
+    "ko": "쿼리",
+    "ru": "Запросы"
+  },
+  "查询失败": {
+    "en": "Query Failed",
+    "ja": "クエリに失敗しました",
+    "ko": "쿼리 실패",
+    "ru": "Ошибка запроса"
+  },
+  "查询摘要": {
+    "en": "Query Summary",
+    "ja": "クエリ概要",
+    "ko": "쿼리 요약",
+    "ru": "Сводка запроса"
+  },
+  "查询标签不在导航窗格中": {
+    "en": "The query tab is not in the navigation pane.",
+    "ja": "クエリタブはナビゲーションウィンドウにありません。",
+    "ko": "쿼리 탭이 탐색 창에 없습니다.",
+    "ru": "Вкладки запроса нет на панели навигации."
+  },
+  "查询目标": {
+    "en": "Query Target",
+    "ja": "クエリ対象",
+    "ko": "쿼리 대상",
+    "ru": "Цель запроса"
+  },
+  "查询结果不支持生成 SQL": {
+    "en": "Query results do not support SQL generation.",
+    "ja": "クエリ結果から SQL は生成できません。",
+    "ko": "쿼리 결과에서는 SQL을 생성할 수 없습니다.",
+    "ru": "Для результатов запроса нельзя сгенерировать SQL."
+  },
+  "查询编辑器": {
+    "en": "Query Editor",
+    "ja": "クエリエディタ",
+    "ko": "쿼리 편집기",
+    "ru": "Редактор запросов"
+  },
+  "查询超时": {
+    "en": "Query timeout",
+    "ja": "クエリタイムアウト",
+    "ko": "쿼리 시간 제한",
+    "ru": "Тайм-аут запроса"
+  },
+  "查询超时值（秒）": {
+    "en": "Query timeout value (seconds)",
+    "ja": "クエリタイムアウト値（秒）",
+    "ko": "쿼리 시간 초과 값(초)",
+    "ru": "Значение тайм-аута запроса (с)"
+  },
+  "查询超时（秒）": {
+    "en": "Query timeout (seconds)",
+    "ja": "クエリタイムアウト（秒）",
+    "ko": "쿼리 시간 초과(초)",
+    "ru": "Тайм-аут запроса (с)"
+  },
+  "标记为生产环境，执行危险操作前额外确认。": {
+    "en": "Mark as production and require extra confirmation before dangerous operations.",
+    "ja": "本番環境としてマークし、危険な操作の前に追加確認を求めます。",
+    "ko": "프로덕션 환경으로 표시하고 위험한 작업 전에 추가 확인을 요구합니다.",
+    "ru": "Пометить как продакшен и требовать дополнительного подтверждения опасных операций."
+  },
+  "标题行（0 表示无）": {
+    "en": "Header row (0 = none)",
+    "ja": "見出し行（0 = なし）",
+    "ko": "헤더 행(0 = 없음)",
+    "ru": "Строка заголовков (0 = нет)"
+  },
+  "核心": {
+    "en": "Core",
+    "ja": "コア",
+    "ko": "코어",
+    "ru": "Ядро"
+  },
+  "根据 macOS 的外观选择深色或浅色。": {
+    "en": "Follow macOS to choose dark or light.",
+    "ja": "macOS の外観に合わせてダーク/ライトを選びます。",
+    "ko": "macOS 모양에 따라 다크/라이트를 선택합니다.",
+    "ru": "Следовать оформлению macOS: тёмное или светлое."
+  },
+  "格式": {
+    "en": "Format",
+    "ja": "形式",
+    "ko": "형식",
+    "ru": "Формат"
+  },
+  "格式化 SQL": {
+    "en": "Format SQL",
+    "ja": "SQLをフォーマット",
+    "ko": "SQL 정렬",
+    "ru": "Форматировать SQL"
+  },
+  "检查表": {
+    "en": "Check table",
+    "ja": "テーブルを確認",
+    "ko": "테이블 검사",
+    "ru": "Проверить таблицу"
+  },
+  "检测编码": {
+    "en": "Detected encoding",
+    "ja": "検出された文字コード",
+    "ko": "감지된 인코딩",
+    "ru": "Определённая кодировка"
+  },
+  "模式": {
+    "en": "Mode",
+    "ja": "モード",
+    "ko": "모드",
+    "ru": "Режим"
+  },
+  "橙": {
+    "en": "Orange",
+    "ja": "オレンジ",
+    "ko": "주황",
+    "ru": "Оранжевый"
+  },
+  "正在停止查询": {
+    "en": "Stopping query…",
+    "ja": "クエリを停止中…",
+    "ko": "쿼리 중지 중…",
+    "ru": "Остановка запроса…"
+  },
+  "正在删除 JDBC 驱动…": {
+    "en": "Deleting JDBC driver…",
+    "ja": "JDBCドライバーを削除しています…",
+    "ko": "JDBC 드라이버를 삭제하는 중…",
+    "ru": "Удаление драйвера JDBC…"
+  },
+  "正在加载表数据…": {
+    "en": "Loading table data…",
+    "ja": "テーブルデータを読み込み中…",
+    "ko": "테이블 데이터를 불러오는 중…",
+    "ru": "Загрузка данных таблицы…"
+  },
+  "正在卸载 {}": {
+    "en": "Uninstalling {}",
+    "ja": "{} をアンインストールしています",
+    "ko": "{} 제거 중",
+    "ru": "Удаление {}"
+  },
+  "正在安装 JDBC 插件…": {
+    "en": "Installing the JDBC plugin…",
+    "ja": "JDBCプラグインをインストールしています…",
+    "ko": "JDBC 플러그인을 설치하는 중…",
+    "ru": "Установка плагина JDBC…"
+  },
+  "正在安装 {}": {
+    "en": "Installing {}",
+    "ja": "{} をインストールしています",
+    "ko": "{} 설치 중",
+    "ru": "Установка {}"
+  },
+  "正在导入 JDBC 驱动…": {
+    "en": "Importing JDBC drivers…",
+    "ja": "JDBCドライバーをインポートしています…",
+    "ko": "JDBC 드라이버를 가져오는 중…",
+    "ru": "Импорт драйверов JDBC…"
+  },
+  "正在导入…": {
+    "en": "Importing…",
+    "ja": "インポート中…",
+    "ko": "가져오는 중…",
+    "ru": "Импорт…"
+  },
+  "正在打开…": {
+    "en": "Opening…",
+    "ja": "開いています…",
+    "ko": "여는 중…",
+    "ru": "Открытие…"
+  },
+  "正在打开浏览器…": {
+    "en": "Opening the browser…",
+    "ja": "ブラウザを開いています…",
+    "ko": "브라우저를 여는 중…",
+    "ru": "Открытие браузера…"
+  },
+  "正在执行查询…": {
+    "en": "Running query…",
+    "ja": "クエリを実行中…",
+    "ko": "쿼리 실행 중…",
+    "ru": "Выполнение запроса…"
+  },
+  "正在检测空数据库": {
+    "en": "Detecting empty databases…",
+    "ja": "空のデータベースを検出中…",
+    "ko": "빈 데이터베이스 감지 중…",
+    "ru": "Поиск пустых баз данных…"
+  },
+  "正在登录 Salesforce…": {
+    "en": "Signing in to Salesforce…",
+    "ja": "Salesforceにログインしています…",
+    "ko": "Salesforce에 로그인하는 중…",
+    "ru": "Вход в Salesforce…"
+  },
+  "正在获取设备码…": {
+    "en": "Requesting a device code…",
+    "ja": "デバイスコードを取得しています…",
+    "ko": "기기 코드를 요청하는 중…",
+    "ru": "Запрос кода устройства…"
+  },
+  "正在解析文件…": {
+    "en": "Parsing file…",
+    "ja": "ファイルを解析中…",
+    "ko": "파일 분석 중…",
+    "ru": "Разбор файла…"
+  },
+  "正在读取…": {
+    "en": "Reading…",
+    "ja": "読み込み中…",
+    "ko": "읽는 중…",
+    "ru": "Чтение…"
+  },
+  "正在读取插件和工具清单…": {
+    "en": "Reading plugins and tool listings…",
+    "ja": "プラグインとツール一覧を読み込み中…",
+    "ko": "플러그인 및 도구 목록을 읽는 중…",
+    "ru": "Чтение плагинов и списка инструментов…"
+  },
+  "正在读取数据库列表…": {
+    "en": "Loading databases…",
+    "ja": "データベース一覧を読み込み中…",
+    "ko": "데이터베이스 목록 불러오는 중…",
+    "ru": "Загрузка списка баз данных…"
+  },
+  "正在读取表列表…": {
+    "en": "Reading table list...",
+    "ja": "テーブル一覧を読み取り中...",
+    "ko": "테이블 목록을 읽는 중...",
+    "ru": "Чтение списка таблиц..."
+  },
+  "正在读取表结构…": {
+    "en": "Loading structure...",
+    "ja": "構造を読み込み中...",
+    "ko": "구조를 불러오는 중...",
+    "ru": "Загрузка структуры..."
+  },
+  "正在读取调用历史…": {
+    "en": "Reading call history…",
+    "ja": "呼び出し履歴を読み込み中…",
+    "ko": "호출 기록을 읽는 중…",
+    "ru": "Чтение истории вызовов…"
+  },
+  "正在读取驱动列表…": {
+    "en": "Loading drivers…",
+    "ja": "ドライバーを読み込んでいます…",
+    "ko": "드라이버를 읽는 중…",
+    "ru": "Загрузка драйверов…"
+  },
+  "此操作会立即生效": {
+    "en": "This takes effect immediately.",
+    "ja": "この操作はすぐに反映されます。",
+    "ko": "이 작업은 즉시 적용됩니다.",
+    "ru": "Это применяется сразу."
+  },
+  "此连接上的所有数据库都会启用生产保护。": {
+    "en": "All databases in this connection will have production protection enabled.",
+    "ja": "この接続のすべてのデータベースで本番環境保護が有効になります。",
+    "ko": "이 연결의 모든 데이터베이스에 프로덕션 보호가 활성화됩니다.",
+    "ru": "Все базы данных этого подключения будут защищены как продакшен."
+  },
+  "此连接标记为生产环境，执行前请确认 SQL。": {
+    "en": "This connection is marked as production. Review the SQL before running.",
+    "ja": "この接続は本番環境です。実行前に SQL を確認してください。",
+    "ko": "이 연결은 프로덕션으로 표시되어 있습니다. 실행 전에 SQL을 확인하세요.",
+    "ru": "Это подключение помечено как production. Проверьте SQL перед выполнением."
+  },
+  "此连接类型不使用 TLS/SSL。": {
+    "en": "This connection type does not use TLS/SSL.",
+    "ja": "この接続タイプはTLS/SSLを使用しません。",
+    "ko": "이 연결 유형은 TLS/SSL을 사용하지 않습니다.",
+    "ru": "Этот тип подключения не использует TLS/SSL."
+  },
+  "此连接类型不需要隧道或代理。": {
+    "en": "This connection type does not need a tunnel or proxy.",
+    "ja": "この接続タイプにはトンネルやプロキシは不要です。",
+    "ko": "이 연결 유형에는 터널이나 프록시가 필요하지 않습니다.",
+    "ru": "Этому типу подключения не нужен туннель или прокси."
+  },
+  "此连接类型没有额外的数据库选项。": {
+    "en": "This connection type has no additional database options.",
+    "ja": "この接続タイプに追加のデータベースオプションはありません。",
+    "ko": "이 연결 유형에는 추가 데이터베이스 옵션이 없습니다.",
+    "ru": "У этого типа подключения нет дополнительных параметров базы данных."
+  },
+  "此连接类型没有额外的高级选项。": {
+    "en": "This connection type has no additional advanced options.",
+    "ja": "この接続タイプに追加の詳細オプションはありません。",
+    "ko": "이 연결 유형에는 추가 고급 옵션이 없습니다.",
+    "ru": "У этого типа подключения нет дополнительных расширенных параметров."
+  },
+  "每行一个 JAR 路径": {
+    "en": "One JAR path per line",
+    "ja": "1行に1つのJARパス",
+    "ko": "한 줄에 JAR 경로 하나",
+    "ru": "Один путь JAR на строку"
+  },
+  "每行一个模式，例如 user:{id}:profile": {
+    "en": "One pattern per line, e.g. user:{id}:profile",
+    "ja": "1行に1つのパターン（例: user:{id}:profile）",
+    "ko": "한 줄에 패턴 하나, 예: user:{id}:profile",
+    "ru": "Один шаблон на строку, например user:{id}:profile"
+  },
+  "沙箱": {
+    "en": "Sandbox",
+    "ja": "サンドボックス",
+    "ko": "샌드박스",
+    "ru": "Песочница"
+  },
+  "没有匹配的主题": {
+    "en": "No matching themes",
+    "ja": "一致するテーマがありません",
+    "ko": "일치하는 테마가 없습니다",
+    "ru": "Подходящих тем нет"
+  },
+  "没有匹配的工具。": {
+    "en": "No matching tools.",
+    "ja": "一致するツールはありません。",
+    "ko": "일치하는 도구가 없습니다.",
+    "ru": "Нет подходящих инструментов."
+  },
+  "没有匹配的数据库": {
+    "en": "No matching databases",
+    "ja": "一致するデータベースはありません",
+    "ko": "일치하는 데이터베이스가 없습니다",
+    "ru": "Нет подходящих баз данных"
+  },
+  "没有匹配的数据库类型": {
+    "en": "No matching database types",
+    "ja": "一致するデータベースの種類がありません",
+    "ko": "아니요 matching database types",
+    "ru": "Нет matching типов баз данных"
+  },
+  "没有匹配的用户": {
+    "en": "No matching users",
+    "ja": "一致するユーザーはありません",
+    "ko": "일치하는 사용자가 없습니다",
+    "ru": "Нет подходящих пользователей"
+  },
+  "没有可导出的查询结果": {
+    "en": "No query result to export.",
+    "ja": "エクスポートできるクエリ結果がありません。",
+    "ko": "내보낼 쿼리 결과가 없습니다.",
+    "ru": "Нет результата запроса для экспорта."
+  },
+  "没有可导出的表": {
+    "en": "No tables to export.",
+    "ja": "エクスポートできるテーブルがありません。",
+    "ko": "내보낼 테이블이 없습니다.",
+    "ru": "Нет таблиц для экспорта."
+  },
+  "没有可用的连接": {
+    "en": "No connections available.",
+    "ja": "利用可能な接続がありません。",
+    "ko": "사용 가능한 연결이 없습니다.",
+    "ru": "Нет доступных подключений."
+  },
+  "没有可选的数据库；MCP 客户端将看不到这个连接的任何数据库。": {
+    "en": "No databases are available; MCP clients will see none of this connection's databases.",
+    "ja": "選択できるデータベースがありません。MCP クライアントにはこの接続のデータベースが表示されません。",
+    "ko": "사용 가능한 데이터베이스가 없습니다. MCP 클라이언트에는 이 연결의 데이터베이스가 표시되지 않습니다.",
+    "ru": "Нет доступных баз; MCP-клиенты не увидят баз этого подключения."
+  },
+  "没有已安装并声明 MCP 工具的插件。": {
+    "en": "No installed plugin declares MCP tools.",
+    "ja": "MCP ツールを宣言したインストール済みプラグインはありません。",
+    "ko": "MCP 도구를 선언한 설치된 플러그인이 없습니다.",
+    "ru": "Нет установленных плагинов, объявляющих инструменты MCP."
+  },
+  "没有待取消的修改": {
+    "en": "No changes to discard.",
+    "ja": "破棄する変更はありません。",
+    "ko": "취소할 변경 사항이 없습니다.",
+    "ru": "Нет изменений для отмены."
+  },
+  "没有表": {
+    "en": "No tables",
+    "ja": "テーブルなし",
+    "ko": "테이블 없음",
+    "ru": "Нет таблиц"
+  },
+  "没有识别到行": {
+    "en": "No rows recognized.",
+    "ja": "行を認識できませんでした。",
+    "ko": "인식된 행이 없습니다.",
+    "ru": "Строки не распознаны."
+  },
+  "没有需要保存的修改": {
+    "en": "No changes to save.",
+    "ja": "保存する変更はありません。",
+    "ko": "저장할 변경 사항이 없습니다.",
+    "ru": "Нет изменений для сохранения."
+  },
+  "注册与配置": {
+    "en": "Registry & Config",
+    "ja": "レジストリと設定",
+    "ko": "레지스트리 및 구성",
+    "ru": "Реестр и конфигурация"
+  },
+  "注释": {
+    "en": "Comment",
+    "ja": "コメント",
+    "ko": "코멘트",
+    "ru": "Комментарий"
+  },
+  "测试连接": {
+    "en": "Test Connection",
+    "ja": "接続をテスト",
+    "ko": "연결 테스트",
+    "ru": "Проверить подключение"
+  },
+  "消息队列": {
+    "en": "Message Queues",
+    "ja": "メッセージキュー",
+    "ko": "메시지 큐",
+    "ru": "Очереди сообщений"
+  },
+  "添加一行": {
+    "en": "Add Row",
+    "ja": "行を追加",
+    "ko": "행 추가",
+    "ru": "Добавить строку"
+  },
+  "添加到收藏夹": {
+    "en": "Add to Favorites",
+    "ja": "お気に入りに追加",
+    "ko": "즐겨찾기에 추가",
+    "ru": "Добавить в избранное"
+  },
+  "添加星标": {
+    "en": "Add Star",
+    "ja": "スターを追加",
+    "ko": "별표 추가",
+    "ru": "Добавить в избранное"
+  },
+  "添加生成列": {
+    "en": "Add generated column",
+    "ja": "生成列を追加",
+    "ko": "생성 열 추가",
+    "ru": "Добавить генерируемый столбец"
+  },
+  "添加筛选": {
+    "en": "Add filter",
+    "ja": "フィルターを追加",
+    "ko": "필터 추가",
+    "ru": "Добавить фильтр"
+  },
+  "添加记录": {
+    "en": "Add Record",
+    "ja": "レコードを追加",
+    "ko": "레코드 추가",
+    "ru": "Добавить запись"
+  },
+  "清空": {
+    "en": "Clear",
+    "ja": "クリア",
+    "ko": "지우기",
+    "ru": "Очистить"
+  },
+  "清空后导入": {
+    "en": "Truncate and import",
+    "ja": "クリアしてインポート",
+    "ko": "비우고 가져오기",
+    "ru": "Очистить и импортировать"
+  },
+  "清空筛选": {
+    "en": "Clear filters",
+    "ja": "フィルターをクリア",
+    "ko": "필터 지우기",
+    "ru": "Сбросить фильтры"
+  },
+  "清空表": {
+    "en": "Truncate Table",
+    "ja": "テーブルを空にする",
+    "ko": "테이블 비우기",
+    "ru": "Очистить таблицу"
+  },
+  "清空表失败: {message}": {
+    "en": "Failed to clear table: {message}",
+    "ja": "テーブルを空にできませんでした: {message}",
+    "ko": "테이블 비우기 실패: {message}",
+    "ru": "Не удалось очистить таблицу: {message}"
+  },
+  "清除筛选": {
+    "en": "Clear Filter",
+    "ja": "フィルターをクリア",
+    "ko": "필터 지우기",
+    "ru": "Очистить фильтр"
+  },
+  "清除颜色": {
+    "en": "Clear Color",
+    "ja": "色をクリア",
+    "ko": "색상 지우기",
+    "ru": "Очистить цвет"
+  },
+  "源数据": {
+    "en": "Source data",
+    "ja": "ソースデータ",
+    "ko": "원본 데이터",
+    "ru": "Исходные данные"
+  },
+  "灰": {
+    "en": "Gray",
+    "ja": "グレー",
+    "ko": "회색",
+    "ru": "Серый"
+  },
+  "点击一行修改按键": {
+    "en": "Click a row to change its shortcut",
+    "ja": "行をクリックしてショートカットを変更",
+    "ko": "행을 클릭해 단축키 변경",
+    "ru": "Нажмите на строку, чтобы изменить сочетание"
+  },
+  "点击这里，然后按下新的快捷键": {
+    "en": "Click here, then press the new shortcut",
+    "ja": "ここをクリックして新しいショートカットを押してください",
+    "ko": "여기를 클릭한 뒤 새 단축키를 누르세요",
+    "ru": "Нажмите здесь и введите новое сочетание"
+  },
+  "版本": {
+    "en": "Version",
+    "ja": "バージョン",
+    "ko": "버전",
+    "ru": "Версия"
+  },
+  "版本信息和主题文件位置。": {
+    "en": "Version information and theme file location.",
+    "ja": "バージョン情報とテーマファイルの場所。",
+    "ko": "버전 정보 및 테마 파일 위치.",
+    "ru": "Сведения о версии и расположение файлов тем."
+  },
+  "状态": {
+    "en": "Status",
+    "ja": "状態",
+    "ko": "상태",
+    "ru": "Статус"
+  },
+  "环境": {
+    "en": "Environment",
+    "ja": "環境",
+    "ko": "환경",
+    "ru": "Среда"
+  },
+  "玻璃主题": {
+    "en": "Glass Theme",
+    "ja": "ガラステーマ",
+    "ko": "유리 테마",
+    "ru": "Стеклянная тема"
+  },
+  "生产数据库": {
+    "en": "Production databases",
+    "ja": "本番データベース",
+    "ko": "프로덕션 데이터베이스",
+    "ru": "Продакшен-базы данных"
+  },
+  "生产环境": {
+    "en": "Production",
+    "ja": "本番環境",
+    "ko": "프로덕션",
+    "ru": "Продакшен"
+  },
+  "生产环境保护": {
+    "en": "Production protection",
+    "ja": "本番環境保護",
+    "ko": "프로덕션 보호",
+    "ru": "Защита продакшена"
+  },
+  "生产环境写入": {
+    "en": "Production write",
+    "ja": "本番書き込み",
+    "ko": "프로덕션 쓰기",
+    "ru": "Запись в production"
+  },
+  "生成 UUID": {
+    "en": "Generate UUID",
+    "ja": "UUID を生成",
+    "ko": "UUID 생성",
+    "ru": "Сгенерировать UUID"
+  },
+  "用于管理队列、交换机和连接；留空时从 AMQP 地址推断。": {
+    "en": "Used to manage queues, exchanges and connections; inferred from the AMQP addresses when empty.",
+    "ja": "キュー、交換機、接続の管理に使用します。空の場合はAMQPアドレスから推測します。",
+    "ko": "큐, 교환기 및 연결 관리에 사용됩니다. 비어 있으면 AMQP 주소에서 추론합니다.",
+    "ru": "Используется для управления очередями, обменниками и подключениями; при пустом значении выводится из адресов AMQP."
+  },
+  "用于配置和服务列表，每页 1–500 条。": {
+    "en": "For config and service lists, 1–500 per page.",
+    "ja": "設定とサービス一覧用、1 ページ 1–500 件。",
+    "ko": "설정 및 서비스 목록에 사용되며 페이지당 1–500개입니다.",
+    "ru": "Для списков конфигураций и сервисов, 1–500 на страницу."
+  },
+  "用于键浏览器快速跳转，每行一个模式。": {
+    "en": "Used for quick jumps in the key browser, one pattern per line.",
+    "ja": "キーブラウザーのクイックジャンプ用。1行に1つのパターン。",
+    "ko": "키 브라우저 빠른 이동에 사용됩니다. 한 줄에 패턴 하나.",
+    "ru": "Для быстрых переходов в браузере ключей, один шаблон на строку."
+  },
+  "用户": {
+    "en": "User",
+    "ja": "ユーザー",
+    "ko": "사용자",
+    "ru": "Пользователь"
+  },
+  "用户与权限": {
+    "en": "Users & permissions",
+    "ja": "ユーザーと権限",
+    "ko": "사용자 및 권한",
+    "ru": "Пользователи и права"
+  },
+  "用户主题文件所在位置。": {
+    "en": "Where user theme files are stored.",
+    "ja": "ユーザーテーマファイルの場所です。",
+    "ko": "사용자 테마 파일이 저장된 위치입니다.",
+    "ru": "Где хранятся пользовательские темы."
+  },
+  "用户名": {
+    "en": "User",
+    "ja": "ユーザー",
+    "ko": "사용자",
+    "ru": "Пользователь"
+  },
+  "用户名 / Access Key": {
+    "en": "Username / Access Key",
+    "ja": "ユーザー名 / Access Key",
+    "ko": "사용자 이름 / Access Key",
+    "ru": "Имя пользователя / Access Key"
+  },
+  "用户名和主机没有变化": {
+    "en": "Username and host are unchanged",
+    "ja": "ユーザー名とホストは変更されていません",
+    "ko": "사용자 이름과 호스트가 변경되지 않았습니다",
+    "ru": "Имя пользователя и хост не изменились"
+  },
+  "用户名没有变化": {
+    "en": "Username is unchanged",
+    "ja": "ユーザー名は変更されていません",
+    "ko": "사용자 이름이 변경되지 않았습니다",
+    "ru": "Имя пользователя не изменилось"
+  },
+  "界面": {
+    "en": "Interface",
+    "ja": "インターフェース",
+    "ko": "인터페이스",
+    "ru": "Интерфейс"
+  },
+  "界面字体": {
+    "en": "Interface Font",
+    "ja": "インターフェイスフォント",
+    "ko": "인터페이스 글꼴",
+    "ru": "Шрифт интерфейса"
+  },
+  "界面字号": {
+    "en": "Interface Size",
+    "ja": "インターフェースの文字サイズ",
+    "ko": "인터페이스 글자 크기",
+    "ru": "Размер шрифта интерфейса"
+  },
+  "界面缩放": {
+    "en": "Interface scale",
+    "ja": "画面の拡大率",
+    "ko": "인터페이스 배율",
+    "ru": "Масштаб интерфейса"
+  },
+  "界面语言，立即生效。": {
+    "en": "Interface language; applies immediately.",
+    "ja": "表示言語。すぐに反映されます。",
+    "ko": "인터페이스 언어. 즉시 적용됩니다.",
+    "ru": "Язык интерфейса; применяется сразу."
+  },
+  "留空使用主机和端口；多个地址用换行或逗号分隔。": {
+    "en": "Leave empty to use host and port; separate multiple addresses with newlines or commas.",
+    "ja": "空の場合はホストとポートを使用します。複数アドレスは改行またはカンマで区切ります。",
+    "ko": "비워 두면 호스트와 포트를 사용합니다. 여러 주소는 줄바꿈 또는 쉼표로 구분하세요.",
+    "ru": "Оставьте пустым, чтобы использовать хост и порт; несколько адресов разделяйте переносами или запятыми."
+  },
+  "留空使用主机和端口；多个节点用换行或逗号分隔。": {
+    "en": "Leave empty to use host and port; separate multiple nodes with newlines or commas.",
+    "ja": "空の場合はホストとポートを使用します。複数ノードは改行またはカンマで区切ります。",
+    "ko": "비워 두면 호스트와 포트를 사용합니다. 여러 노드는 줄바꿈 또는 쉼표로 구분하세요.",
+    "ru": "Оставьте пустым, чтобы использовать хост и порт; несколько узлов разделяйте переносами или запятыми."
+  },
+  "留空使用内置驱动；自定义驱动可填写多个 JAR。": {
+    "en": "Leave empty to use the built-in driver; custom drivers may list multiple JARs.",
+    "ja": "空の場合は内蔵ドライバーを使用します。カスタムドライバーは複数のJARを指定できます。",
+    "ko": "비워 두면 내장 드라이버를 사용합니다. 사용자 지정 드라이버는 여러 JAR을 지정할 수 있습니다.",
+    "ru": "Оставьте пустым для встроенного драйвера; для пользовательского можно указать несколько JAR."
+  },
+  "留空则保留原 Token": {
+    "en": "Leave empty to keep the current token",
+    "ja": "空の場合は現在のトークンを保持します",
+    "ko": "비워 두면 기존 토큰을 유지합니다",
+    "ru": "Оставьте пустым, чтобы сохранить текущий токен"
+  },
+  "留空则保留原密码": {
+    "en": "Leave blank to keep the current password",
+    "ja": "空欄の場合は現在のパスワードを保持",
+    "ko": "비워 두면 기존 비밀번호 유지",
+    "ru": "Оставьте пустым, чтобы сохранить текущий пароль"
+  },
+  "留空或填写 /nacos": {
+    "en": "Leave empty or enter /nacos",
+    "ja": "空欄または /nacos を入力",
+    "ko": "비워 두거나 /nacos 입력",
+    "ru": "Оставьте пустым или укажите /nacos"
+  },
+  "留空自动命名": {
+    "en": "Leave blank to name automatically",
+    "ja": "空欄の場合は自動命名",
+    "ko": "비워 두면 자동으로 이름 지정",
+    "ru": "Оставьте пустым для автоименования"
+  },
+  "留空表示所有上下文": {
+    "en": "Empty means every context",
+    "ja": "空欄はすべてのコンテキストを意味します",
+    "ko": "비워 두면 모든 컨텍스트",
+    "ru": "Пусто — все контексты"
+  },
+  "留空表示所有上下文；也可以写 Input 这样的上下文名。": {
+    "en": "Empty means every context; you can also name one, like Input.",
+    "ja": "空欄はすべてのコンテキスト。Input のような名前も書けます。",
+    "ko": "비워 두면 모든 컨텍스트이며, Input 같은 이름을 쓸 수도 있습니다.",
+    "ru": "Пусто — все контексты; можно указать имя, например Input."
+  },
+  "登录 URL": {
+    "en": "Login URL",
+    "ja": "ログインURL",
+    "ko": "로그인 URL",
+    "ru": "URL входа"
+  },
+  "登录并获取令牌": {
+    "en": "Sign in and get token",
+    "ja": "ログインしてトークンを取得",
+    "ko": "로그인 및 토큰 받기",
+    "ru": "Войти и получить токен"
+  },
+  "白名单": {
+    "en": "Allowlist",
+    "ja": "許可リスト",
+    "ko": "허용 목록",
+    "ru": "Белый список"
+  },
+  "监听地址": {
+    "en": "Listen address",
+    "ja": "リスニングアドレス",
+    "ko": "수신 주소",
+    "ru": "Адрес прослушивания"
+  },
+  "目标字段": {
+    "en": "Target field",
+    "ja": "ターゲットフィールド",
+    "ko": "대상 필드",
+    "ru": "Целевое поле"
+  },
+  "目标服务器类型": {
+    "en": "Target server type",
+    "ja": "対象サーバータイプ",
+    "ko": "대상 서버 유형",
+    "ru": "Тип целевого сервера"
+  },
+  "目标表": {
+    "en": "Target table",
+    "ja": "対象テーブル",
+    "ko": "대상 테이블",
+    "ru": "Целевая таблица"
+  },
+  "直接写入": {
+    "en": "Direct write",
+    "ja": "直接書き込み",
+    "ko": "직접 쓰기",
+    "ru": "Прямая запись"
+  },
+  "直接粘贴访问令牌，或选择 OAuth / 设备码 / 账号密码。": {
+    "en": "Paste an access token, or choose OAuth / device code / password.",
+    "ja": "アクセストークンを貼り付けるか、OAuth / デバイスコード / パスワードを選択します。",
+    "ko": "액세스 토큰을 붙여넣거나 OAuth / 기기 코드 / 비밀번호를 선택하세요.",
+    "ru": "Вставьте токен доступа или выберите OAuth / код устройства / пароль."
+  },
+  "直连": {
+    "en": "Direct",
+    "ja": "直接",
+    "ko": "직접 연결",
+    "ru": "Прямое"
+  },
+  "确定": {
+    "en": "Confirm",
+    "ja": "確定",
+    "ko": "확인",
+    "ru": "Подтвердить"
+  },
+  "确认": {
+    "en": "Confirm",
+    "ja": "確認",
+    "ko": "확인",
+    "ru": "Подтвердить"
+  },
+  "确认编辑器中的输入。": {
+    "en": "Confirm the input in the editor.",
+    "ja": "エディタの入力を確定します。",
+    "ko": "편집기 입력을 확인합니다.",
+    "ru": "Подтвердить ввод в редакторе."
+  },
+  "确认编辑器中的输入（换行键的第二个绑定）。": {
+    "en": "Confirm the input in the editor (second Enter binding).",
+    "ja": "エディタの入力を確定します（Enter の2つ目の割り当て）。",
+    "ko": "편집기 입력을 확인합니다(Enter 두 번째 바인딩).",
+    "ru": "Подтвердить ввод в редакторе (вторая привязка Enter)."
+  },
+  "确认输入": {
+    "en": "Confirm input",
+    "ja": "入力を確定",
+    "ko": "입력 확인",
+    "ru": "Подтвердить ввод"
+  },
+  "确认输入（换行）": {
+    "en": "Confirm input (newline key)",
+    "ja": "入力を確定（改行キー）",
+    "ko": "입력 확인 (줄바꿈 키)",
+    "ru": "Подтвердить ввод (клавиша перевода строки)"
+  },
+  "禁用": {
+    "en": "Disabled",
+    "ja": "無効",
+    "ko": "사용 안 함",
+    "ru": "Отключено"
+  },
+  "私钥": {
+    "en": "Private key",
+    "ja": "秘密鍵",
+    "ko": "개인 키",
+    "ru": "Закрытый ключ"
+  },
+  "私钥 + 密码": {
+    "en": "Private key + password",
+    "ja": "秘密鍵 + パスワード",
+    "ko": "개인 키 + 비밀번호",
+    "ru": "Закрытый ключ + пароль"
+  },
+  "私钥口令": {
+    "en": "Key passphrase",
+    "ja": "鍵のパスフレーズ",
+    "ko": "키 암호",
+    "ru": "Парольная фраза ключа"
+  },
+  "私钥路径": {
+    "en": "Private key path",
+    "ja": "秘密鍵パス",
+    "ko": "개인 키 경로",
+    "ru": "Путь к закрытому ключу"
+  },
+  "移入「{}」": {
+    "en": "Move into \"{}\"",
+    "ja": "「{}」に移動",
+    "ko": "\"{}\"(으)로 이동",
+    "ru": "Переместить в «{}»"
+  },
+  "移出分组": {
+    "en": "Remove from Group",
+    "ja": "グループから外す",
+    "ko": "그룹에서 제거",
+    "ru": "Убрать из группы"
+  },
+  "移动选项卡未完成": {
+    "en": "Moving tabs is not available yet.",
+    "ja": "タブの移動は未対応です。",
+    "ko": "탭 이동은 아직 지원되지 않습니다.",
+    "ru": "Перемещение вкладок пока недоступно."
+  },
+  "移除所有筛选 & 排序": {
+    "en": "Remove All Filters & Sort",
+    "ja": "すべてのフィルターと並べ替えを解除",
+    "ko": "모든 필터 및 정렬 제거",
+    "ru": "Убрать все фильтры и сортировку"
+  },
+  "空字符串作为 NULL": {
+    "en": "Empty string as NULL",
+    "ja": "空文字を NULL として扱う",
+    "ko": "빈 문자열을 NULL로",
+    "ru": "Пустая строка как NULL"
+  },
+  "空闲自动断开": {
+    "en": "Idle disconnect",
+    "ja": "アイドル自動切断",
+    "ko": "유휴 자동 연결 해제",
+    "ru": "Автоотключение при простое"
+  },
+  "空闲自动断开（秒）": {
+    "en": "Idle disconnect (seconds)",
+    "ja": "アイドル自動切断（秒）",
+    "ko": "유휴 자동 연결 해제(초)",
+    "ru": "Автоотключение при простое (с)"
+  },
+  "空闲超时（秒）": {
+    "en": "Idle timeout (seconds)",
+    "ja": "アイドルタイムアウト（秒）",
+    "ko": "유휴 시간 초과(초)",
+    "ru": "Тайм-аут простоя (с)"
+  },
+  "窗口、侧栏、标签、按钮和设置页。例如 IBM Plex Sans。": {
+    "en": "Windows, sidebar, tabs, buttons, and Settings. For example, IBM Plex Sans.",
+    "ja": "ウィンドウ、サイドバー、タブ、ボタン、設定ページ。例: IBM Plex Sans。",
+    "ko": "창, 사이드바, 탭, 버튼, 설정 페이지. 예: IBM Plex Sans.",
+    "ru": "Окна, боковая панель, вкладки, кнопки и настройки. Например, IBM Plex Sans."
+  },
+  "立即清理": {
+    "en": "Clean up now",
+    "ja": "今すぐ整理",
+    "ko": "지금 정리",
+    "ru": "Очистить сейчас"
+  },
+  "端口": {
+    "en": "Port",
+    "ja": "ポート",
+    "ko": "포트",
+    "ru": "Порт"
+  },
+  "端口不能为 0": {
+    "en": "Port cannot be 0.",
+    "ja": "ポートに 0 は指定できません。",
+    "ko": "포트는 0일 수 없습니다.",
+    "ru": "Порт не может быть 0."
+  },
+  "端口必须是 0-65535 的数字": {
+    "en": "Port must be a number from 0 to 65535.",
+    "ja": "ポートは 0～65535 の数字で指定してください。",
+    "ko": "포트는 0–65535 숫자여야 합니다.",
+    "ru": "Порт должен быть числом от 0 до 65535."
+  },
+  "端口必须是 1–65535": {
+    "en": "Port must be 1–65535",
+    "ja": "ポートは 1～65535 の範囲で指定してください",
+    "ko": "포트는 1–65535여야 합니다",
+    "ru": "Порт должен быть от 1 до 65535"
+  },
+  "端点": {
+    "en": "Endpoint",
+    "ja": "エンドポイント",
+    "ko": "엔드포인트",
+    "ru": "Конечная точка"
+  },
+  "端点（可选）": {
+    "en": "Endpoint (optional)",
+    "ja": "エンドポイント（任意）",
+    "ko": "엔드포인트(선택)",
+    "ru": "Конечная точка (необязательно)"
+  },
+  "笔记文件": {
+    "en": "Notes file",
+    "ja": "ノートファイル",
+    "ko": "노트 파일",
+    "ru": "Файл заметок"
+  },
+  "第 {page} 页": {
+    "en": "Page {page}",
+    "ja": "{page} ページ",
+    "ko": "{page}페이지",
+    "ru": "Страница {page}"
+  },
+  "第 {row} 行 / 共 {total} 行": {
+    "en": "Row {row} of {total}",
+    "ja": "{row} 行目 / 全 {total} 行",
+    "ko": "{row}행 / 총 {total}행",
+    "ru": "Строка {row} из {total}"
+  },
+  "等待设备授权…": {
+    "en": "Waiting for device authorization…",
+    "ja": "デバイス認証を待っています…",
+    "ko": "기기 인증을 기다리는 중…",
+    "ru": "Ожидание авторизации устройства…"
+  },
+  "等待设备授权…（{} 秒后重试）": {
+    "en": "Waiting for device authorization… (retrying in {}s)",
+    "ja": "デバイス認証を待っています…（{}秒後に再試行）",
+    "ko": "기기 인증을 기다리는 중… ({}초 후 재시도)",
+    "ru": "Ожидание авторизации устройства… (повтор через {} с)"
+  },
+  "筛选": {
+    "en": "Filter",
+    "ja": "フィルター",
+    "ko": "필터",
+    "ru": "Фильтр"
+  },
+  "筛选列与值...": {
+    "en": "Filter columns and values...",
+    "ja": "列と値を絞り込む...",
+    "ko": "열 및 값 필터...",
+    "ru": "Фильтровать столбцы и значения..."
+  },
+  "筛选操作名称…": {
+    "en": "Filter actions…",
+    "ja": "操作を絞り込む…",
+    "ko": "작업 필터링…",
+    "ru": "Фильтр действий…"
+  },
+  "筛选查询和对象...": {
+    "en": "Filter queries and objects...",
+    "ja": "クエリとオブジェクトを絞り込む...",
+    "ko": "쿼리 및 개체 필터...",
+    "ru": "Фильтровать запросы и объекты..."
+  },
+  "管理": {
+    "en": "Admin",
+    "ja": "管理",
+    "ko": "관리",
+    "ru": "Администрирование"
+  },
+  "管理 API": {
+    "en": "Admin API",
+    "ja": "管理API",
+    "ko": "관리 API",
+    "ru": "API администрирования"
+  },
+  "管理接口地址": {
+    "en": "Management API URL",
+    "ja": "管理API URL",
+    "ko": "관리 API URL",
+    "ru": "URL API управления"
+  },
+  "管理组": {
+    "en": "Manage Groups",
+    "ja": "グループを管理",
+    "ko": "그룹 관리",
+    "ru": "Управление группами"
+  },
+  "管理连接": {
+    "en": "Manage Connections",
+    "ja": "接続の管理",
+    "ko": "연결 관리",
+    "ru": "Управление подключениями"
+  },
+  "管理连接…": {
+    "en": "Manage Connections…",
+    "ja": "接続の管理…",
+    "ko": "연결 관리…",
+    "ru": "Управление подключениями…"
+  },
+  "类型": {
+    "en": "Type",
+    "ja": "型",
+    "ko": "유형",
+    "ru": "Тип"
+  },
+  "粘贴": {
+    "en": "Paste",
+    "ja": "貼り付け",
+    "ko": "붙여넣기",
+    "ru": "Вставить"
+  },
+  "粘贴到 .vscode/mcp.json": {
+    "en": "Paste into .vscode/mcp.json",
+    "ja": ".vscode/mcp.json に貼り付け",
+    "ko": ".vscode/mcp.json에 붙여넣기",
+    "ru": "Вставьте в .vscode/mcp.json"
+  },
+  "粘贴到 Code CLI 的 MCP 配置": {
+    "en": "Paste into Code CLI's MCP configuration",
+    "ja": "Code CLI の MCP 設定に貼り付け",
+    "ko": "Code CLI의 MCP 구성에 붙여넣기",
+    "ru": "Вставьте в конфигурацию MCP Code CLI"
+  },
+  "粘贴到 CodeBuddy 的 MCP 配置": {
+    "en": "Paste into CodeBuddy's MCP configuration",
+    "ja": "CodeBuddy の MCP 設定に貼り付け",
+    "ko": "CodeBuddy의 MCP 구성에 붙여넣기",
+    "ru": "Вставьте в конфигурацию MCP CodeBuddy"
+  },
+  "粘贴到 TRAE 的 MCP 配置": {
+    "en": "Paste into TRAE's MCP configuration",
+    "ja": "TRAE の MCP 設定に貼り付け",
+    "ko": "TRAE의 MCP 구성에 붙여넣기",
+    "ru": "Вставьте в конфигурацию MCP TRAE"
+  },
+  "粘贴到 ZCode 的 MCP 配置": {
+    "en": "Paste into ZCode's MCP configuration",
+    "ja": "ZCode の MCP 設定に貼り付け",
+    "ko": "ZCode의 MCP 구성에 붙여넣기",
+    "ru": "Вставьте в конфигурацию MCP ZCode"
+  },
+  "粘贴到 ~/.claude.json 或项目根目录的 .mcp.json": {
+    "en": "Paste into ~/.claude.json or .mcp.json in the project root",
+    "ja": "~/.claude.json またはプロジェクトルートの .mcp.json に貼り付け",
+    "ko": "~/.claude.json 또는 프로젝트 루트의 .mcp.json에 붙여넣기",
+    "ru": "Вставьте в ~/.claude.json или .mcp.json в корне проекта"
+  },
+  "粘贴到 ~/.codeium/windsurf/mcp_config.json": {
+    "en": "Paste into ~/.codeium/windsurf/mcp_config.json",
+    "ja": "~/.codeium/windsurf/mcp_config.json に貼り付け",
+    "ko": "~/.codeium/windsurf/mcp_config.json에 붙여넣기",
+    "ru": "Вставьте в ~/.codeium/windsurf/mcp_config.json"
+  },
+  "粘贴到 ~/.cursor/mcp.json": {
+    "en": "Paste into ~/.cursor/mcp.json",
+    "ja": "~/.cursor/mcp.json に貼り付け",
+    "ko": "~/.cursor/mcp.json에 붙여넣기",
+    "ru": "Вставьте в ~/.cursor/mcp.json"
+  },
+  "系统": {
+    "en": "System",
+    "ja": "システム",
+    "ko": "시스템",
+    "ru": "Система"
+  },
+  "系统默认": {
+    "en": "System Default",
+    "ja": "システムデフォルト",
+    "ko": "시스템 기본값",
+    "ru": "Система по умолчанию"
+  },
+  "索引": {
+    "en": "Index",
+    "ja": "インデックス",
+    "ko": "인덱스",
+    "ru": "Индекс"
+  },
+  "索引 / 数据库": {
+    "en": "Index / database",
+    "ja": "インデックス / データベース",
+    "ko": "인덱스 / 데이터베이스",
+    "ru": "Индекс / база данных"
+  },
+  "索引分组模式": {
+    "en": "Index grouping pattern",
+    "ja": "インデックスグループ化パターン",
+    "ko": "인덱스 그룹화 패턴",
+    "ru": "Шаблон группировки индексов"
+  },
+  "紫": {
+    "en": "Purple",
+    "ja": "紫",
+    "ko": "보라",
+    "ru": "Фиолетовый"
+  },
+  "红": {
+    "en": "Red",
+    "ja": "赤",
+    "ko": "빨강",
+    "ru": "Красный"
+  },
+  "组": {
+    "en": "Group",
+    "ja": "グループ",
+    "ko": "그룹",
+    "ru": "Группа"
+  },
+  "组内连接会保留，只移除这个分组。": {
+    "en": "Connections in the group are kept; only the group is removed.",
+    "ja": "グループ内の接続は保持され、グループだけが削除されます。",
+    "ko": "그룹 내 연결은 유지되고 그룹만 제거됩니다.",
+    "ru": "Подключения в группе сохранятся; удаляется только группа."
+  },
+  "组名": {
+    "en": "Group Name",
+    "ja": "グループ名",
+    "ko": "그룹 이름",
+    "ru": "Имя группы"
+  },
+  "组已重命名为「{name}」": {
+    "en": "Group renamed to \"{name}\"",
+    "ja": "グループ名を「{name}」に変更しました",
+    "ko": "그룹 이름을 \"{name}\"(으)로 변경했습니다",
+    "ru": "Группа переименована в «{name}»"
+  },
+  "结构": {
+    "en": "Structure",
+    "ja": "構造",
+    "ko": "구조",
+    "ru": "Структура"
+  },
+  "结构与数据": {
+    "en": "Structure and Data",
+    "ja": "構造とデータ",
+    "ko": "구조 및 데이터",
+    "ru": "Структура и данные"
+  },
+  "结构变更": {
+    "en": "Schema changes",
+    "ja": "スキーマ変更",
+    "ko": "스키마 변경",
+    "ru": "Изменения схемы"
+  },
+  "结果": {
+    "en": "Result",
+    "ja": "結果",
+    "ko": "결과",
+    "ru": "Результат"
+  },
+  "继续编辑": {
+    "en": "Keep editing",
+    "ja": "編集を続ける",
+    "ko": "계속 편집",
+    "ru": "Продолжить редактирование"
+  },
+  "维护": {
+    "en": "Maintenance",
+    "ja": "メンテナンス",
+    "ko": "유지 관리",
+    "ru": "Обслуживание"
+  },
+  "绿": {
+    "en": "Green",
+    "ja": "緑",
+    "ko": "초록",
+    "ru": "Зелёный"
+  },
+  "编辑": {
+    "en": "Edit",
+    "ja": "編集",
+    "ko": "편집",
+    "ru": "Изменить"
+  },
+  "编辑上下文": {
+    "en": "Edit context",
+    "ja": "コンテキストを編集",
+    "ko": "컨텍스트 편집",
+    "ru": "Изменить контекст"
+  },
+  "编辑器": {
+    "en": "Editor",
+    "ja": "エディター",
+    "ko": "편집기",
+    "ru": "Редактор"
+  },
+  "编辑器字体": {
+    "en": "Editor Font",
+    "ja": "エディタのフォント",
+    "ko": "편집기 글꼴",
+    "ru": "Шрифт редактора"
+  },
+  "编辑器字号": {
+    "en": "Editor Size",
+    "ja": "エディタの文字サイズ",
+    "ko": "편집기 글자 크기",
+    "ru": "Размер шрифта редактора"
+  },
+  "编辑按键": {
+    "en": "Edit keystrokes",
+    "ja": "キーを編集",
+    "ko": "키 편집",
+    "ru": "Изменить клавиши"
+  },
+  "编辑数据库": {
+    "en": "Edit Database",
+    "ja": "データベースを編集",
+    "ko": "데이터베이스 편집",
+    "ru": "Редактировать базу данных"
+  },
+  "编辑数据库…": {
+    "en": "Edit Database…",
+    "ja": "データベースを編集…",
+    "ko": "데이터베이스 편집…",
+    "ru": "Редактировать базу данных…"
+  },
+  "编辑用户": {
+    "en": "Edit user",
+    "ja": "ユーザーを編集",
+    "ko": "사용자 편집",
+    "ru": "Изменить пользователя"
+  },
+  "编辑连接": {
+    "en": "Edit Connection",
+    "ja": "接続を編集",
+    "ko": "연결 편집",
+    "ru": "Изменить подключение"
+  },
+  "编辑连接…": {
+    "en": "Edit Connection",
+    "ja": "接続を編集",
+    "ko": "연결 편집",
+    "ru": "Изменить подключение"
+  },
+  "编辑选中的用户。": {
+    "en": "Edit the selected user.",
+    "ja": "選択したユーザーを編集します。",
+    "ko": "선택한 사용자를 편집합니다.",
+    "ru": "Редактировать выбранного пользователя."
+  },
+  "缩放": {
+    "en": "Zoom",
+    "ja": "ズーム",
+    "ko": "확대/축소",
+    "ru": "Масштаб"
+  },
+  "耗时": {
+    "en": "Elapsed",
+    "ja": "所要時間",
+    "ko": "소요 시간",
+    "ru": "Затрачено"
+  },
+  "耗时 {ms} 毫秒": {
+    "en": "Took {ms} ms",
+    "ja": "{ms} ミリ秒",
+    "ko": "{ms} 밀리초",
+    "ru": "Заняло {ms} мс"
+  },
+  "能力": {
+    "en": "Capabilities",
+    "ja": "機能",
+    "ko": "기능",
+    "ru": "Возможности"
+  },
+  "自动": {
+    "en": "Auto",
+    "ja": "自動",
+    "ko": "자동",
+    "ru": "Авто"
+  },
+  "自动加载全部表": {
+    "en": "Auto-load all tables",
+    "ja": "すべてのテーブルを自動読み込み",
+    "ko": "모든 테이블 자동 로드",
+    "ru": "Автозагрузка всех таблиц"
+  },
+  "自动探测": {
+    "en": "Auto-detect",
+    "ja": "自動検出",
+    "ko": "자동 감지",
+    "ru": "Автоопределение"
+  },
+  "自动检测": {
+    "en": "Auto-detect",
+    "ja": "自動検出",
+    "ko": "자동 감지",
+    "ru": "Автоопределение"
+  },
+  "自动生成值": {
+    "en": "Generated value",
+    "ja": "自動生成値",
+    "ko": "자동 생성 값",
+    "ru": "Генерируемое значение"
+  },
+  "自定义": {
+    "en": "Custom",
+    "ja": "カスタム",
+    "ko": "사용자 지정",
+    "ru": "Настроить"
+  },
+  "自定义 JAR": {
+    "en": "Custom JAR",
+    "ja": "カスタムJAR",
+    "ko": "사용자 지정 JAR",
+    "ru": "Пользовательский JAR"
+  },
+  "自定义地址": {
+    "en": "Custom address",
+    "ja": "カスタムアドレス",
+    "ko": "사용자 지정 주소",
+    "ru": "Свой адрес"
+  },
+  "自定义颜色": {
+    "en": "Custom Color",
+    "ja": "カスタムカラー",
+    "ko": "사용자 지정 색상",
+    "ru": "Пользовательский цвет"
+  },
+  "自定义驱动": {
+    "en": "Custom driver",
+    "ja": "カスタムドライバー",
+    "ko": "사용자 지정 드라이버",
+    "ru": "Пользовательский драйвер"
+  },
+  "至少映射一个目标字段": {
+    "en": "Map at least one target field",
+    "ja": "少なくとも1つのターゲットフィールドをマッピングしてください",
+    "ko": "대상 필드를 하나 이상 매핑하세요",
+    "ru": "Сопоставьте хотя бы одно целевое поле"
+  },
+  "至少需要一个按键。": {
+    "en": "At least one keystroke is required.",
+    "ja": "少なくとも1つのキーが必要です。",
+    "ko": "키를 하나 이상 입력해야 합니다.",
+    "ru": "Нужно хотя бы одно нажатие клавиши."
+  },
+  "范围": {
+    "en": "Range",
+    "ja": "範囲型",
+    "ko": "범위형",
+    "ru": "Диапазон"
+  },
+  "获取设备码": {
+    "en": "Get device code",
+    "ja": "デバイスコードを取得",
+    "ko": "기기 코드 받기",
+    "ru": "Получить код устройства"
+  },
+  "蓝": {
+    "en": "Blue",
+    "ja": "青",
+    "ko": "파랑",
+    "ru": "Синий"
+  },
+  "虚拟主机": {
+    "en": "Virtual host",
+    "ja": "仮想ホスト",
+    "ko": "가상 호스트",
+    "ru": "Виртуальный хост"
+  },
+  "虚拟主机 / 命名空间": {
+    "en": "Virtual host / namespace",
+    "ja": "仮想ホスト / 名前空間",
+    "ko": "가상 호스트 / 네임스페이스",
+    "ru": "Виртуальный хост / пространство имён"
+  },
+  "行": {
+    "en": "rows",
+    "ja": "行",
+    "ko": "행",
+    "ru": "строк"
+  },
+  "行不存在": {
+    "en": "Row does not exist.",
+    "ja": "行が存在しません。",
+    "ko": "행이 존재하지 않습니다.",
+    "ru": "Строка не существует."
+  },
+  "行数": {
+    "en": "Rows",
+    "ja": "行数",
+    "ko": "행 수",
+    "ru": "Строк"
+  },
+  "行高": {
+    "en": "Row Height",
+    "ja": "行の高さ",
+    "ko": "행 높이",
+    "ru": "Высота строки"
+  },
+  "补全上移": {
+    "en": "Previous completion",
+    "ja": "前の補完",
+    "ko": "이전 자동 완성",
+    "ru": "Предыдущее автодополнение"
+  },
+  "补全下移": {
+    "en": "Next completion",
+    "ja": "次の補完",
+    "ko": "다음 자동 완성",
+    "ru": "Следующее автодополнение"
+  },
+  "表": {
+    "en": "Table",
+    "ja": "テーブル",
+    "ko": "테이블",
+    "ru": "Таблица"
+  },
+  "表 DDL": {
+    "en": "Table DDL",
+    "ja": "テーブル DDL",
+    "ko": "테이블 DDL",
+    "ru": "DDL таблицы"
+  },
+  "表分组暂不支持": {
+    "en": "Table groups are not supported yet.",
+    "ja": "テーブルグループは未対応です。",
+    "ko": "테이블 그룹은 아직 지원되지 않습니다.",
+    "ru": "Группы таблиц пока не поддерживаются."
+  },
+  "表单": {
+    "en": "Form",
+    "ja": "フォーム",
+    "ko": "양식",
+    "ru": "Форма"
+  },
+  "表名": {
+    "en": "Table",
+    "ja": "テーブル名",
+    "ko": "테이블",
+    "ru": "Таблица"
+  },
+  "表属性": {
+    "en": "Table Info",
+    "ja": "テーブル情報",
+    "ko": "테이블 정보",
+    "ru": "Информация о таблице"
+  },
+  "表格内容的字号，9–32。": {
+    "en": "Table content font size, 9–32.",
+    "ja": "テーブル内容の文字サイズ、9～32。",
+    "ko": "테이블 내용 글자 크기, 9–32.",
+    "ru": "Размер шрифта содержимого таблицы, 9–32."
+  },
+  "表格表头、单元格和行号。例如 Lilex、Menlo。": {
+    "en": "Table headers, cells, and row numbers. For example, Lilex, Menlo.",
+    "ja": "テーブルヘッダー、セル、行番号。例: Lilex、Menlo。",
+    "ko": "테이블 헤더, 셀, 행 번호. 예: Lilex, Menlo.",
+    "ru": "Заголовки таблицы, ячейки и номера строк. Например, Lilex, Menlo."
+  },
+  "表注释": {
+    "en": "Table Comment",
+    "ja": "テーブルのコメント",
+    "ko": "테이블 코멘트",
+    "ru": "Комментарий таблицы"
+  },
+  "表结构和数据都会被永久删除。": {
+    "en": "The table structure and data will be permanently deleted.",
+    "ja": "テーブル構造とデータは完全に削除されます。",
+    "ko": "테이블 구조와 데이터가 영구적으로 삭제됩니다.",
+    "ru": "Структура и данные таблицы будут удалены безвозвратно."
+  },
+  "角色": {
+    "en": "Role",
+    "ja": "ロール",
+    "ko": "역할",
+    "ru": "Роль"
+  },
+  "角色名": {
+    "en": "Role name",
+    "ja": "ロール名",
+    "ko": "역할 이름",
+    "ru": "Имя роли"
+  },
+  "解除所有冻结列": {
+    "en": "Unfreeze All Columns",
+    "ja": "すべての固定列を解除",
+    "ko": "모든 고정 열 해제",
+    "ru": "Разморозить все столбцы"
+  },
+  "触发器": {
+    "en": "Triggers",
+    "ja": "トリガー",
+    "ko": "트리거",
+    "ru": "Триггеры"
+  },
+  "计数": {
+    "en": "Count",
+    "ja": "件数",
+    "ko": "개수",
+    "ru": "Количество"
+  },
+  "认证": {
+    "en": "Authentication",
+    "ja": "認証",
+    "ko": "인증",
+    "ru": "Аутентификация"
+  },
+  "认证信息同时用于连接测试和日常管理。": {
+    "en": "Credentials are used for both connection tests and daily management.",
+    "ja": "認証情報は接続テストと日常管理の両方に使用されます。",
+    "ko": "인증 정보는 연결 테스트와 일상 관리에 모두 사용됩니다.",
+    "ru": "Учётные данные используются для проверки соединения и повседневного управления."
+  },
+  "认证数据库": {
+    "en": "Authentication database",
+    "ja": "認証データベース",
+    "ko": "인증 데이터베이스",
+    "ru": "База данных аутентификации"
+  },
+  "认证方式": {
+    "en": "Authentication method",
+    "ja": "認証方式",
+    "ko": "인증 방식",
+    "ru": "Метод аутентификации"
+  },
+  "认证机制": {
+    "en": "Auth mechanism",
+    "ja": "認証メカニズム",
+    "ko": "인증 메커니즘",
+    "ru": "Механизм аутентификации"
+  },
+  "让 AI 客户端通过 MCP 访问已保存的连接。可直接提供本地 stdio 进程或本机 HTTP 服务。": {
+    "en": "Let AI clients reach saved connections over MCP, either as a local stdio process or a local HTTP service.",
+    "ja": "AI クライアントが MCP 経由で保存済みの接続にアクセスできます。ローカル stdio プロセスまたはローカル HTTP サービスを提供します。",
+    "ko": "AI 클라이언트가 MCP를 통해 저장된 연결에 접근할 수 있습니다. 로컬 stdio 프로세스 또는 로컬 HTTP 서비스로 제공합니다.",
+    "ru": "Дайте AI-клиентам доступ к сохранённым подключениям по MCP — как локальный процесс stdio или локальную HTTP-службу."
+  },
+  "让 AI 客户端通过 MCP 访问已保存的连接。服务仅在应用运行时可用。": {
+    "en": "Let AI clients access saved connections over MCP. The service runs only while the app is open.",
+    "ja": "AI クライアントが MCP 経由で保存済みの接続にアクセスできます。サービスはアプリの実行中のみ利用できます。",
+    "ko": "AI 클라이언트가 MCP를 통해 저장된 연결에 액세스할 수 있습니다. 서비스는 앱이 실행되는 동안에만 사용할 수 있습니다.",
+    "ru": "Разрешить AI-клиентам доступ к сохранённым подключениям через MCP. Сервис работает только при запущенном приложении."
+  },
+  "设备授权被拒绝": {
+    "en": "Device authorization was denied",
+    "ja": "デバイス認証が拒否されました",
+    "ko": "기기 인증이 거부되었습니다",
+    "ru": "Авторизация устройства отклонена"
+  },
+  "设备码": {
+    "en": "Device code",
+    "ja": "デバイスコード",
+    "ko": "기기 코드",
+    "ru": "Код устройства"
+  },
+  "设备码已过期": {
+    "en": "The device code expired",
+    "ja": "デバイスコードの有効期限が切れました",
+    "ko": "기기 코드가 만료되었습니다",
+    "ru": "Срок действия кода устройства истёк"
+  },
+  "设置": {
+    "en": "Settings",
+    "ja": "設定",
+    "ko": "설정",
+    "ru": "Настройки"
+  },
+  "设置为 NULL": {
+    "en": "Set to NULL",
+    "ja": "NULL に設定",
+    "ko": "NULL로 설정",
+    "ru": "Установить NULL"
+  },
+  "设置为空白字符串": {
+    "en": "Set to Empty String",
+    "ja": "空文字列に設定",
+    "ko": "빈 문자열로 설정",
+    "ru": "Установить пустую строку"
+  },
+  "设置列宽": {
+    "en": "Set Column Width",
+    "ja": "列幅を設定",
+    "ko": "열 너비 설정",
+    "ru": "Задать ширину столбца"
+  },
+  "设置列宽...": {
+    "en": "Set Column Width...",
+    "ja": "列幅を設定...",
+    "ko": "열 너비 설정...",
+    "ru": "Задать ширину столбца..."
+  },
+  "设置所有列宽度": {
+    "en": "Set All Column Widths",
+    "ja": "すべての列幅を設定",
+    "ko": "모든 열 너비 설정",
+    "ru": "Задать ширину всех столбцов"
+  },
+  "设置所有列宽度...": {
+    "en": "Set All Column Widths...",
+    "ja": "すべての列幅を設定...",
+    "ko": "모든 열 너비 설정...",
+    "ru": "Задать ширину всех столбцов..."
+  },
+  "设置权限": {
+    "en": "Set Permissions",
+    "ja": "権限を設定",
+    "ko": "권한 설정",
+    "ru": "Задать права"
+  },
+  "设置行高": {
+    "en": "Set Row Height",
+    "ja": "行の高さを設定",
+    "ko": "행 높이 설정",
+    "ru": "Задать высоту строки"
+  },
+  "设置行高...": {
+    "en": "Set Row Height...",
+    "ja": "行の高さを設定...",
+    "ko": "행 높이 설정...",
+    "ru": "Задать высоту строки..."
+  },
+  "设置颜色失败: {message}": {
+    "en": "Failed to set color: {message}",
+    "ja": "色の設定に失敗しました: {message}",
+    "ko": "색상 설정 실패: {message}",
+    "ru": "Не удалось задать цвет: {message}"
+  },
+  "设计表": {
+    "en": "Design Table",
+    "ja": "テーブルを設計",
+    "ko": "테이블 디자인",
+    "ru": "Проектировать таблицу"
+  },
+  "访问令牌": {
+    "en": "Access token",
+    "ja": "アクセストークン",
+    "ko": "액세스 토큰",
+    "ru": "Токен доступа"
+  },
+  "访问权限": {
+    "en": "Access Permissions",
+    "ja": "アクセス権限",
+    "ko": "액세스 권한",
+    "ru": "Права доступа"
+  },
+  "证书": {
+    "en": "Certificate",
+    "ja": "証明書",
+    "ko": "인증서",
+    "ru": "Сертификат"
+  },
+  "该库中的所有表和数据都会被永久删除。": {
+    "en": "All tables and data in this database will be permanently deleted.",
+    "ja": "このデータベース内のすべてのテーブルとデータが完全に削除されます。",
+    "ko": "이 데이터베이스의 모든 테이블과 데이터가 영구적으로 삭제됩니다.",
+    "ru": "Все таблицы и данные в этой базе будут удалены безвозвратно."
+  },
+  "语言": {
+    "en": "Languages",
+    "ja": "言語",
+    "ko": "언어",
+    "ru": "Языки"
+  },
+  "语言和基础行为。": {
+    "en": "Language and basic behavior.",
+    "ja": "言語と基本動作。",
+    "ko": "언어 및 기본 동작.",
+    "ru": "Язык и базовое поведение."
+  },
+  "请先完成 Salesforce 授权": {
+    "en": "Complete Salesforce authorization first",
+    "ja": "先にSalesforce認証を完了してください",
+    "ko": "먼저 Salesforce 인증을 완료하세요",
+    "ru": "Сначала завершите авторизацию Salesforce"
+  },
+  "请先选择一行": {
+    "en": "Select a row first.",
+    "ja": "先に行を選択してください。",
+    "ko": "먼저 행을 선택하세요.",
+    "ru": "Сначала выберите строку."
+  },
+  "请先选择用户": {
+    "en": "Select a user first",
+    "ja": "先にユーザーを選択してください",
+    "ko": "먼저 사용자를 선택하세요",
+    "ru": "Сначала выберите пользователя"
+  },
+  "请填写 AMQP 地址": {
+    "en": "Enter the AMQP addresses",
+    "ja": "AMQPアドレスを入力してください",
+    "ko": "AMQP 주소를 입력하세요",
+    "ru": "Укажите адреса AMQP"
+  },
+  "请填写 Bootstrap 服务器": {
+    "en": "Enter the Bootstrap servers",
+    "ja": "Bootstrapサーバーを入力してください",
+    "ko": "부트스트랩 서버를 입력하세요",
+    "ru": "Укажите Bootstrap-серверы"
+  },
+  "请填写 Broker 地址": {
+    "en": "Enter the broker address",
+    "ja": "ブローカーアドレスを入力してください",
+    "ko": "브로커 주소를 입력하세요",
+    "ru": "Укажите адрес брокера"
+  },
+  "请填写 Client ID": {
+    "en": "Enter the Client ID",
+    "ja": "Client IDを入力してください",
+    "ko": "Client ID를 입력하세요",
+    "ru": "Укажите Client ID"
+  },
+  "请填写 JDBC URL": {
+    "en": "Enter the JDBC URL",
+    "ja": "JDBC URL を入力してください",
+    "ko": "JDBC URL을 입력하세요",
+    "ru": "Укажите JDBC URL"
+  },
+  "请填写 MongoDB URL": {
+    "en": "Enter the MongoDB URL",
+    "ja": "MongoDB URLを入力してください",
+    "ko": "MongoDB URL을 입력하세요",
+    "ru": "Укажите URL MongoDB"
+  },
+  "请填写 NameServer 地址": {
+    "en": "Enter the NameServer address",
+    "ja": "NameServerアドレスを入力してください",
+    "ko": "NameServer 주소를 입력하세요",
+    "ru": "Укажите адрес NameServer"
+  },
+  "请填写 Proxy 地址": {
+    "en": "Enter the proxy address",
+    "ja": "プロキシアドレスを入力してください",
+    "ko": "프록시 주소를 입력하세요",
+    "ru": "Укажите адрес прокси"
+  },
+  "请填写 Schema": {
+    "en": "Enter a schema",
+    "ja": "スキーマを入力してください",
+    "ko": "스키마를 입력하세요",
+    "ru": "Введите схему"
+  },
+  "请填写 Schema 和表": {
+    "en": "Enter a schema and table",
+    "ja": "スキーマとテーブルを入力してください",
+    "ko": "스키마와 테이블을 입력하세요",
+    "ru": "Введите схему и таблицу"
+  },
+  "请填写 ZooKeeper 服务器": {
+    "en": "Enter the ZooKeeper servers",
+    "ja": "ZooKeeperサーバーを入力してください",
+    "ko": "ZooKeeper 서버를 입력하세요",
+    "ru": "Укажите серверы ZooKeeper"
+  },
+  "请填写{}": {
+    "en": "Enter {}",
+    "ja": "{}を入力してください",
+    "ko": "{}을(를) 입력하세요",
+    "ru": "Укажите {}"
+  },
+  "请填写主机地址": {
+    "en": "Enter a host address.",
+    "ja": "ホストを入力してください。",
+    "ko": "호스트를 입력하세요.",
+    "ru": "Введите хост."
+  },
+  "请填写密码": {
+    "en": "Enter the password",
+    "ja": "パスワードを入力してください",
+    "ko": "비밀번호를 입력하세요",
+    "ru": "Укажите пароль"
+  },
+  "请填写数据库": {
+    "en": "Enter a database",
+    "ja": "データベースを入力してください",
+    "ko": "데이터베이스를 입력하세요",
+    "ru": "Введите базу данных"
+  },
+  "请填写数据库和表": {
+    "en": "Enter a database and table",
+    "ja": "データベースとテーブルを入力してください",
+    "ko": "데이터베이스와 테이블을 입력하세요",
+    "ru": "Введите базу данных и таблицу"
+  },
+  "请填写数据库文件路径": {
+    "en": "Enter a database file path.",
+    "ja": "データベースファイルのパスを入力してください。",
+    "ko": "데이터베이스 파일 경로를 입력하세요.",
+    "ru": "Введите путь к файлу базы данных."
+  },
+  "请填写新密码": {
+    "en": "Enter a new password",
+    "ja": "新しいパスワードを入力してください",
+    "ko": "새 비밀번호를 입력하세요",
+    "ru": "Введите новый пароль"
+  },
+  "请填写服务地址": {
+    "en": "Enter the service address",
+    "ja": "サービスアドレスを入力してください",
+    "ko": "서비스 주소를 입력하세요",
+    "ru": "Укажите адрес службы"
+  },
+  "请填写用户名": {
+    "en": "Enter the username",
+    "ja": "ユーザー名を入力してください",
+    "ko": "사용자 이름을 입력하세요",
+    "ru": "Укажите имя пользователя"
+  },
+  "请填写角色名": {
+    "en": "Enter a role name",
+    "ja": "ロール名を入力してください",
+    "ko": "역할 이름을 입력하세요",
+    "ru": "Введите имя роли"
+  },
+  "请至少选择一个数据库": {
+    "en": "Select at least one database",
+    "ja": "少なくとも 1 つのデータベースを選択してください",
+    "ko": "데이터베이스를 하나 이상 선택하세요",
+    "ru": "Выберите хотя бы одну базу данных"
+  },
+  "请至少选择一个权限": {
+    "en": "Select at least one privilege",
+    "ja": "少なくとも 1 つの権限を選択してください",
+    "ko": "권한을 하나 이상 선택하세요",
+    "ru": "Выберите хотя бы одно право"
+  },
+  "请至少选择一张表。": {
+    "en": "Select at least one table.",
+    "ja": "少なくとも 1 つのテーブルを選択してください。",
+    "ko": "테이블을 하나 이상 선택하세요.",
+    "ru": "Выберите хотя бы одну таблицу."
+  },
+  "请输入 Maven 坐标": {
+    "en": "Enter a Maven coordinate",
+    "ja": "Maven座標を入力してください",
+    "ko": "Maven 좌표를 입력하세요",
+    "ru": "Укажите координаты Maven"
+  },
+  "请输入不小于 {min} 的数字": {
+    "en": "Enter a number no less than {min}",
+    "ja": "{min} 以上の数値を入力してください",
+    "ko": "{min} 이상의 숫자를 입력하세요",
+    "ru": "Введите число не меньше {min}"
+  },
+  "读": {
+    "en": "Read",
+    "ja": "読み取り",
+    "ko": "읽기",
+    "ru": "Чтение"
+  },
+  "读写": {
+    "en": "Read/Write",
+    "ja": "読み書き",
+    "ko": "읽기/쓰기",
+    "ru": "Чтение/запись"
+  },
+  "读取 SQL 文件失败: {error}": {
+    "en": "Failed to read SQL file: {error}",
+    "ja": "SQL ファイルの読み込みに失敗しました: {error}",
+    "ko": "SQL 파일 읽기 실패: {error}",
+    "ru": "Не удалось прочитать SQL-файл: {error}"
+  },
+  "读取中…": {
+    "en": "Loading…",
+    "ja": "読み込み中…",
+    "ko": "불러오는 중…",
+    "ru": "Загрузка…"
+  },
+  "读取失败": {
+    "en": "Read failed",
+    "ja": "読み取り失敗",
+    "ko": "읽기 실패",
+    "ru": "Ошибка чтения"
+  },
+  "调整列宽以适应内容": {
+    "en": "Fit Column Width to Contents",
+    "ja": "内容に合わせて列幅を調整",
+    "ko": "내용에 맞게 열 너비 조정",
+    "ru": "Подогнать ширину столбца по содержимому"
+  },
+  "调整所有列的适合大小": {
+    "en": "Fit All Columns",
+    "ja": "すべての列を内容に合わせる",
+    "ko": "모든 열을 내용에 맞추기",
+    "ru": "Подогнать все столбцы"
+  },
+  "调整整个界面的文字与尺寸，立即生效。": {
+    "en": "Scales text and spacing across the whole app; applied immediately.",
+    "ja": "アプリ全体の文字と余白を拡大・縮小します。すぐに反映されます。",
+    "ko": "앱 전체의 글자와 여백 크기를 조정합니다. 즉시 적용됩니다.",
+    "ru": "Масштабирует текст и отступы во всём приложении; применяется сразу."
+  },
+  "调用历史": {
+    "en": "Call history",
+    "ja": "呼び出し履歴",
+    "ko": "호출 기록",
+    "ru": "История вызовов"
+  },
+  "调用历史尚未载入。": {
+    "en": "Call history has not loaded yet.",
+    "ja": "呼び出し履歴はまだ読み込まれていません。",
+    "ko": "호출 기록이 아직 로드되지 않았습니다.",
+    "ru": "История вызовов ещё не загружена."
+  },
+  "调用确认": {
+    "en": "Call confirmation",
+    "ja": "呼び出しの確認",
+    "ko": "호출 확인",
+    "ru": "Подтверждение вызовов"
+  },
+  "账号密码": {
+    "en": "Username and password",
+    "ja": "ユーザー名とパスワード",
+    "ko": "사용자 이름 및 비밀번호",
+    "ru": "Имя пользователя и пароль"
+  },
+  "资源路径": {
+    "en": "Resource path",
+    "ja": "リソースパス",
+    "ko": "리소스 경로",
+    "ru": "Путь к ресурсу"
+  },
+  "超出上限": {
+    "en": "Above ceiling",
+    "ja": "上限超過",
+    "ko": "상한 초과",
+    "ru": "Выше предела"
+  },
+  "超出保留条数的 MCP 调用记录会在服务启动或手动清理时删除。": {
+    "en": "MCP calls beyond the retention limit are deleted when the service starts or when you clean up manually.",
+    "ja": "保持件数を超えた MCP 呼び出し記録は、サービスの起動時または手動クリーンアップ時に削除されます。",
+    "ko": "보관 개수를 초과한 MCP 호출 기록은 서비스 시작 시 또는 수동 정리 시 삭제됩니다.",
+    "ru": "Записи вызовов MCP сверх лимита удаляются при запуске службы или ручной очистке."
+  },
+  "超时": {
+    "en": "Timeouts",
+    "ja": "タイムアウト",
+    "ko": "시간 초과",
+    "ru": "Тайм-ауты"
+  },
+  "跟随": {
+    "en": "Follow",
+    "ja": "システムに合わせる",
+    "ko": "따르기",
+    "ru": "Как в системе"
+  },
+  "跟随全局": {
+    "en": "Follow global",
+    "ja": "グローバルに従う",
+    "ko": "전역 따르기",
+    "ru": "Как в глобальных"
+  },
+  "跟随全局时使用 MCP 的全局执行权限。": {
+    "en": "Follow global uses the MCP-wide execution mode.",
+    "ja": "グローバルに従う場合、MCP 全体の実行権限を使用します。",
+    "ko": "전역을 따르면 MCP 전체 실행 권한을 사용합니다.",
+    "ru": "«Как в глобальных» использует общий режим выполнения MCP."
+  },
+  "跟随系统": {
+    "en": "Follow System",
+    "ja": "システム設定に従う",
+    "ko": "시스템 설정 따르기",
+    "ru": "Как в системе"
+  },
+  "跟随连接": {
+    "en": "Follow connection",
+    "ja": "接続に従う",
+    "ko": "연결 따르기",
+    "ru": "Как в подключении"
+  },
+  "路径": {
+    "en": "Path",
+    "ja": "パス",
+    "ko": "경로",
+    "ru": "Путь"
+  },
+  "路径不能为空": {
+    "en": "Path cannot be empty",
+    "ja": "パスは必須です",
+    "ko": "경로는 비워 둘 수 없습니다",
+    "ru": "Путь не может быть пустым"
+  },
+  "跳过 TLS 证书校验": {
+    "en": "Skip TLS certificate verification",
+    "ja": "TLS証明書の検証をスキップ",
+    "ko": "TLS 인증서 확인 건너뛰기",
+    "ru": "Пропустить проверку сертификата TLS"
+  },
+  "跳过证书校验": {
+    "en": "Skip certificate verification",
+    "ja": "証明書の検証をスキップ",
+    "ko": "인증서 검증 건너뛰기",
+    "ru": "Пропускать проверку сертификата"
+  },
+  "跳过证书验证": {
+    "en": "Skip certificate verification",
+    "ja": "証明書検証をスキップ",
+    "ko": "인증서 검증 건너뛰기",
+    "ru": "Пропускать проверку сертификата"
+  },
+  "跳过重复行": {
+    "en": "Skip duplicate rows",
+    "ja": "重複行をスキップ",
+    "ko": "중복 행 건너뛰기",
+    "ru": "Пропускать повторяющиеся строки"
+  },
+  "转储 SQL 文件": {
+    "en": "Dump SQL File",
+    "ja": "SQL ファイルをダンプ",
+    "ko": "SQL 파일 덤프",
+    "ru": "Дамп SQL-файла"
+  },
+  "转储失败: {error}": {
+    "en": "Dump failed: {error}",
+    "ja": "ダンプに失敗しました: {error}",
+    "ko": "덤프 실패: {error}",
+    "ru": "Не удалось создать дамп: {error}"
+  },
+  "轮换": {
+    "en": "Rotate",
+    "ja": "更新",
+    "ko": "교체",
+    "ru": "Обновить"
+  },
+  "轮换令牌": {
+    "en": "Rotate Token",
+    "ja": "トークンを更新",
+    "ko": "토큰 교체",
+    "ru": "Обновить токен"
+  },
+  "轮换访问令牌？": {
+    "en": "Rotate access token?",
+    "ja": "アクセストークンを更新しますか？",
+    "ko": "액세스 토큰을 교체할까요?",
+    "ru": "Обновить токен доступа?"
+  },
+  "轻量数据库": {
+    "en": "Lightweight Databases",
+    "ja": "軽量データベース",
+    "ko": "경량 데이터베이스",
+    "ru": "Лёгкие базы данных"
+  },
+  "输入 group:artifact:version，例如 com.mysql:mysql-connector-j:8.4.0。": {
+    "en": "Enter group:artifact:version, e.g. com.mysql:mysql-connector-j:8.4.0.",
+    "ja": "group:artifact:version を入力します。例: com.mysql:mysql-connector-j:8.4.0。",
+    "ko": "group:artifact:version을 입력하세요. 예: com.mysql:mysql-connector-j:8.4.0.",
+    "ru": "Введите group:artifact:version, например com.mysql:mysql-connector-j:8.4.0."
+  },
+  "输入关键词，匹配的表会显示在侧栏": {
+    "en": "Enter a keyword; matching tables appear in the sidebar.",
+    "ja": "キーワードを入力すると、一致するテーブルがサイドバーに表示されます。",
+    "ko": "키워드를 입력하면 일치하는 테이블이 사이드바에 표시됩니다.",
+    "ru": "Введите ключевое слово; подходящие таблицы появятся на боковой панели."
+  },
+  "输入新表的名称，将创建一个带自增主键的空表": {
+    "en": "Enter a name for the new table; an empty table with an auto-increment primary key will be created.",
+    "ja": "新しいテーブル名を入力します。自動増分主キーを持つ空のテーブルが作成されます。",
+    "ko": "새 테이블 이름을 입력하세요. 자동 증가 기본 키가 있는 빈 테이블이 생성됩니다.",
+    "ru": "Введите имя новой таблицы; будет создана пустая таблица с автоинкрементным первичным ключом."
+  },
+  "输入组名，用来整理侧边栏连接": {
+    "en": "Enter a group name to organize sidebar connections.",
+    "ja": "サイドバーの接続を整理するグループ名を入力します。",
+    "ko": "사이드바 연결을 정리할 그룹 이름을 입력하세요.",
+    "ru": "Введите имя группы для организации подключений на боковой панели."
+  },
+  "输入要创建的数据库名称": {
+    "en": "Enter the name of the database to create.",
+    "ja": "作成するデータベース名を入力します。",
+    "ko": "생성할 데이터베이스 이름을 입력하세요.",
+    "ru": "Введите имя создаваемой базы данных."
+  },
+  "运行": {
+    "en": "Run",
+    "ja": "実行",
+    "ko": "실행",
+    "ru": "Запустить"
+  },
+  "运行 SQL 文件": {
+    "en": "Run SQL File",
+    "ja": "SQL ファイルを実行",
+    "ko": "SQL 파일 실행",
+    "ru": "Выполнить SQL-файл"
+  },
+  "运行 SQL 文件…": {
+    "en": "Run SQL File…",
+    "ja": "SQL ファイルを実行…",
+    "ko": "SQL 파일 실행…",
+    "ru": "Выполнить SQL-файл…"
+  },
+  "运行中": {
+    "en": "Running",
+    "ja": "実行中",
+    "ko": "실행 중",
+    "ru": "Выполняется"
+  },
+  "运行信息": {
+    "en": "Runtime Information",
+    "ja": "実行情報",
+    "ko": "실행 정보",
+    "ru": "Сведения о работе"
+  },
+  "运行参数": {
+    "en": "Runtime parameters",
+    "ja": "実行パラメーター",
+    "ko": "실행 매개변수",
+    "ru": "Параметры выполнения"
+  },
+  "运行命令文件…": {
+    "en": "Run Command File…",
+    "ja": "コマンドファイルを実行…",
+    "ko": "명령 파일 실행…",
+    "ru": "Выполнить файл команд…"
+  },
+  "运行当前查询。": {
+    "en": "Run the current query.",
+    "ja": "現在のクエリを実行します。",
+    "ko": "현재 쿼리를 실행합니다.",
+    "ru": "Выполнить текущий запрос."
+  },
+  "运行查询": {
+    "en": "Run query",
+    "ja": "クエリを実行",
+    "ko": "쿼리 실행",
+    "ru": "Выполнить запрос"
+  },
+  "运行查询查看信息": {
+    "en": "Run a query to see information.",
+    "ja": "クエリを実行すると情報が表示されます。",
+    "ko": "쿼리를 실행하면 정보가 표시됩니다.",
+    "ru": "Выполните запрос, чтобы увидеть сведения."
+  },
+  "运行查询查看摘要": {
+    "en": "Run a query to see a summary.",
+    "ja": "クエリを実行すると概要が表示されます。",
+    "ko": "쿼리를 실행하면 요약이 표시됩니다.",
+    "ru": "Выполните запрос, чтобы увидеть сводку."
+  },
+  "运行选中的语句，或光标所在的语句": {
+    "en": "Run the selected statement, or the statement at the cursor.",
+    "ja": "選択したステートメント、またはカーソル位置のステートメントを実行します。",
+    "ko": "선택한 문 또는 커서 위치의 문을 실행합니다.",
+    "ru": "Выполнить выделенный оператор или оператор под курсором."
+  },
+  "返回行数": {
+    "en": "Returns the number of rows",
+    "ja": "行数を返す",
+    "ko": "행 수를 반환합니다",
+    "ru": "Возвращает количество строк"
+  },
+  "还有 {count} 个请求": {
+    "en": "{count} more requests waiting",
+    "ja": "あと {count} 件のリクエストが待機中",
+    "ko": "대기 중인 요청 {count}개 더 있음",
+    "ru": "Ещё ожидают запросов: {count}"
+  },
+  "还没有 MCP 调用记录。": {
+    "en": "No MCP calls recorded yet.",
+    "ja": "MCP の呼び出し記録はまだありません。",
+    "ko": "아직 MCP 호출 기록이 없습니다.",
+    "ru": "Вызовы MCP ещё не записаны."
+  },
+  "这个库没有表": {
+    "en": "This database has no tables.",
+    "ja": "このデータベースにはテーブルがありません。",
+    "ko": "이 데이터베이스에는 테이블이 없습니다.",
+    "ru": "В этой базе данных нет таблиц."
+  },
+  "这张表是空的": {
+    "en": "This table is empty.",
+    "ja": "このテーブルは空です。",
+    "ko": "이 테이블은 비어 있습니다.",
+    "ru": "Эта таблица пуста."
+  },
+  "这张表没有主键，无法删除": {
+    "en": "This table has no primary key and cannot be deleted.",
+    "ja": "このテーブルには主キーがないため削除できません。",
+    "ko": "이 테이블에는 기본 키가 없어 삭제할 수 없습니다.",
+    "ru": "В таблице нет первичного ключа; удаление невозможно."
+  },
+  "这张表没有主键，无法生成 Update 语句": {
+    "en": "This table has no primary key; cannot generate an Update statement.",
+    "ja": "このテーブルには主キーがないため、Update 文を生成できません。",
+    "ko": "이 테이블에는 기본 키가 없어 UPDATE 문을 생성할 수 없습니다.",
+    "ru": "В таблице нет первичного ключа; невозможно создать оператор UPDATE."
+  },
+  "这张表没有主键，暂不支持编辑": {
+    "en": "This table has no primary key and cannot be edited.",
+    "ja": "このテーブルには主キーがないため編集できません。",
+    "ko": "이 테이블에는 기본 키가 없어 편집할 수 없습니다.",
+    "ru": "В таблице нет первичного ключа; редактирование недоступно."
+  },
+  "远程": {
+    "en": "Remote",
+    "ja": "リモート",
+    "ko": "원격",
+    "ru": "Удалённый"
+  },
+  "远程使用明文 HTTP，令牌和查询结果会经过网络，只应在可信网络使用。": {
+    "en": "Remote access uses plain HTTP; tokens and query results travel over the network, so use it only on trusted networks.",
+    "ja": "リモートアクセスは平文 HTTP を使用します。トークンとクエリ結果がネットワークを流れるため、信頼できるネットワークでのみ使用してください。",
+    "ko": "원격 액세스는 일반 HTTP를 사용합니다. 토큰과 쿼리 결과가 네트워크를 통해 전송되므로 신뢰할 수 있는 네트워크에서만 사용하세요.",
+    "ru": "Удалённый доступ использует незашифрованный HTTP; токены и результаты запросов передаются по сети, поэтому используйте только доверенные сети."
+  },
+  "远程访问": {
+    "en": "Remote access",
+    "ja": "リモートアクセス",
+    "ko": "원격 접근",
+    "ru": "Удалённый доступ"
+  },
+  "连接": {
+    "en": "CONNECTIONS",
+    "ja": "接続",
+    "ko": "연결",
+    "ru": "ПОДКЛЮЧЕНИЯ"
+  },
+  "连接不可用": {
+    "en": "Connection unavailable.",
+    "ja": "接続を利用できません。",
+    "ko": "연결을 사용할 수 없습니다.",
+    "ru": "Подключение недоступно."
+  },
+  "连接串": {
+    "en": "Connect string",
+    "ja": "接続文字列",
+    "ko": "연결 문자열",
+    "ru": "Строка подключения"
+  },
+  "连接信息": {
+    "en": "Connection",
+    "ja": "接続",
+    "ko": "연결",
+    "ru": "Подключение"
+  },
+  "连接参数": {
+    "en": "Connection parameters",
+    "ja": "接続パラメータ",
+    "ko": "연결 매개변수",
+    "ru": "Параметры подключения"
+  },
+  "连接名称": {
+    "en": "Connection name",
+    "ja": "接続名",
+    "ko": "연결 이름",
+    "ru": "Имя подключения"
+  },
+  "连接名称，留空则自动生成": {
+    "en": "Connection name, auto-generated if empty",
+    "ja": "接続名（空の場合は自動生成）",
+    "ko": "연결 이름, 비워두면 자동 생성",
+    "ru": "Имя подключения; создаётся автоматически, если пусто"
+  },
+  "连接密码": {
+    "en": "Connection Password",
+    "ja": "接続パスワード",
+    "ko": "연결 비밀번호",
+    "ru": "Пароль подключения"
+  },
+  "连接对话框已关闭": {
+    "en": "Connection dialog closed.",
+    "ja": "接続ダイアログを閉じました。",
+    "ko": "연결 대화 상자를 닫았습니다.",
+    "ru": "Диалог подключения закрыт."
+  },
+  "连接已保存": {
+    "en": "Connection saved.",
+    "ja": "接続を保存しました。",
+    "ko": "연결을 저장했습니다.",
+    "ru": "Подключение сохранено."
+  },
+  "连接建立后执行的 SQL。": {
+    "en": "SQL executed after the connection is established.",
+    "ja": "接続確立後に実行するSQL。",
+    "ko": "연결이 설정된 후 실행할 SQL.",
+    "ru": "SQL, выполняемый после установления подключения."
+  },
+  "连接成功": {
+    "en": "Connection successful.",
+    "ja": "接続に成功しました。",
+    "ko": "연결 성공.",
+    "ru": "Подключение успешно."
+  },
+  "连接方式": {
+    "en": "Connection method",
+    "ja": "接続方式",
+    "ko": "연결 방식",
+    "ru": "Способ подключения"
+  },
+  "连接方案": {
+    "en": "Connection scheme",
+    "ja": "接続方式",
+    "ko": "연결 방식",
+    "ru": "Схема подключения"
+  },
+  "连接来源": {
+    "en": "Connection source",
+    "ja": "接続ソース",
+    "ko": "연결 소스",
+    "ru": "Источник подключения"
+  },
+  "连接模式": {
+    "en": "Connection mode",
+    "ja": "接続モード",
+    "ko": "연결 모드",
+    "ru": "Режим подключения"
+  },
+  "连接范围": {
+    "en": "Connection Scope",
+    "ja": "接続範囲",
+    "ko": "연결 범위",
+    "ru": "Область подключений"
+  },
+  "连接行为": {
+    "en": "Connection behavior",
+    "ja": "接続動作",
+    "ko": "연결 동작",
+    "ru": "Поведение подключения"
+  },
+  "连接超时值（秒）": {
+    "en": "Connect timeout value (seconds)",
+    "ja": "接続タイムアウト値（秒）",
+    "ko": "연결 시간 초과 값(초)",
+    "ru": "Значение тайм-аута подключения (с)"
+  },
+  "连接超时（秒）": {
+    "en": "Connect timeout (seconds)",
+    "ja": "接続タイムアウト（秒）",
+    "ko": "연결 시간 초과(초)",
+    "ru": "Тайм-аут подключения (с)"
+  },
+  "连接配置": {
+    "en": "Connection settings",
+    "ja": "接続設定",
+    "ko": "연결 설정",
+    "ru": "Конфигурация подключения"
+  },
+  "连接颜色已更新": {
+    "en": "Connection color updated.",
+    "ja": "接続の色を更新しました。",
+    "ko": "연결 색상을 업데이트했습니다.",
+    "ru": "Цвет подключения обновлён."
+  },
+  "连通性检查路径": {
+    "en": "Connectivity check path",
+    "ja": "接続確認パス",
+    "ko": "연결 확인 경로",
+    "ru": "Путь проверки подключения"
+  },
+  "追加": {
+    "en": "Append",
+    "ja": "追加",
+    "ko": "추가",
+    "ru": "Добавить"
+  },
+  "逆向数据库到模型…": {
+    "en": "Reverse Engineer Database to Model…",
+    "ja": "データベースをモデルにリバースエンジニアリング…",
+    "ko": "데이터베이스를 모델로 리버스 엔지니어링…",
+    "ru": "Обратное проектирование базы в модель…"
+  },
+  "逆向表到模型…": {
+    "en": "Reverse Engineer Table to Model…",
+    "ja": "テーブルをモデルにリバースエンジニアリング…",
+    "ko": "테이블을 모델로 리버스 엔지니어링…",
+    "ru": "Обратное проектирование таблицы в модель…"
+  },
+  "选择 JAR…": {
+    "en": "Choose JARs…",
+    "ja": "JARを選択…",
+    "ko": "JAR 선택…",
+    "ru": "Выбрать JAR…"
+  },
+  "选择 JDBC 驱动 JAR": {
+    "en": "Choose JDBC driver JARs",
+    "ja": "JDBCドライバーJARを選択",
+    "ko": "JDBC 드라이버 JAR 선택",
+    "ru": "Выберите JAR драйвера JDBC"
+  },
+  "选择一个或多个 JAR；多个 JAR 会作为一个本地驱动包安装。": {
+    "en": "Choose one or more JARs; multiple JARs are installed as one local driver bundle.",
+    "ja": "1つ以上のJARを選択します。複数のJARは1つのローカルドライバーバンドルとしてインストールされます。",
+    "ko": "JAR을 하나 이상 선택하세요. 여러 JAR은 하나의 로컬 드라이버 번들로 설치됩니다.",
+    "ru": "Выберите один или несколько JAR; несколько JAR устанавливаются как один локальный пакет драйвера."
+  },
+  "选择一张表": {
+    "en": "Open a table",
+    "ja": "テーブルを選択",
+    "ko": "테이블 선택",
+    "ru": "Выберите таблицу"
+  },
+  "选择主题…": {
+    "en": "Choose a theme…",
+    "ja": "テーマを選択…",
+    "ko": "테마 선택…",
+    "ru": "Выберите тему…"
+  },
+  "选择任意颜色，确定后应用到连接。": {
+    "en": "Choose any color; it is applied to the connection when you confirm.",
+    "ja": "任意の色を選択し、確定すると接続に適用されます。",
+    "ko": "원하는 색상을 선택하고 확인하면 연결에 적용됩니다.",
+    "ru": "Выберите любой цвет; после подтверждения он будет применён к подключению."
+  },
+  "选择后立即应用到所有窗口。": {
+    "en": "Applied to every window as soon as you pick it.",
+    "ja": "選択するとすぐにすべてのウィンドウに適用されます。",
+    "ko": "선택하면 모든 창에 즉시 적용됩니다.",
+    "ru": "Применяется ко всем окнам сразу после выбора."
+  },
+  "选择左侧用户查看权限": {
+    "en": "Select a user to see grants",
+    "ja": "左のユーザーを選択してください",
+    "ko": "왼쪽 사용자를 선택하세요",
+    "ru": "Выберите пользователя"
+  },
+  "选择数据库": {
+    "en": "Select database",
+    "ja": "データベースを選択",
+    "ko": "데이터베이스 선택",
+    "ru": "Выбрать базу данных"
+  },
+  "选择数据库类型": {
+    "en": "Choose Database Type",
+    "ja": "データベースの種類を選択",
+    "ko": "데이터베이스 유형 선택",
+    "ru": "Выберите тип базы данных"
+  },
+  "选择文件": {
+    "en": "Choose file",
+    "ja": "ファイルを選択",
+    "ko": "파일 선택",
+    "ru": "Выбрать файл"
+  },
+  "选择文件…": {
+    "en": "Choose file…",
+    "ja": "ファイルを選択…",
+    "ko": "파일 선택…",
+    "ru": "Выбрать файл…"
+  },
+  "选择文件后，在下一步设置解析选项。": {
+    "en": "After choosing a file, set the parsing options in the next step.",
+    "ja": "ファイルを選択したら、次のステップで解析オプションを設定します。",
+    "ko": "파일을 선택한 후 다음 단계에서 구문 분석 옵션을 설정하세요.",
+    "ru": "После выбора файла задайте параметры разбора на следующем шаге."
+  },
+  "选择服务实现和 API 版本。": {
+    "en": "Choose the service implementation and API version.",
+    "ja": "サービス実装と API バージョンを選択します。",
+    "ko": "서비스 구현 및 API 버전을 선택하세요.",
+    "ru": "Выберите реализацию службы и версию API."
+  },
+  "选择生产数据库": {
+    "en": "Select production databases",
+    "ja": "本番データベースを選択",
+    "ko": "프로덕션 데이터베이스 선택",
+    "ru": "Выберите производственные базы данных"
+  },
+  "选择用户查看权限": {
+    "en": "Select a user to see grants",
+    "ja": "ユーザーを選択して権限を表示",
+    "ko": "사용자를 선택해 권한 보기",
+    "ru": "Выберите пользователя для просмотра прав"
+  },
+  "选择表": {
+    "en": "Select tables",
+    "ja": "テーブルを選択",
+    "ko": "테이블 선택",
+    "ru": "Выбрать таблицы"
+  },
+  "选择要导入的文件": {
+    "en": "Choose a file to import",
+    "ja": "インポートするファイルを選択",
+    "ko": "가져올 파일 선택",
+    "ru": "Выберите файл для импорта"
+  },
+  "选择证书或私钥文件": {
+    "en": "Select a certificate or private key file",
+    "ja": "証明書または秘密鍵ファイルを選択",
+    "ko": "인증서 또는 개인 키 파일 선택",
+    "ru": "Выберите файл сертификата или ключа"
+  },
+  "选项": {
+    "en": "Options",
+    "ja": "オプション",
+    "ko": "옵션",
+    "ru": "Параметры"
+  },
+  "逗号分隔值（字段名称和数据）": {
+    "en": "Comma-separated values (names and data)",
+    "ja": "カンマ区切り（フィールド名とデータ）",
+    "ko": "쉼표 구분 값(필드 이름 및 데이터)",
+    "ru": "Значения через запятую (имена и данные)"
+  },
+  "逗号分隔值（字段名称）": {
+    "en": "Comma-separated values (names)",
+    "ja": "カンマ区切り（フィールド名）",
+    "ko": "쉼표 구분 값(필드 이름)",
+    "ru": "Значения через запятую (имена)"
+  },
+  "逗号分隔值（数据）": {
+    "en": "Comma-separated values (data)",
+    "ja": "カンマ区切り（データ）",
+    "ko": "쉼표 구분 값(데이터)",
+    "ru": "Значения через запятую (данные)"
+  },
+  "通用": {
+    "en": "General",
+    "ja": "一般",
+    "ko": "일반",
+    "ru": "Общее"
+  },
+  "通过配置文件打开表": {
+    "en": "Open Table via Profile",
+    "ja": "プロファイルでテーブルを開く",
+    "ko": "프로필로 테이블 열기",
+    "ru": "Открыть таблицу через профиль"
+  },
+  "配置历史": {
+    "en": "Config history",
+    "ja": "設定履歴",
+    "ko": "설정 기록",
+    "ru": "История конфигураций"
+  },
+  "配置文件名称": {
+    "en": "Profile Name",
+    "ja": "プロファイル名",
+    "ko": "프로필 이름",
+    "ru": "Имя профиля"
+  },
+  "重命名": {
+    "en": "Rename",
+    "ja": "名前を変更",
+    "ko": "이름 변경",
+    "ru": "Переименовать"
+  },
+  "重命名组": {
+    "en": "Rename Group",
+    "ja": "グループ名を変更",
+    "ko": "그룹 이름 변경",
+    "ru": "Переименовать группу"
+  },
+  "重命名组…": {
+    "en": "Rename Group…",
+    "ja": "グループ名を変更…",
+    "ko": "그룹 이름 변경…",
+    "ru": "Переименовать группу…"
+  },
+  "重命名表": {
+    "en": "Rename Table",
+    "ja": "テーブル名を変更",
+    "ko": "테이블 이름 변경",
+    "ru": "Переименовать таблицу"
+  },
+  "重新加载": {
+    "en": "Reload",
+    "ja": "再読み込み",
+    "ko": "다시 로드",
+    "ru": "Перезагрузить"
+  },
+  "重新安装": {
+    "en": "Reinstall",
+    "ja": "再インストール",
+    "ko": "다시 설치",
+    "ru": "Переустановить"
+  },
+  "重新获取设备码": {
+    "en": "Request a new device code",
+    "ja": "デバイスコードを再取得",
+    "ko": "기기 코드 다시 받기",
+    "ru": "Запросить новый код устройства"
+  },
+  "重新读取": {
+    "en": "Read again",
+    "ja": "再読み込み",
+    "ko": "다시 읽기",
+    "ru": "Прочитать повторно"
+  },
+  "重新读取 Agent 驱动、JDBC 插件和已导入的 JAR。": {
+    "en": "Reload Agent drivers, the JDBC plugin and imported jars.",
+    "ja": "Agentドライバー、JDBCプラグイン、インポート済みJARを再読み込みします。",
+    "ko": "Agent 드라이버, JDBC 플러그인 및 가져온 JAR을 다시 읽습니다.",
+    "ru": "Перезагрузить драйверы Agent, плагин JDBC и импортированные JAR."
+  },
+  "重新读取连接列表。": {
+    "en": "Reload the connection list.",
+    "ja": "接続一覧を再読み込みします。",
+    "ko": "연결 목록을 다시 읽습니다.",
+    "ru": "Перезагрузить список подключений."
+  },
+  "重新选择文件": {
+    "en": "Choose another file",
+    "ja": "別のファイルを選択",
+    "ko": "다른 파일 선택",
+    "ru": "Выбрать другой файл"
+  },
+  "重试": {
+    "en": "Retry",
+    "ja": "再試行",
+    "ko": "다시 시도",
+    "ru": "Повторить"
+  },
+  "错误": {
+    "en": "Error",
+    "ja": "エラー",
+    "ko": "오류",
+    "ru": "Ошибка"
+  },
+  "键": {
+    "en": "Key",
+    "ja": "キー",
+    "ko": "키",
+    "ru": "Ключ"
+  },
+  "键位映射": {
+    "en": "Keymap",
+    "ja": "キーマップ",
+    "ko": "키맵",
+    "ru": "Раскладка"
+  },
+  "键分隔符": {
+    "en": "Key separator",
+    "ja": "キー区切り文字",
+    "ko": "키 구분 기호",
+    "ru": "Разделитель ключей"
+  },
+  "键模板": {
+    "en": "Key templates",
+    "ja": "キーテンプレート",
+    "ko": "키 템플릿",
+    "ru": "Шаблоны ключей"
+  },
+  "键浏览器每次 SCAN 返回的键数量，范围 200–10000。": {
+    "en": "Keys returned per SCAN in the key browser, 200–10000.",
+    "ja": "キーブラウザで 1 回の SCAN が返すキー数（200–10000）。",
+    "ko": "키 브라우저에서 SCAN 한 번에 반환하는 키 수(200–10000).",
+    "ru": "Количество ключей на один SCAN в обозревателе ключей, 200–10000."
+  },
+  "阻止写入和结构变更。": {
+    "en": "Block writes and schema changes.",
+    "ja": "書き込みとスキーマ変更をブロックします。",
+    "ko": "쓰기 및 스키마 변경을 차단합니다.",
+    "ru": "Блокировать запись и изменения схемы."
+  },
+  "阻止所有写操作（INSERT、UPDATE、DELETE 等）。": {
+    "en": "Block all write operations (INSERT, UPDATE, DELETE, etc.).",
+    "ja": "すべての書き込み操作（INSERT、UPDATE、DELETE など）をブロックします。",
+    "ko": "모든 쓰기 작업(INSERT, UPDATE, DELETE 등)을 차단합니다.",
+    "ru": "Блокировать все операции записи (INSERT, UPDATE, DELETE и т. д.)."
+  },
+  "降序": {
+    "en": "Descending",
+    "ja": "降順",
+    "ko": "내림차순",
+    "ru": "По убыванию"
+  },
+  "限制这个连接能看到的数据库。": {
+    "en": "Limits which databases this connection exposes.",
+    "ja": "この接続で表示するデータベースを制限します。",
+    "ko": "이 연결에서 볼 수 있는 데이터베이스를 제한합니다.",
+    "ru": "Ограничивает базы, видимые через это подключение."
+  },
+  "随机": {
+    "en": "Random",
+    "ja": "ランダム",
+    "ko": "무작위",
+    "ru": "Случайно"
+  },
+  "隐藏列": {
+    "en": "Hide Column",
+    "ja": "列を非表示",
+    "ko": "열 숨기기",
+    "ru": "Скрыть столбец"
+  },
+  "隐藏属性": {
+    "en": "Hide Properties",
+    "ja": "プロパティを隠す",
+    "ko": "속성 숨기기",
+    "ru": "Скрыть свойства"
+  },
+  "隧道 Token": {
+    "en": "Tunnel token",
+    "ja": "トンネルトークン",
+    "ko": "터널 토큰",
+    "ru": "Токен туннеля"
+  },
+  "隧道 URL": {
+    "en": "Tunnel URL",
+    "ja": "トンネルURL",
+    "ko": "터널 URL",
+    "ru": "URL туннеля"
+  },
+  "隧道/代理": {
+    "en": "Tunnel/Proxy",
+    "ja": "トンネル/プロキシ",
+    "ko": "터널/프록시",
+    "ru": "Туннель/прокси"
+  },
+  "隧道协议": {
+    "en": "Tunnel protocol",
+    "ja": "トンネルプロトコル",
+    "ko": "터널 프로토콜",
+    "ru": "Протокол туннеля"
+  },
+  "集群": {
+    "en": "Cluster",
+    "ja": "クラスター",
+    "ko": "클러스터",
+    "ru": "Кластер"
+  },
+  "集群名称": {
+    "en": "Cluster name",
+    "ja": "クラスター名",
+    "ko": "클러스터 이름",
+    "ru": "Имя кластера"
+  },
+  "集群节点": {
+    "en": "Cluster nodes",
+    "ja": "クラスターノード",
+    "ko": "클러스터 노드",
+    "ru": "Узлы кластера"
+  },
+  "项目 / 仓库": {
+    "en": "Project / warehouse",
+    "ja": "プロジェクト / ウェアハウス",
+    "ko": "프로젝트 / 웨어하우스",
+    "ru": "Проект / хранилище"
+  },
+  "预览": {
+    "en": "Preview",
+    "ja": "プレビュー",
+    "ko": "미리보기",
+    "ru": "Предпросмотр"
+  },
+  "预览 SQL": {
+    "en": "Preview SQL",
+    "ja": "SQL をプレビュー",
+    "ko": "SQL 미리보기",
+    "ru": "Предпросмотр SQL"
+  },
+  "颜色": {
+    "en": "Color",
+    "ja": "色",
+    "ko": "색상",
+    "ru": "Цвет"
+  },
+  "额外": {
+    "en": "Extra",
+    "ja": "追加情報",
+    "ko": "추가",
+    "ru": "Дополнительно"
+  },
+  "驱动包随 GaussDB 服务端版本发布，请从对应版本的驱动包中获取 gaussdbjdbc.jar。每行一个路径。": {
+    "en": "Driver bundles ship with the GaussDB server version; get gaussdbjdbc.jar from the matching bundle. One path per line.",
+    "ja": "ドライバーは GaussDB サーバーのバージョンと共に配布されます。対応するバンドルから gaussdbjdbc.jar を取得してください。1 行に 1 パス。",
+    "ko": "드라이버 번들은 GaussDB 서버 버전과 함께 배포됩니다. 해당 버전 번들에서 gaussdbjdbc.jar를 가져오세요. 한 줄에 경로 하나.",
+    "ru": "Пакеты драйверов выпускаются вместе с версией сервера GaussDB; возьмите gaussdbjdbc.jar из соответствующего пакета. Один путь на строку."
+  },
+  "驱动商店": {
+    "en": "Driver store",
+    "ja": "ドライバーストア",
+    "ko": "드라이버 스토어",
+    "ru": "Магазин драйверов"
+  },
+  "驱动已卸载": {
+    "en": "Driver uninstalled",
+    "ja": "ドライバーをアンインストールしました",
+    "ko": "드라이버 제거됨",
+    "ru": "Драйвер удалён"
+  },
+  "驱动已安装": {
+    "en": "Driver installed",
+    "ja": "ドライバーをインストールしました",
+    "ko": "드라이버 설치됨",
+    "ru": "Драйвер установлен"
+  },
+  "驱动模式": {
+    "en": "Driver mode",
+    "ja": "ドライバーモード",
+    "ko": "드라이버 모드",
+    "ru": "Режим драйвера"
+  },
+  "验证 CA": {
+    "en": "Verify CA",
+    "ja": "CA を検証",
+    "ko": "CA 검증",
+    "ru": "Проверять CA"
+  },
+  "验证身份": {
+    "en": "Verify identity",
+    "ja": "ID を検証",
+    "ko": "ID 검증",
+    "ru": "Проверять удостоверение"
+  },
+  "高级": {
+    "en": "Advanced",
+    "ja": "詳細",
+    "ko": "고급",
+    "ru": "Дополнительно"
+  },
+  "高风险操作需要确认": {
+    "en": "Confirm high-risk operations",
+    "ja": "高リスク操作を確認",
+    "ko": "고위험 작업 확인",
+    "ru": "Подтверждать рискованные операции"
+  },
+  "黄": {
+    "en": "Yellow",
+    "ja": "黄",
+    "ko": "노랑",
+    "ru": "Жёлтый"
+  },
+  "默认": {
+    "en": "Default",
+    "ja": "デフォルト",
+    "ko": "기본값",
+    "ru": "По умолчанию"
+  },
+  "默认 Schema": {
+    "en": "Default schema",
+    "ja": "既定のスキーマ",
+    "ko": "기본 스키마",
+    "ru": "Схема по умолчанию"
+  },
+  "默认值": {
+    "en": "Default",
+    "ja": "既定値",
+    "ko": "기본값",
+    "ru": "По умолчанию"
+  },
+  "默认值: {value}": {
+    "en": "Default: {value}",
+    "ja": "既定値: {value}",
+    "ko": "기본값: {value}",
+    "ru": "По умолчанию: {value}"
+  },
+  "默认只接受本机连接；0.0.0.0 或 :: 需要开启远程访问。": {
+    "en": "By default only local connections are accepted; 0.0.0.0 or :: requires remote access.",
+    "ja": "既定ではローカル接続のみ受け付けます。0.0.0.0 または :: を使うにはリモートアクセスを有効にしてください。",
+    "ko": "기본적으로 로컬 연결만 허용됩니다. 0.0.0.0 또는 ::를 사용하려면 원격 액세스를 켜야 합니다.",
+    "ru": "По умолчанию принимаются только локальные подключения; для 0.0.0.0 или :: включите удалённый доступ."
+  },
+  "默认数据库": {
+    "en": "default database",
+    "ja": "既定のデータベース",
+    "ko": "기본 데이터베이스",
+    "ru": "база данных по умолчанию"
+  },
+  "默认配置": {
+    "en": "Default Profile",
+    "ja": "既定のプロファイル",
+    "ko": "기본 프로필",
+    "ru": "Профиль по умолчанию"
+  },
+  "默认键过滤": {
+    "en": "Default key filter",
+    "ja": "デフォルトキーフィルター",
+    "ko": "기본 키 필터",
+    "ru": "Фильтр ключей по умолчанию"
+  },
+  "（生成列）": {
+    "en": "(generated column)",
+    "ja": "（生成列）",
+    "ko": "(생성 열)",
+    "ru": "(генерируемый столбец)"
+  }
+}

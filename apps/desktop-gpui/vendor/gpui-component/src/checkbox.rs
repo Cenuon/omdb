@@ -287,7 +287,7 @@ impl RenderOnce for Checkbox {
                 Size::Size(_) => this,
                 size => this.input_text_size(size),
             })
-            .rounded(cx.theme().radius * 0.5)
+            .rounded(cx.theme().radius)
             .when(is_focused && self.focus_ring_enabled, |this| {
                 this.focus_ring_style(window, cx)
             })
