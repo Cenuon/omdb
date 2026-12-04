@@ -13,22 +13,23 @@
 <img alt="Rust" src="https://img.shields.io/badge/Rust-1.99.1-orange">
 <a href="LICENSE"><img alt="许可证" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
 
-[下载安装包](https://github.com/Cenuon/omdbx/releases) · [上游项目](https://github.com/t8y2/dbx) · [问题反馈](https://github.com/Cenuon/omdbx/issues)
+[下载安装包](https://github.com/Cenuon/omdbx/releases) · [上游 t8y2/dbx](https://github.com/t8y2/dbx) · [问题反馈](https://github.com/Cenuon/omdbx/issues)
 
 </div>
 
 ---
 
-> **这是 [上游项目](https://github.com/t8y2/dbx) 的个人 fork。**
-> 后端沿用上游 `crates/omdb-web`，桌面端换成自研的 Rust + GPUI 界面，放在 `apps/desktop-gpui/`。
+> **这是 [t8y2/dbx](https://github.com/t8y2/dbx) 的个人 fork。**
+> 本仓库把上游的 `dbx-*` 统一重命名为 `omdb-*`：`crates/omdb-web` 就是上游的 `dbx-web`，并不是另一个后端。桌面端换成自研的 Rust + GPUI 界面，放在 `apps/desktop-gpui/`。
 
 ## 这是什么
 
-- **后端**：上游项目的 Web 服务 `omdb-web`（Rust），以独立进程运行，监听 `127.0.0.1:4225`。
-- **前端**：本 fork 自研的 Rust + GPUI 桌面界面（`apps/desktop-gpui/`），通过 HTTP 调用 `omdb-web`，不重复实现连接层。
-- **数据来源**：界面显示的连接、库/schema、表、列、行都是 `omdb-web` 的真实返回。
+- **上游**：[t8y2/dbx](https://github.com/t8y2/dbx)。本 fork 在其基础上完成了 `dbx` → `omdb` 的整体重命名，所以本仓库里看到的 `omdb-*` 都对应上游的 `dbx-*`。
+- **后端**：本仓库 `crates/omdb-web` 的 Web 服务（由上游 `dbx-web` 重命名而来，Rust），以独立进程运行，监听 `127.0.0.1:4225`。
+- **前端**：本 fork 自研的 Rust + GPUI 桌面界面（`apps/desktop-gpui/`），通过 HTTP 调用后端，不重复实现连接层。
+- **数据来源**：界面显示的连接、库/schema、表、列、行都是后端真实返回。
 
-数据库类型由上游后端支持：MySQL / PostgreSQL / SQLite / Redis / MongoDB / DuckDB / SQL Server / 达梦 等，完整列表见 [上游 README](https://github.com/t8y2/dbx#readme)。
+数据库类型由后端支持：MySQL / PostgreSQL / SQLite / Redis / MongoDB / DuckDB / SQL Server / 达梦 等，完整列表见 [上游 README](https://github.com/t8y2/dbx#readme)。
 
 ## 功能一览
 
@@ -105,8 +106,8 @@ sh apps/desktop-gpui/scripts/package-macos.sh arm64
 
 ```
 apps/desktop-gpui/       本 fork 的 Rust + GPUI 前端
-crates/omdb-web/          上游后端（Web 服务）
-crates/omdb-*             上游各数据库驱动与核心库
+crates/omdb-web/          后端 Web 服务（上游 dbx-web 的重命名版本）
+crates/omdb-*             驱动与核心库（上游 dbx-* 的重命名版本）
 plugins/                 后端插件（驱动方言等）
 vendor/                  后端依赖的本地补丁
 docs/assets/             README 使用的图标等素材
@@ -120,11 +121,11 @@ git fetch upstream
 git merge upstream/main
 ```
 
-前端全部在 `apps/desktop-gpui/`，后端与其余目录保持上游原样，因此合并冲突通常只可能出现在本 README。
+本 fork 对全仓库做了 `dbx` → `omdb` 重命名，合并上游时的冲突通常集中在 crate 名、二进制名与它们的引用处；前端改动全部在 `apps/desktop-gpui/`。
 
 ## 许可与致谢
 
-本项目基于上游 Omdb，遵循 [Apache-2.0](LICENSE)；上游的 `NOTICE` 一并保留。
+本项目基于 [t8y2/dbx](https://github.com/t8y2/dbx)，遵循 [Apache-2.0](LICENSE)；上游的 `NOTICE` 一并保留。
 
 - 上游项目：<https://github.com/t8y2/dbx>
 - 上游文档与完整功能说明：<https://github.com/t8y2/dbx#readme>
