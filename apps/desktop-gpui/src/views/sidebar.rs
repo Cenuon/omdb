@@ -639,35 +639,6 @@ impl Omdb {
                         let _ = weak.update(cx, |_, cx| cx.notify());
                     })
                     .detach();
-                    if let Ok(mut log) = std::fs::OpenOptions::new()
-                        .create(true)
-                        .append(true)
-                        .open("/tmp/omdb-sidebar-debug.log")
-                    {
-                        use std::io::Write as _;
-                        let tail: Vec<String> = tree_entries
-                            .iter()
-                            .rev()
-                            .take(6)
-                            .map(|entry| match entry {
-                                TreeEntry::Connection(id) => format!("conn:{id}"),
-                                TreeEntry::Database(id, db) => format!("db:{id}/{db}"),
-                                TreeEntry::Table(id, db) => format!("table:{id}/{db}"),
-                                TreeEntry::UserAdmin(id) => format!("admin:{id}"),
-                                TreeEntry::Folder(id) => format!("folder:{id}"),
-                            })
-                            .collect();
-                        let _ = writeln!(
-                            log,
-                            "ROWS rows={} entries={} max={:?} offset={:?} bounds={:?} tail={:?}",
-                            tree_rows.len(),
-                            tree_entries.len(),
-                            self.tree_scroll.max_offset(),
-                            self.tree_scroll.offset(),
-                            self.tree_scroll.bounds(),
-                            tail
-                        );
-                    }
                 }
                 let sticky = self.sticky_rows(&tree_entries, cx);
                 div()
@@ -703,39 +674,6 @@ impl Omdb {
                                 if offset.x != px(0.) {
                                     this.tree_scroll
                                         .set_offset(gpui_kit::point(px(0.), offset.y));
-                                }
-                                let max = this.tree_scroll.max_offset();
-                                if offset.y <= -(max.y - px(4.)) {
-                                    if let Ok(mut log) = std::fs::OpenOptions::new()
-                                        .create(true)
-                                        .append(true)
-                                        .open("/tmp/omdb-sidebar-debug.log")
-                                    {
-                                        use std::io::Write as _;
-                                        let last: Vec<(&str, String)> = this
-                                            .connections
-                                            .iter()
-                                            .rev()
-                                            .take(4)
-                                            .map(|connection| {
-                                                (connection.name.as_str(), connection.id.clone())
-                                            })
-                                            .collect();
-                                        let count = this.tree_row_count.get();
-                                        let tail_bounds: Vec<_> = (count.saturating_sub(3)..count)
-                                            .map(|index| this.tree_scroll.bounds_for_item(index))
-                                            .collect();
-                                        let _ = writeln!(
-                                            log,
-                                            "BOTTOM offset={:?} max={:?} bounds={:?} count={} tail={:?} conns={:?}",
-                                            offset,
-                                            max,
-                                            this.tree_scroll.bounds(),
-                                            count,
-                                            tail_bounds,
-                                            last
-                                        );
-                                    }
                                 }
                                 cx.notify();
                             }))
