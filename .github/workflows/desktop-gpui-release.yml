@@ -22,15 +22,43 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@1.99.1
 
-      - uses: swatinem/rust-cache@v2
+      - name: Restore cargo registry cache
+        uses: actions/cache/restore@v4
         with:
-          workspaces: |
-            . -> target
-            apps/desktop-gpui -> apps/desktop-gpui/target
-
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: ${{ runner.os }}-cargo-registry-${{ hashFiles('apps/desktop-gpui/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-registry-
+      - name: Restore app target cache
+        uses: actions/cache/restore@v4
+        with:
+          path: apps/desktop-gpui/target
+          key: ${{ runner.os }}-desktop-target-${{ hashFiles('apps/desktop-gpui/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-desktop-target-
       - name: Build app, dmg, and zip
         run: sh apps/desktop-gpui/scripts/package-macos.sh arm64
 
+      - name: Save cargo registry cache
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: ${{ runner.os }}-cargo-registry-${{ hashFiles('apps/desktop-gpui/Cargo.lock') }}
+      - name: Save app target cache
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: apps/desktop-gpui/target
+          key: ${{ runner.os }}-desktop-target-${{ hashFiles('apps/desktop-gpui/Cargo.lock') }}
       - name: Verify signed bundle and disk image
         run: |
           codesign --verify --deep --strict dist/desktop-gpui/Omdb.app
