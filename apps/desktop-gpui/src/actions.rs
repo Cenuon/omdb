@@ -4308,6 +4308,7 @@ impl Omdb {
                             weak: Some(cx.entity().downgrade()),
                             editable: true,
                             sort_keys: previous_sort,
+                            fit_widths: RefCell::new(HashMap::new()),
                         };
                         this.install_grid(delegate, window, cx);
                         this.columns = data.columns;
@@ -4813,14 +4814,15 @@ impl Omdb {
         }
         if let Some(grid) = self.grid.clone() {
             grid.update(cx, |table, cx| {
-                if let Some(cell) = table
-                    .delegate_mut()
+                let delegate = table.delegate_mut();
+                if let Some(cell) = delegate
                     .rows
                     .get_mut(row)
                     .and_then(|cells| cells.get_mut(col))
                 {
                     *cell = value.to_string();
                 }
+                delegate.clear_fit_widths();
                 cx.notify();
             });
         }
@@ -4896,7 +4898,9 @@ impl Omdb {
         self.new_rows.insert(row);
         if let Some(grid) = self.grid.clone() {
             grid.update(cx, |table, cx| {
-                table.delegate_mut().rows.push(cells);
+                let delegate = table.delegate_mut();
+                delegate.rows.push(cells);
+                delegate.clear_fit_widths();
                 table.set_selected_cell(row, 1, cx);
                 cx.notify();
             });
@@ -5063,7 +5067,9 @@ impl Omdb {
             self.rows.truncate(keep);
             if let Some(grid) = self.grid.clone() {
                 grid.update(cx, |table, cx| {
-                    table.delegate_mut().rows.truncate(keep);
+                    let delegate = table.delegate_mut();
+                    delegate.rows.truncate(keep);
+                    delegate.clear_fit_widths();
                     cx.notify();
                 });
             }
@@ -7108,6 +7114,7 @@ impl Omdb {
                             weak: Some(cx.entity().downgrade()),
                             editable,
                             sort_keys: Vec::new(),
+                            fit_widths: RefCell::new(HashMap::new()),
                         };
                         this.install_grid(delegate, window, cx);
                         this.columns = data.columns;

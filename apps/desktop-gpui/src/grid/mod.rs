@@ -54,6 +54,13 @@ pub(crate) struct GridDelegate {
     /// column index and ascending flag. The header draws its arrows from this,
     /// so a sort that changed the SQL says so in the column it changed.
     pub(crate) sort_keys: Vec<(usize, bool)>,
+    /// Fit widths computed from the header and first rows, per data column.
+    /// `base_width` scans up to 200 cell values, and layout asks for every
+    /// column on every frame; `content_width` asks again once per visible row.
+    /// Repeating that scan for each call is what made scrolling CPU-bound, so
+    /// each column's fit is worked out once. A fresh delegate is built for
+    /// every load; an edit keeps the column's existing fit width.
+    pub(crate) fit_widths: RefCell<HashMap<usize, f32>>,
 }
 
 impl GridDelegate {
@@ -153,6 +160,17 @@ impl GridDelegate {
     }
 
     pub(crate) fn base_width(&self, data: usize) -> f32 {
+        if let Some(width) = self.fit_widths.borrow().get(&data).copied() {
+            return width;
+        }
+        let width = self.compute_base_width(data);
+        self.fit_widths.borrow_mut().insert(data, width);
+        width
+    }
+
+    /// Figure out one column's natural width from its header and first rows.
+    /// Callers go through [`Self::base_width`], which caches this per column.
+    fn compute_base_width(&self, data: usize) -> f32 {
         let meta = self.meta.get(data);
         // The header draws the name and the type on one line, followed by the
         // sort affordance, so the width they need is their sum and not their
@@ -189,6 +207,13 @@ impl GridDelegate {
             .max(min_width)
             .clamp(min_width, 460.)
             .max(min_width)
+    }
+
+    /// Forget the fit widths after the cell values behind them changed shape.
+    /// A reload builds a fresh delegate anyway; this covers edits made in
+    /// place, where the new text may need a wider column.
+    pub(crate) fn clear_fit_widths(&mut self) {
+        self.fit_widths.get_mut().clear();
     }
 
     pub(crate) fn effective_width(&self, data: usize) -> f32 {
