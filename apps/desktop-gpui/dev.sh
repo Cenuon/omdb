@@ -1,18 +1,8 @@
 #!/bin/sh
-# Start the omdb-web sidecar for local development. The packaged app embeds and
-# manages its own sidecar, so this script is only needed for `cargo run`.
+# Run the GPUI desktop app in release mode.
+#
+# The database layer is linked into the app process (`src/backend.rs`), so
+# there is no backend to start and no port to wait for.
 set -eu
-cd "$(dirname "$0")/../.." || exit 1
-
-sh apps/desktop-gpui/run-backend.sh &
-backend_pid=$!
-trap 'kill "$backend_pid" 2>/dev/null || true' EXIT INT TERM
-
-i=0
-until nc -z 127.0.0.1 4225 2>/dev/null || [ "$i" -ge 25 ]; do
-  i=$((i + 1))
-  sleep 0.2
-done
-
-cd apps/desktop-gpui
+cd "$(dirname "$0")" || exit 1
 cargo run --release

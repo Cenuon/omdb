@@ -1,5 +1,6 @@
 #!/bin/sh
-# Omdb.app keeps 4224, so the GPUI build's sidecar uses its own port.
+# Runs the upstream omdb-web web service for development.
+# The desktop app links omdb-core into its own process and does not use it.
 cd "$(dirname "$0")/../.." || exit 1
 
 if [ ! -x ./target/release/omdb-web ]; then

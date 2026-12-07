@@ -17,11 +17,11 @@ help:
 	@printf '%s\n' 'Omdb development targets:'
 	@printf '%s\n' ''
 	@printf '%s\n' 'App:'
-	@printf '  %-23s %s\n' 'make' 'Start the omdb-web backend and the GPUI desktop app'
-	@printf '  %-23s %s\n' 'make dev' 'Start the omdb-web backend and the GPUI desktop app'
-	@printf '  %-23s %s\n' 'make dev-backend' 'Start the omdb-web backend only (127.0.0.1:4225)'
-	@printf '  %-23s %s\n' 'make build-backend' 'Build the omdb-web release binary'
-	@printf '  %-23s %s\n' 'make build' 'Build the omdb-web backend and the GPUI app'
+	@printf '  %-23s %s\n' 'make' 'Run the GPUI desktop app (release build)'
+	@printf '  %-23s %s\n' 'make dev' 'Run the GPUI desktop app (release build)'
+	@printf '  %-23s %s\n' 'make dev-backend' 'Run the upstream omdb-web web service (127.0.0.1:4225)'
+	@printf '  %-23s %s\n' 'make build-backend' 'Build the upstream omdb-web release binary'
+	@printf '  %-23s %s\n' 'make build' 'Build the GPUI desktop app'
 	@printf '  %-23s %s\n' 'make package-macos' 'Build a macOS .app, .dmg, and zip'
 	@printf '  %-23s %s\n' 'make clean' 'Remove local Rust build artifacts and caches'
 	@printf '%s\n' ''
@@ -42,13 +42,13 @@ help:
 build-backend:
 	cargo build --release -p omdb-web --no-default-features --features duckdb-sidecar,dynamodb,mq-admin,omdb-core/sqlite-bundled
 
-dev: build-backend
+dev:
 	sh $(GPUI_DIR)/dev.sh
 
 dev-backend: build-backend
 	sh $(GPUI_DIR)/run-backend.sh
 
-build: build-backend
+build:
 	cd $(GPUI_DIR) && cargo build --release
 
 package-macos: build

@@ -31,14 +31,12 @@ fi
 
 if [ "$TARGET" = "$(rustc -vV | awk '/^host:/ { print $2 }')" ]; then
   TARGET_FLAG=
-  BACKEND_BIN=$TARGET_ROOT/release/omdb-web
   GPUI_BIN=$ROOT/apps/desktop-gpui/target/release/omdb
   if [ -n "${CARGO_TARGET_DIR:-}" ]; then
     GPUI_BIN=$TARGET_ROOT/release/omdb
   fi
 else
   TARGET_FLAG="--target $TARGET"
-  BACKEND_BIN=$TARGET_ROOT/$TARGET/release/omdb-web
   GPUI_BIN=$ROOT/apps/desktop-gpui/target/$TARGET/release/omdb
   if [ -n "${CARGO_TARGET_DIR:-}" ]; then
     GPUI_BIN=$TARGET_ROOT/$TARGET/release/omdb
@@ -46,19 +44,13 @@ else
 fi
 
 if [ "${SKIP_BUILD:-0}" != "1" ]; then
-  cargo build --release --manifest-path "$ROOT/Cargo.toml" -p omdb-web \
-    --no-default-features \
-    --features duckdb-sidecar,dynamodb,mq-admin,omdb-core/sqlite-bundled \
-    $TARGET_FLAG
   cargo build --release --manifest-path "$ROOT/apps/desktop-gpui/Cargo.toml" $TARGET_FLAG
 fi
 
-for binary in "$BACKEND_BIN" "$GPUI_BIN"; do
-  if [ ! -f "$binary" ]; then
-    echo "missing build output: $binary" >&2
-    exit 1
-  fi
-done
+if [ ! -f "$GPUI_BIN" ]; then
+  echo "missing build output: $GPUI_BIN" >&2
+  exit 1
+fi
 
 OUT_DIR=$ROOT/dist/desktop-gpui
 APP_DIR=$OUT_DIR/Omdb.app
@@ -72,11 +64,10 @@ rm -rf "$APP_DIR" "$DMG_ROOT"
 mkdir -p "$CONTENTS_DIR/MacOS" "$RESOURCES_DIR"
 
 cp "$GPUI_BIN" "$CONTENTS_DIR/MacOS/Omdb"
-cp "$BACKEND_BIN" "$RESOURCES_DIR/omdb-web"
 cp "$ROOT/apps/desktop-gpui/assets/AppIcon.icns" "$RESOURCES_DIR/AppIcon.icns"
 cp "$ROOT/LICENSE" "$RESOURCES_DIR/LICENSE"
 cp "$ROOT/NOTICE" "$RESOURCES_DIR/NOTICE"
-chmod +x "$CONTENTS_DIR/MacOS/Omdb" "$RESOURCES_DIR/omdb-web"
+chmod +x "$CONTENTS_DIR/MacOS/Omdb"
 
 cat > "$CONTENTS_DIR/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
