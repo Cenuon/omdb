@@ -59,7 +59,7 @@ pub(crate) struct GridDelegate {
     /// column on every frame; `content_width` asks again once per visible row.
     /// Repeating that scan for each call is what made scrolling CPU-bound, so
     /// each column's fit is worked out once. A fresh delegate is built for
-    /// every load; an edit keeps the column's existing fit width.
+    /// every load; edits made in place clear the cache.
     pub(crate) fit_widths: RefCell<HashMap<usize, f32>>,
 }
 
