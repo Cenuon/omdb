@@ -1,0 +1,81 @@
+name: migrate-standalone
+
+# One-shot migration from the archived fork to the standalone repository.
+# It mirrors the full git history and tags, then copies every release and
+# asset. The temporary MIGRATE_TOKEN secret is deleted after the migration.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: migrate-standalone
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      OLD: Cenuon/omdb-fork-archive
+      NEW: Cenuon/omdb
+      GH_TOKEN: ${{ secrets.MIGRATE_TOKEN }}
+    steps:
+      - name: Require migration token
+        run: test -n "$GH_TOKEN"
+
+      - name: Clone the archived fork
+        run: git clone --mirror "https://github.com/${OLD}.git" repo.git
+
+      - name: Push main to the standalone repository
+        run: |
+          cd repo.git
+          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${NEW}.git" \
+            refs/heads/main:refs/heads/main
+
+      - name: Disable the release workflow before pushing tags
+        run: |
+          for attempt in $(seq 1 60); do
+            if gh workflow disable desktop-gpui-release.yml -R "$NEW" 2>/dev/null; then
+              echo "release workflow disabled"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "could not disable the release workflow" >&2
+          gh workflow list -R "$NEW" >&2 || true
+          exit 1
+
+      - name: Push all tags
+        run: |
+          cd repo.git
+          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${NEW}.git" --tags
+
+      - name: Copy releases and assets
+        run: |
+          set -euo pipefail
+          gh release list -R "$OLD" --limit 100 --json tagName,name,createdAt \
+            --jq 'sort_by(.createdAt) | .[] | [.tagName, (.name // .tagName)] | @tsv' > releases.tsv
+          while IFS=$'\t' read -r tag name; do
+            [ -z "$tag" ] && continue
+            echo "== $tag ($name)"
+            mkdir -p "assets/$tag"
+            gh release view "$tag" -R "$OLD" --json body --jq '.body // ""' > "notes-$tag.md"
+            gh release download "$tag" -R "$OLD" -D "assets/$tag"
+            args=(--verify-tag --title "$name" --notes-file "notes-$tag.md")
+            if [ "$tag" = "desktop-v0.1.7" ]; then
+              args+=(--latest)
+            fi
+            gh release create "$tag" -R "$NEW" "${args[@]}" assets/"$tag"/*
+            rm -rf "assets/$tag" "notes-$tag.md"
+          done < releases.tsv
+
+      - name: Re-enable the release workflow
+        if: always()
+        run: gh workflow enable desktop-gpui-release.yml -R "$NEW" || true
+
+      - name: Verify the new repository
+        run: |
+          gh api "repos/${NEW}" --jq '{fork, parent: (.parent.full_name // null), default_branch}'
+          gh release list -R "$NEW" --limit 100
