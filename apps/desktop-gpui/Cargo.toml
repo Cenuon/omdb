@@ -1,6 +1,6 @@
 [package]
 name = "omdb"
-version = "0.1.7"
+version = "0.1.8"
 edition = "2021"
 description = "Omdb (Oh My Database) desktop app, Rust + GPUI"
 license = "MIT"
