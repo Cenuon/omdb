@@ -481,6 +481,9 @@ fn open_menu(
             menu.update(cx, |menu, cx| {
                 menu.set_trigger_focus(trigger_focus_handle, cx);
                 menu.set_previous_focus(previous_focus_handle, cx);
+                // A right-click menu lays out its whole item list. It does not
+                // scroll, even when a wheel is used.
+                menu.set_scrollable(false);
             });
 
             // A menu on another element must not keep the last

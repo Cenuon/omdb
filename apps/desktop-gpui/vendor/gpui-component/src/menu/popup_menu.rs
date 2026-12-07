@@ -481,6 +481,13 @@ impl PopupMenu {
         self
     }
 
+    /// Turn scrolling off after a menu was built, so a context menu can lay
+    /// out at its natural height even when the shared menu helper enables
+    /// scrolling for long dropdowns.
+    pub(crate) fn set_scrollable(&mut self, scrollable: bool) {
+        self.scrollable = scrollable;
+    }
+
     /// Set the side to show check icon, default is `Side::Left`.
     pub fn check_side(mut self, side: Side) -> Self {
         self.check_side = side;
@@ -1661,9 +1668,11 @@ impl Render for PopupMenu {
                         });
                     }),
             )
-            .when(self.scrollable, |this| {
-                this.vertical_scrollbar(&self.scroll_handle)
-            })
+            // The menu scrolls with the wheel when it has more items than
+            // there is room for, but it does not paint a scrollbar rail: the
+            // rail eats the menu's right edge and, on a short menu, looks like
+            // part of the list. The available height is chosen by the menu's
+            // opener instead.
     }
 }
 
