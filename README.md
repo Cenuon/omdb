@@ -20,16 +20,16 @@
 ---
 
 > **这是 [t8y2/dbx](https://github.com/t8y2/dbx) 的个人 fork。**
-> 本仓库把上游的 `dbx-*` 统一重命名为 `omdb-*`：`crates/omdb-web` 就是上游的 `dbx-web`，并不是另一个后端。桌面端换成自研的 Rust + GPUI 界面，放在 `apps/desktop-gpui/`。
+> 本仓库把上游的 `dbx-*` 统一重命名为 `omdb-*`（`crates/omdb-web` 对应上游的 `dbx-web`）。桌面端换成自研的 Rust + GPUI 界面（`apps/desktop-gpui/`），数据库层 `crates/omdb-core` 直接链接进应用进程，不跑单独的本地服务。
 
 ## 这是什么
 
 - **上游**：[t8y2/dbx](https://github.com/t8y2/dbx)。本 fork 在其基础上完成了 `dbx` → `omdb` 的整体重命名，所以本仓库里看到的 `omdb-*` 都对应上游的 `dbx-*`。
-- **后端**：本仓库 `crates/omdb-web` 的 Web 服务（由上游 `dbx-web` 重命名而来，Rust），以独立进程运行，监听 `127.0.0.1:4225`。
-- **前端**：本 fork 自研的 Rust + GPUI 桌面界面（`apps/desktop-gpui/`），通过 HTTP 调用后端，不重复实现连接层。
-- **数据来源**：界面显示的连接、库/schema、表、列、行都是后端真实返回。
+- **数据库层**：本仓库 `crates/omdb-core`（上游 `dbx-core` 的重命名版本）直接编进桌面应用进程（`apps/desktop-gpui/src/backend.rs`），连接、schema 与查询都在进程内执行，没有本地端口，也没有子进程。`crates/omdb-web` 是上游的 Web 服务（重命名自 `dbx-web`），桌面端不依赖它。
+- **前端**：本 fork 自研的 Rust + GPUI 桌面界面（`apps/desktop-gpui/`），直接调用进程内的数据库层，不重复实现连接层。
+- **数据来源**：界面显示的连接、库/schema、表、列、行都是数据库层真实返回。
 
-数据库类型由后端支持：MySQL / PostgreSQL / SQLite / Redis / MongoDB / DuckDB / SQL Server / 达梦 等，完整列表见 [上游 README](https://github.com/t8y2/dbx#readme)。
+数据库类型由数据库层支持：MySQL / PostgreSQL / SQLite / Redis / MongoDB / DuckDB / SQL Server / 达梦 等，完整列表见 [上游 README](https://github.com/t8y2/dbx#readme)。
 
 ## 功能一览
 
@@ -48,7 +48,7 @@
 
 ## 下载安装
 
-Release 中的 macOS 安装包已经内置 `omdb-web`：启动应用会自动拉起后端，退出时自动回收，不需要另外安装或启动服务。
+安装包是自包含的：数据库层直接编进应用进程，启动即用，不需要另外安装或启动服务，也没有监听端口。
 
 - macOS Apple Silicon：`Omdb-<版本>-arm64.dmg`（推荐）或 `Omdb-<版本>-arm64-mac.zip`
 - 安装包未使用 Apple Developer ID 签名；首次打开请右键应用图标 →「打开」。
@@ -57,34 +57,29 @@ Release 中的 macOS 安装包已经内置 `omdb-web`：启动应用会自动拉
 
 ## 从源码运行
 
-需要 Rust 1.97+（CI 使用 1.99.1）。后端与前端都是 Rust，不需要 Node。
+需要 Rust 1.97+（CI 使用 1.99.1）。应用全部由 Rust 实现，不需要 Node。
 
 ```bash
-# 一条命令：编译后端 → 起 sidecar（127.0.0.1:4225）→ 起 GPUI 窗口
+# 构建并运行桌面应用（release）
 make dev
 
-# 只起后端
-make dev-backend
-
-# 只编译
+# 只编译桌面应用
 make build
 
 # 生成当前 Mac 架构的 .app / .dmg / zip（产物在 dist/desktop-gpui/）
 make package-macos
 ```
 
-也可以手动来：
+也可以直接 cargo：
 
 ```bash
-cargo build --release -p omdb-web \
-  --no-default-features \
-  --features duckdb-sidecar,dynamodb,mq-admin,omdb-core/sqlite-bundled
-
-sh apps/desktop-gpui/run-backend.sh          # 终端 1
-cd apps/desktop-gpui && cargo run --release  # 终端 2
+cd apps/desktop-gpui
+cargo run --release
 ```
 
-本地开发的数据目录：`apps/desktop-gpui/.omdb-web-data/`（连接与历史保存在这里）。打包后的应用使用上面的 `~/Library/Application Support/Omdb/omdb-web/`。
+开发运行与打包后的应用都使用 `~/Library/Application Support/Omdb/omdb-web/` 保存连接与历史；需要隔离开发数据时，用 `OMDB_DATA_DIR` 指向别的目录。
+
+`make dev-backend` 仍然可以单独跑上游的 `omdb-web` Web 服务（`127.0.0.1:4225`），桌面端不使用它。
 
 ## 打包与发布
 
@@ -99,17 +94,17 @@ sh apps/desktop-gpui/scripts/package-macos.sh arm64
 发布新版本：
 
 1. 修改 `apps/desktop-gpui/Cargo.toml` 的 `version`；
-2. 提交并推送后打标签：`git tag desktop-v0.1.6 && git push origin main desktop-v0.1.6`；
+2. 提交并推送后打标签：`git tag desktop-v<版本> && git push origin main desktop-v<版本>`；
 3. GitHub Actions 的 `desktop-gpui-release` 工作流会构建 arm64 的 `.dmg` / `.zip` 并自动发布 Release。
 
 ## 目录结构
 
 ```
 apps/desktop-gpui/       本 fork 的 Rust + GPUI 前端
-crates/omdb-web/          后端 Web 服务（上游 dbx-web 的重命名版本）
+crates/omdb-web/          上游 Web 服务（桌面端不依赖）
 crates/omdb-*             驱动与核心库（上游 dbx-* 的重命名版本）
-plugins/                 后端插件（驱动方言等）
-vendor/                  后端依赖的本地补丁
+plugins/                 插件（驱动方言等）
+vendor/                  依赖的本地补丁
 docs/assets/             README 使用的图标等素材
 ```
 
