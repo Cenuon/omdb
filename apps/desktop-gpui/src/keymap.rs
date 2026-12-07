@@ -39,6 +39,14 @@ fn refresh_connections() -> Box<dyn gpui_kit::Action> {
     Box::new(crate::RefreshConnections)
 }
 
+fn close_tab() -> Box<dyn gpui_kit::Action> {
+    Box::new(crate::CloseTab)
+}
+
+fn quit() -> Box<dyn gpui_kit::Action> {
+    Box::new(crate::Quit)
+}
+
 fn new_query() -> Box<dyn gpui_kit::Action> {
     Box::new(crate::NewQuery)
 }
@@ -91,11 +99,27 @@ fn user_admin_duplicate() -> Box<dyn gpui_kit::Action> {
 pub(crate) const BINDINGS: &[BindingSpec] = &[
     BindingSpec {
         id: "omdb: refresh_connections",
-        name: "刷新连接",
-        description: "重新读取连接列表。",
+        name: "刷新当前视图",
+        description: "刷新当前数据表、表列表与连接树。",
         default_keys: "cmd-r",
         default_context: None,
         action: refresh_connections,
+    },
+    BindingSpec {
+        id: "omdb: close_tab",
+        name: "关闭标签页",
+        description: "关闭当前标签页。",
+        default_keys: "cmd-w",
+        default_context: Some("Workspace"),
+        action: close_tab,
+    },
+    BindingSpec {
+        id: "omdb: quit",
+        name: "退出",
+        description: "退出 Omdb。",
+        default_keys: "cmd-q",
+        default_context: None,
+        action: quit,
     },
     BindingSpec {
         id: "omdb: new_query",

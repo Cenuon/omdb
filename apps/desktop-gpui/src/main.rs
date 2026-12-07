@@ -44,7 +44,7 @@ use gpui_kit::{
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-gpui_kit::actions!(omdb, [RefreshConnections, NewQuery, RunQuery, OpenSettings, OpenKeymap, OpenThemeSettings, ConfirmTab, ConfirmEnter, SuggestUp, SuggestDown, UserAdminEdit, UserAdminCreate, UserAdminDuplicate]);
+gpui_kit::actions!(omdb, [RefreshConnections, CloseTab, Quit, NewQuery, RunQuery, OpenSettings, OpenKeymap, OpenThemeSettings, ConfirmTab, ConfirmEnter, SuggestUp, SuggestDown, UserAdminEdit, UserAdminCreate, UserAdminDuplicate]);
 
 #[macro_use]
 mod actions;
@@ -3088,6 +3088,7 @@ impl Omdb {
         };
         v_flex()
             .size_full()
+            .key_context("Workspace")
             .text_sm()
             .bg(crate::theme::pane(cx))
             .text_color(colors.foreground)
@@ -3098,6 +3099,11 @@ impl Omdb {
                     this.run_query(window, cx);
                 }
             }))
+            .on_action(
+                cx.listener(|this, _: &CloseTab, window, cx| {
+                    this.close_active_tab(window, cx);
+                }),
+            )
             .child(
                 h_flex()
                     .id("detached-titlebar")
@@ -3237,17 +3243,28 @@ impl Render for Omdb {
         div()
             .relative()
             .size_full()
+            .key_context("Workspace")
             .text_sm()
             .track_focus(&self.focus_handle)
-            .on_action(cx.listener(|this, _: &RefreshConnections, _, cx| {
+            .on_action(cx.listener(|this, _: &RefreshConnections, window, cx| {
                 // On a users tab the shortcut refreshes the list in front of
                 // the user, the same thing its context menu's 刷新 does.
                 if let Some(view) = this.active_user_admin_view() {
                     view.update(cx, |view, cx| view.load_users(cx));
                 } else {
+                    // The tree and the open database lists come from reload;
+                    // the visible table or database tab reloads separately.
                     this.reload(cx);
+                    if !this.show_query {
+                        this.load_active(window, cx);
+                    }
                 }
             }))
+            .on_action(
+                cx.listener(|this, _: &CloseTab, window, cx| {
+                    this.close_active_tab(window, cx);
+                }),
+            )
             .on_action(cx.listener(|this, _: &UserAdminEdit, window, cx| {
                 if let Some(view) = this.active_user_admin_view() {
                     view.update(cx, |view, cx| view.begin_edit(window, cx));
@@ -3510,6 +3527,21 @@ fn install_app_icon() {
     unsafe { app.setApplicationIconImage(Some(&image)) };
 }
 
+fn quit(_: &Quit, cx: &mut App) {
+    cx.quit();
+}
+
+/// A minimal main menu. Its Cmd+W item is what lets the tab action win over
+/// AppKit's window-close key equivalent; Cmd+Q is bound beside it so the menu
+/// remains a complete way out of the app.
+fn install_app_menus(cx: &mut App) {
+    cx.set_menus([gpui_kit::Menu::new("Omdb").items([
+        gpui_kit::MenuItem::action("关闭标签页", CloseTab),
+        gpui_kit::MenuItem::separator(),
+        gpui_kit::MenuItem::action("退出 Omdb", Quit),
+    ])]);
+}
+
 fn main() {
     if std::env::args_os().nth(1).is_some_and(|argument| argument == "--mcp-stdio") {
         if let Err(error) = backend::run_mcp_stdio() {
@@ -3556,6 +3588,8 @@ fn main() {
         .detach();
         // The app's own bindings, with the user's keymap.json overrides on top.
         keymap::install(cx);
+        cx.on_action(quit);
+        install_app_menus(cx);
         let settings = load_settings();
         fonts::set(cx, settings.fonts());
         let system_is_light = matches!(

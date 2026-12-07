@@ -7202,6 +7202,24 @@ impl Omdb {
         .detach();
     }
 
+    /// Close the tab in front. The shell closes the active query or table
+    /// tab; a detached window has no tab strip, so it closes itself.
+    pub(crate) fn close_active_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.detached {
+            window.remove_window();
+            return;
+        }
+        if self.show_query {
+            if let Some(index) = self.active_query {
+                self.close_query(index, window, cx);
+            }
+            return;
+        }
+        if let Some(index) = self.active {
+            self.close_tab(index, window, cx);
+        }
+    }
+
     pub(crate) fn close_query(
         &mut self,
         index: usize,
