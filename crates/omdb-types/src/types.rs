@@ -2189,7 +2189,7 @@ mod tests {
 
         let serialized = serde_json::to_string(&result).unwrap();
         let expected: serde_json::Value = serde_json::from_str(include_str!(
-            "../../../apps/desktop/src/lib/__tests__/dataGrid/fixtures/exactDecimalQueryResult.json"
+            "../tests/fixtures/exactDecimalQueryResult.json"
         ))
         .unwrap();
         assert_eq!(serde_json::from_str::<serde_json::Value>(&serialized).unwrap(), expected);

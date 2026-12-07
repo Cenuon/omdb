@@ -101,7 +101,6 @@ impl Omdb {
         let app = cx.entity().downgrade();
         let bar = TabBar::new("inspector-tabs")
             .underline()
-            .menu(true)
             .with_size(gpui_kit::component::Size::Medium)
             .text_sm()
             .selected_index(selected)

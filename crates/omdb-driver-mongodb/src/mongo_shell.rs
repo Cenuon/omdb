@@ -1497,7 +1497,7 @@ const SHELL_CONSTRUCTORS: [&str; 15] = [
 ];
 
 /// Rewrite `EJSON.deserialize(<argument>)` to just `<argument>`, mirroring the
-/// webview's `replaceMongoEjsonDeserialize` (`packages/mongo-shell/src/json.ts`).
+/// webview's `replaceMongoEjsonDeserialize`.
 ///
 /// The "Copy -> SQL Inserts" action formats every BSON value that extended JSON
 /// cannot spell directly through `EJSON.deserialize({...})` (see

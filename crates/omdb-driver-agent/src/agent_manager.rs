@@ -20,8 +20,6 @@ pub const DEFAULT_JRE_KEY: &str = "21";
 /// compiled for Java 21, so an older runtime cannot load any of them.
 pub const MINIMUM_JAVA_MAJOR_VERSION: u32 = 21;
 /// Shown when the selected Java runtime is older than the agent bytecode.
-/// Kept verbatim in sync with the desktop error catalog
-/// (apps/desktop/src/i18n/backend-errors.ts -> connection.agentJavaTooOld).
 pub const AGENT_JAVA_TOO_OLD_MESSAGE: &str =
     "Agent requires Java 21, but Omdb started it with an older Java runtime. Use Omdb managed JRE 21 or select a Java 21 executable in Driver Manager.";
 pub const SQLITE_WORKER_DRIVER_KEY: &str = "sqlite-worker";

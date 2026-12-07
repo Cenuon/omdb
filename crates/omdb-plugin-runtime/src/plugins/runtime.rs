@@ -189,8 +189,7 @@ pub struct PluginSidecarSession {
 }
 
 /// Shown when a Java sidecar (the JDBC plugin) was started by a runtime older
-/// than its bytecode. Kept verbatim in sync with the desktop error catalog
-/// (apps/desktop/src/i18n/backend-errors.ts -> connection.agentJavaTooOld).
+/// than its bytecode.
 pub const PLUGIN_JAVA_TOO_OLD_MESSAGE: &str =
     "Plugin requires Java 21, but Omdb started it with an older Java runtime. Use Omdb managed JRE 21 or select a Java 21 executable in Driver Manager.";
 const STDERR_TAIL_LINES: usize = 20;

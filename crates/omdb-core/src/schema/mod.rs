@@ -12059,9 +12059,9 @@ pub fn mysql_object_source_sql(database: &str, name: &str, kind: &db::ObjectSour
         | db::ObjectSourceKind::Type
         | db::ObjectSourceKind::TypeBody => String::new(),
         // Doris and StarRocks expose materialized views via `SHOW CREATE MATERIALIZED VIEW`.
-        // MySQL itself never reaches this arm in normal use: the desktop capabilities map at
-        // apps/desktop/src/lib/database/databaseObjectCapabilities.ts has no "mysql" entry,
-        // so the UI never sends MaterializedView for a real MySQL connection. If something
+        // MySQL itself never reaches this arm in normal use: its capability map has no
+        // "mysql" entry, so the UI never sends MaterializedView for a real MySQL
+        // connection. If something
         // else forces the kind through, MySQL 8.x will surface a syntax error instead of
         // silently returning empty, which is the desired fail-loud behaviour.
         db::ObjectSourceKind::MaterializedView => {

@@ -639,9 +639,8 @@ fn dash_dash_starts_line_comment(profile: SqlDialectProfile, char_after_dashes: 
 /// / `&lt;=`, and that `;` must not be read as a statement terminator (#11699).
 /// Only the five predefined XML names (`lt`, `gt`, `amp`, `quot`, `apos`) plus
 /// numeric references (`&#39;`, `&#x27;`) are recognized, so a plain bitwise
-/// `a&b;` still splits at its real terminator. Mirrors
-/// `isXmlEntityReferenceSemicolon` in the editor splitter
-/// (`apps/desktop/src/lib/sql/sqlStatementRanges.ts`); keep both in sync.
+/// `a&b;` still splits at its real terminator. The editor splitter uses
+/// the same rule.
 fn ends_with_xml_entity_reference(buffer: &str) -> bool {
     let bytes = buffer.as_bytes();
     let mut start = bytes.len();

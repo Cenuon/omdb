@@ -290,7 +290,6 @@ pub(crate) fn take_sql_permissions_for_execution(
 }
 
 /// Returns true for vector database types (Qdrant, Milvus, Weaviate, ChromaDb).
-/// If modifying this, also update VECTOR_DB_TYPES in apps/desktop/src/lib/ai.ts.
 pub fn is_vector_db(db_type: DatabaseType) -> bool {
     matches!(db_type, DatabaseType::Qdrant | DatabaseType::Milvus | DatabaseType::Weaviate | DatabaseType::ChromaDb)
 }

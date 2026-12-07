@@ -521,7 +521,9 @@ impl Omdb {
             Some(CloseTarget::Query(index)) => index + 1 < self.queries.len(),
             None => false,
         };
-        let foreground = if is_active || tint.is_some() {
+        // The colour marks the tab in front; tabs behind it stay plain and
+        // muted, so the eye lands on the one that is open.
+        let foreground = if is_active {
             colors.foreground
         } else {
             muted
@@ -529,7 +531,7 @@ impl Omdb {
         let label_variant = gpui_kit::component::button::ButtonCustomVariant::new(cx)
             .color(gpui_kit::transparent_black())
             .foreground(foreground)
-            .hover(if is_active || tint.is_some() {
+            .hover(if is_active {
                 gpui_kit::transparent_black()
             } else {
                 colors.sidebar_accent
@@ -585,31 +587,26 @@ impl Omdb {
             .items_center()
             .rounded(px(1.))
             .text_sm()
-            // The tab in front wears the theme's active fill, whatever colour
-            // its connection carries: being open is a state of the window, not
-            // a property of the connection, and the theme is the only layer
-            // that knows what "in front" looks like — on glass a raised plane
-            // over the frost, on an opaque palette a step past the hover wash.
+            // The tab in front wears its connection's colour: the wash is
+            // what marks the open tab, and it sits a step past the sidebar
+            // rows' effective 10%. A connection without a colour falls back
+            // to the theme's active fill.
             .when(is_active, |this| {
-                this.bg(crate::theme::tab_active_fill(cx))
-                    .text_color(colors.foreground)
-            })
-            // The tabs behind it keep the connection's colour, the same
-            // effective wash the sidebar rows land on: the rows pass a 50%
-            // tint through the native button variant, which fades custom fills
-            // to 20%, so 10% here reads as one colour with the tree. No
-            // gradient and no extra border: the reference separates tabs by
-            // fill alone.
-            .when(!is_active, |this| {
                 this.when_some(tint, |this, accent| {
-                    this.bg(accent.opacity(0.10))
+                    this.bg(accent.opacity(0.18))
                         .text_color(colors.foreground)
                 })
                 .when(tint.is_none(), |this| {
-                    this.bg(crate::theme::tab_idle_fill(cx))
-                        .text_color(muted)
-                        .hover(|style| style.bg(colors.sidebar_accent))
+                    this.bg(crate::theme::tab_active_fill(cx))
+                        .text_color(colors.foreground)
                 })
+            })
+            // The tabs behind it keep the strip's own surface. A connection
+            // wash there would put the colour on the wrong tab: an inactive
+            // tab is context, not a state of the window.
+            .when(!is_active, |this| {
+                this.text_color(muted)
+                    .hover(|style| style.bg(colors.sidebar_accent))
             })
             .child(label);
         if let Some(target) = close {

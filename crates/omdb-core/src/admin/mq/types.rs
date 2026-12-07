@@ -1,6 +1,5 @@
 //! Shared resource, statistics, and configuration types for the message queue
-//! admin console. All types are `serde`-serializable in `camelCase` so they map
-//! 1:1 to the frontend TypeScript definitions in `apps/desktop/src/types/mq.ts`.
+//! admin console. All types are `serde`-serializable in `camelCase`.
 
 use std::collections::HashMap;
 

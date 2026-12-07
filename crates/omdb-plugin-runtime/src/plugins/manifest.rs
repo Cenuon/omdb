@@ -439,9 +439,7 @@ pub struct PluginFormFieldDefinition {
 /// condition cannot. Composite nodes nest arbitrarily; [`MAX_PLUGIN_FIELD_CONDITION_DEPTH`]
 /// bounds the evaluation cost of a hostile manifest.
 ///
-/// Semantics are shared with the frontend evaluator
-/// (`apps/desktop/src/lib/plugins/pluginFieldConditions.ts`): a leaf matches
-/// when the referenced sibling field holds a non-empty value that equals one of
+/// A leaf matches when the referenced sibling field holds a non-empty value that equals one of
 /// the listed literals (compared by canonical string form, so the boolean
 /// `false` matches both the literal `false` and the literal `"false"`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

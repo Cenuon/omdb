@@ -646,8 +646,7 @@ fn ends_with_escape_string_prefix(prefix: &[char]) -> bool {
 /// `[`/`]`, `{`/`}`, `(`/`)`, `<`/`>` or a self-delimiting character, where the
 /// quote character may appear inside the literal unchanged. The literal ends at
 /// the first `closer + '` — Oracle has no escape or nesting inside these
-/// literals. Mirrors `readOracleAlternativeQuoteEnd` in
-/// `apps/desktop/src/lib/sql/sqlRisk.ts`.
+/// literals.
 fn read_oracle_alternative_quote_end(chars: &[char], index: usize) -> Option<usize> {
     let mut quote_index = index;
     match chars.get(index)? {

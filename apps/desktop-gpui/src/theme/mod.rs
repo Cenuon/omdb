@@ -721,30 +721,18 @@ fn sidebar_wash(theme: &Theme) -> Rgba {
     theme.element_hover
 }
 
-/// Fill of the tab in front. On an opaque palette it is one step darker than
-/// the hover wash, so the strip still reads as a selection; on glass it is the
-/// raised plane — the same tint a table header wears — so the tab reads as the
-/// near edge of the page instead of a grey wash pressed into the frost.
+/// Fill of the tab in front when its connection carries no colour. One step
+/// past the hover wash in every theme. A glass theme's raised plane is a 14%
+/// tint of a near-background tone, which on light glass reads as the strip
+/// itself; the wash, not the raised plane, is what keeps the active tab
+/// visible.
 pub(crate) fn tab_active_fill_for(theme: &Theme) -> Rgba {
-    match theme.is_glass {
-        true => theme.raised(),
-        false => theme.element_active,
-    }
-}
-
-/// Fill of a tab whose connection carries no colour and that is not in front.
-pub(crate) fn tab_idle_fill_for(theme: &Theme) -> Rgba {
-    with_alpha(theme.surface, 0.0)
+    theme.element_active
 }
 
 /// Fill of an active tab, in the language of the theme in force.
 pub(crate) fn tab_active_fill(_cx: &App) -> Hsla {
     paint(tab_active_fill_for(&active()))
-}
-
-/// Fill of a tab that is not in front.
-pub(crate) fn tab_idle_fill(_cx: &App) -> Hsla {
-    paint(tab_idle_fill_for(&active()))
 }
 
 /// The hairline between table rows and columns.

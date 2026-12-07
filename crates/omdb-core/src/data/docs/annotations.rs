@@ -112,8 +112,7 @@ pub fn load_annotations(path: &Path) -> Result<Option<AnnotationFile>, String> {
 ///
 /// Notes are free-form Markdown, so a single verbose table note must not push a
 /// whole prompt past the model's context. Per-note limits keep one entry
-/// readable; the total keeps a large documented schema bounded. Mirror these
-/// values in `apps/desktop/src/lib/ai/aiSchemaNotes.ts`.
+/// readable; the total keeps a large documented schema bounded.
 pub const SCHEMA_NOTE_TABLE_MAX_CHARS: usize = 2_000;
 pub const SCHEMA_NOTE_COLUMN_MAX_CHARS: usize = 500;
 pub const SCHEMA_NOTE_TOTAL_MAX_CHARS: usize = 8_000;

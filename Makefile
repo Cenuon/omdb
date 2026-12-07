@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := dev
 
-PNPM ?= pnpm
+NODE ?= node
 GPUI_DIR ?= apps/desktop-gpui
 
 .PHONY: help dev dev-backend build build-backend package-macos clean cargo-check-fast cargo-test-fast db db-list db-verify db-down db-reset db-check db-completion
@@ -66,22 +66,22 @@ cargo-test-fast:
 	RUST_MIN_STACK=8388608 cargo test --doc --no-default-features --features sqlite-bundled
 
 db-list:
-	@$(PNPM) db:env -- list
+	@$(NODE) scripts/database-env.mjs list
 
 db:
-	@$(PNPM) db:env -- start
+	@$(NODE) scripts/database-env.mjs start
 
 db-verify:
-	@$(PNPM) db:env -- verify
+	@$(NODE) scripts/database-env.mjs verify
 
 db-down:
-	@$(PNPM) db:env -- down
+	@$(NODE) scripts/database-env.mjs down
 
 db-reset:
-	@$(PNPM) db:env -- reset
+	@$(NODE) scripts/database-env.mjs reset
 
 db-check:
-	@$(PNPM) db:env -- check
+	@$(NODE) scripts/database-env.mjs check
 
 db-completion:
-	@$(PNPM) db:env -- completion
+	@$(NODE) scripts/database-env.mjs completion

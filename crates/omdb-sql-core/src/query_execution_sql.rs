@@ -1407,8 +1407,7 @@ fn is_oracle_identifier_char(character: char) -> bool {
 /// or nesting inside these literals. `ch` is the already-read `q`/`Q`/`n`/`N`
 /// introducer and the returned length includes it. An unterminated literal
 /// returns `None` so the text stays visible to the keyword scan and malformed
-/// input still fails closed, matching the dollar-quote policy here. Mirrors
-/// `readOracleAlternativeQuoteEnd` in `apps/desktop/src/lib/sql/sqlRisk.ts`.
+/// input still fails closed, matching the dollar-quote policy here.
 fn oracle_alternative_quote_len(ch: char, chars: &std::iter::Peekable<std::str::Chars<'_>>) -> Option<usize> {
     let mut probe = chars.clone();
     let mut length = 1usize;

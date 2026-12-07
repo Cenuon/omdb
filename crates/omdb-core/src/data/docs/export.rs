@@ -170,48 +170,6 @@ mod tests {
         assert!(error.contains("en"), "the error must list the valid locales, got: {error}");
     }
 
-    /// The committed bundle must match the sources it was built from.
-    ///
-    /// Skips only when the crate is consumed from a published package, where
-    /// `apps/desktop/` does not exist. That skip is itself a hazard — a
-    /// vacuous skip in CI would silently disable this guard — so it keys off
-    /// a repository-only marker rather than off the absence of the sources.
-    #[test]
-    fn docs_export_bundle_is_current() {
-        use sha2::{Digest, Sha256};
-
-        let workspace =
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().expect("workspace root");
-        if !workspace.join("pnpm-workspace.yaml").exists() {
-            return; // packaged crate: the sources are genuinely absent
-        }
-
-        let manifest: serde_json::Value =
-            serde_json::from_str(include_str!("../../../assets/docs-export.manifest.json"))
-                .expect("manifest is valid JSON");
-        let sources = manifest["sources"].as_object().expect("manifest.sources");
-        assert!(sources.len() > 5, "manifest lists only {} sources — the build emitted an empty graph", sources.len());
-
-        let mut stale = Vec::new();
-        for (relative, expected) in sources {
-            let path = workspace.join(relative);
-            let Ok(bytes) = std::fs::read(&path) else {
-                stale.push(format!("{relative} (missing)"));
-                continue;
-            };
-            let actual = format!("{:x}", Sha256::digest(&bytes));
-            if actual != expected.as_str().unwrap_or_default() {
-                stale.push(relative.clone());
-            }
-        }
-
-        assert!(
-            stale.is_empty(),
-            "the committed docs export bundle is stale.\nChanged: {}\nRun: pnpm build:docs-export",
-            stale.join(", ")
-        );
-    }
-
     /// `EXPORT_JS` is interpolated into `<script>{EXPORT_JS}</script>` raw —
     /// unlike the base64 payload, nothing escapes it. That is safe against a
     /// literal `</script>` (asserted above), but the HTML tokenizer has two

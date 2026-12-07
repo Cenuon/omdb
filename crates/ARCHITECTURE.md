@@ -89,9 +89,9 @@ core 保留原来的 default feature 集合，并向实际实现 crate 转发
 - `omdb-types/build.rs` 消费 `plugins/connection-types/`。
 - `omdb-sql/build.rs` 消费 `plugins/dialects/`。
 - Pi MCP bridge 随 AI provider；Agent v2 协议 JSON 随 drivers，并与 Java resource 对照。
-- 数据库文档导出的 JS/CSS 仍在 `omdb-core/assets/`，由 `pnpm build:docs-export` 生成。
+- 数据库文档导出的 JS/CSS 是已提交的静态资源；生成它的上游前端已移除，不再重新生成。
 - Docker 的依赖缓存阶段必须包含所有 workspace manifest 和 stub，实际构建阶段
-  必须包含方言与连接类型目录。Nix 保留整个仓库源码输入。
+  必须包含方言与连接类型目录。
 
 ## 验证
 
@@ -106,7 +106,6 @@ Rust 单元与集成测试使用 `cargo nextest run`，CI 固定 nextest `0.9.13
 和文档测试，并保留跳过 DuckDB、启用 bundled SQLite 的本地验证配置。
 
 ```sh
-pnpm test:architecture
 cargo check -p omdb-core --no-default-features --all-targets
 
 env -u DOCKER_CONTEXT \

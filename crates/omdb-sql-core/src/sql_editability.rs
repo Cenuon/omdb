@@ -316,8 +316,8 @@ fn parse_star_select_column(column: &str, sources: &[FromSource]) -> Option<Edit
         // An unqualified `*` is unambiguous when the query has exactly one
         // source, so it can bind to that source like a qualified `alias.*`
         // would. Without this, the star projection carries no source_key and
-        // the ordinal column-comment resolver (apps/desktop TS side) cannot
-        // expand it against the table's columns, misaligning every result
+        // the ordinal column-comment resolver cannot expand it against the
+        // table's columns, misaligning every result
         // column from that point on — e.g. `SELECT *, amount FROM orders`
         // loses all result-column comments even though the table has no
         // ambiguity to resolve.

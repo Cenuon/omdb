@@ -19,19 +19,6 @@ CLAUDE.md
 dist/
 coverage/
 /target/
-plugins/jdbc/target/
-plugins/jdbc/dependency-reduced-pom.xml
-plugins/jdbc/lib/*.jar
-agents/drivers/duckdb/target/
-agents/drivers/etcd-go/etcd-go
-agents/drivers/etcd2-go/etcd2-go
-plugins/jdbc/.gradle/
-plugins/jdbc/build/
-# Java IDE compilation output (keep the launcher scripts in bin/ tracked).
-plugins/jdbc/bin/main/
-plugins/jdbc/bin/test/
-plugins/jdbc/dist/
-packages/plugin-cli/sdk-root/
 docs/.next/
 docs/out/
 docs/.source/
@@ -58,8 +45,6 @@ Thumbs.db
 !.github/CODEOWNERS
 !.github/FUNDING.yml
 !.github/workflows/
-!.github/scripts/
-!.github/ui-preview/
 !.github/ISSUE_TEMPLATE/
 
 # Env

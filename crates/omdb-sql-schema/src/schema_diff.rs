@@ -361,8 +361,7 @@ fn with_known_length(source_type: &str, character_maximum_length: Option<i32>) -
     // separately. MySQL's own information_schema does this for CHAR too
     // (DATA_TYPE="char", CHARACTER_MAXIMUM_LENGTH=10 for a CHAR(10) column,
     // real DB verified) — excluding CHAR here would silently truncate a
-    // real CHAR(10) column down to CHAR(1). Mirrors the same whitelist
-    // `columnDDLDataType` uses in agents/drivers/kingbase-go/kingbase_metadata.go.
+    // real CHAR(10) column down to CHAR(1).
     let base_upper = trimmed.to_ascii_uppercase();
     if !matches!(
         base_upper.as_str(),

@@ -19,8 +19,8 @@
 
 ---
 
-> **这是 [t8y2/dbx](https://github.com/t8y2/dbx) 的个人 fork。**
-> 本仓库把上游的 `dbx-*` 统一重命名为 `omdb-*`（`crates/omdb-web` 对应上游的 `dbx-web`）。桌面端换成自研的 Rust + GPUI 界面（`apps/desktop-gpui/`），数据库层 `crates/omdb-core` 直接链接进应用进程，不跑单独的本地服务。
+> **本项目基于 [t8y2/dbx](https://github.com/t8y2/dbx)，现已独立演进，不再合并上游。**
+> 仓库内的 `dbx-*` 已统一重命名为 `omdb-*`。桌面端是自研的 Rust + GPUI 界面（`apps/desktop-gpui/`），数据库层 `crates/omdb-core` 直接链接进应用进程；上游的 TypeScript/Vue 桌面端与 Go/Java agent 驱动源码已移除。
 
 ## 这是什么
 
@@ -100,23 +100,16 @@ sh apps/desktop-gpui/scripts/package-macos.sh arm64
 ## 目录结构
 
 ```
-apps/desktop-gpui/       本 fork 的 Rust + GPUI 前端
-crates/omdb-web/          上游 Web 服务（桌面端不依赖）
-crates/omdb-*             驱动与核心库（上游 dbx-* 的重命名版本）
-plugins/                 插件（驱动方言等）
+apps/desktop-gpui/       本仓库的 Rust + GPUI 桌面端
+crates/omdb-core/        数据库核心，直接链接进桌面进程
+crates/omdb-*            驱动、SQL 方言、可选 Web 服务等 Rust crate
+plugins/dialects/        方言 YAML（编译期生成 Rust 绑定的输入）
+plugins/connection-types/ 连接类型 YAML（编译期输入）
+plugins/sdk/             插件开发 SDK
+deploy/database/         数据库测试环境
 vendor/                  依赖的本地补丁
 docs/assets/             README 使用的图标等素材
 ```
-
-## 跟随上游升级
-
-```bash
-git remote add upstream https://github.com/t8y2/dbx.git   # 只需一次
-git fetch upstream
-git merge upstream/main
-```
-
-本 fork 对全仓库做了 `dbx` → `omdb` 重命名，合并上游时的冲突通常集中在 crate 名、二进制名与它们的引用处；前端改动全部在 `apps/desktop-gpui/`。
 
 ## 许可与致谢
 

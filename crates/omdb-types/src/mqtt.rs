@@ -1,4 +1,4 @@
-//! MQTT broker 连接的类型定义。与前端 `apps/desktop/src/types/mqtt.ts` 保持一致。
+//! MQTT broker 连接的类型定义。
 
 use serde::{Deserialize, Serialize};
 
