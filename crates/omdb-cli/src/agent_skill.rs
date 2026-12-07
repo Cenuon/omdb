@@ -21,18 +21,18 @@ struct EmbeddedFile {
 }
 
 const EMBEDDED_FILES: &[EmbeddedFile] = &[
-    EmbeddedFile { relative_path: "SKILL.md", contents: include_str!("../../../skills/dbx/SKILL.md") },
+    EmbeddedFile { relative_path: "SKILL.md", contents: include_str!("../../../skills/omdb/SKILL.md") },
     EmbeddedFile {
         relative_path: "references/commands.md",
-        contents: include_str!("../../../skills/dbx/references/commands.md"),
+        contents: include_str!("../../../skills/omdb/references/commands.md"),
     },
     EmbeddedFile {
         relative_path: "references/safety.md",
-        contents: include_str!("../../../skills/dbx/references/safety.md"),
+        contents: include_str!("../../../skills/omdb/references/safety.md"),
     },
     EmbeddedFile {
         relative_path: "references/workflows.md",
-        contents: include_str!("../../../skills/dbx/references/workflows.md"),
+        contents: include_str!("../../../skills/omdb/references/workflows.md"),
     },
 ];
 

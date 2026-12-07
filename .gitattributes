@@ -1,6 +1,3 @@
-# Keep plugin dev-host formatting checks consistent on Windows checkouts.
-plugins/sdk/dev-host/** text=auto eol=lf
-
 # The docs export bundle is committed because the Rust crate embeds it.
 # Minified and large, so `-diff` keeps it out of review diffs; `-text`
 # disables eol conversion because the bytes are embedded verbatim.

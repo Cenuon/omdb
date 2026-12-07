@@ -1,5 +1,4 @@
 # Dependencies
-openGauss-server/
 node_modules
 .claude/
 .codex/
@@ -19,11 +18,6 @@ CLAUDE.md
 dist/
 coverage/
 /target/
-docs/.next/
-docs/out/
-docs/.source/
-docs/superpowers/
-/docs/aegis/
 
 # Python
 __pycache__/
@@ -42,10 +36,7 @@ Thumbs.db
 
 # GitHub (keep workflows)
 .github/*
-!.github/CODEOWNERS
-!.github/FUNDING.yml
 !.github/workflows/
-!.github/ISSUE_TEMPLATE/
 
 # Env
 .env
@@ -83,12 +74,6 @@ test.pdb
 portable/
 OMDB_*_x64-portable.zip
 .agents/skills
-.pnpm-store/*
 .omdb-web
 # Local devtest connections (contains credentials; do not commit)
 omdb-devtest-connections.json
-.npmrc
-
-# Real database integration credentials (see docs/TEST_ENVIRONMENTS.md)
-/docs/TEST_ENVIRONMENTS.md
-.wrangler/

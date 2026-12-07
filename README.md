@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/logo.png" width="128" alt="Omdb 图标" />
+<img src="assets/logo.png" width="128" alt="Omdb 图标" />
 
 # Omdb · Oh My Database
 
@@ -24,9 +24,9 @@
 
 ## 这是什么
 
-- **上游**：[t8y2/dbx](https://github.com/t8y2/dbx)。本 fork 在其基础上完成了 `dbx` → `omdb` 的整体重命名，所以本仓库里看到的 `omdb-*` 都对应上游的 `dbx-*`。
-- **数据库层**：本仓库 `crates/omdb-core`（上游 `dbx-core` 的重命名版本）直接编进桌面应用进程（`apps/desktop-gpui/src/backend.rs`），连接、schema 与查询都在进程内执行，没有本地端口，也没有子进程。`crates/omdb-web` 是上游的 Web 服务（重命名自 `dbx-web`），桌面端不依赖它。
-- **前端**：本 fork 自研的 Rust + GPUI 桌面界面（`apps/desktop-gpui/`），直接调用进程内的数据库层，不重复实现连接层。
+- **上游**：[t8y2/dbx](https://github.com/t8y2/dbx)。本仓库基于上游代码完成了 `dbx` → `omdb` 的整体重命名，所以本仓库里看到的 `omdb-*` 都对应上游的 `dbx-*`。
+- **数据库层**：本仓库 `crates/omdb-core`（上游 `dbx-core` 的重命名版本）直接编进桌面应用进程（`apps/desktop-gpui/src/backend.rs`），连接、schema 与查询都在进程内执行，没有本地端口，也没有子进程。`crates/omdb-web` 是可选的 Rust Web 服务（重命名自 `dbx-web`），桌面端不依赖它。
+- **前端**：本仓库自研的 Rust + GPUI 桌面界面（`apps/desktop-gpui/`），直接调用进程内的数据库层，不重复实现连接层。
 - **数据来源**：界面显示的连接、库/schema、表、列、行都是数据库层真实返回。
 
 数据库类型由数据库层支持：MySQL / PostgreSQL / SQLite / Redis / MongoDB / DuckDB / SQL Server / 达梦 等，完整列表见 [上游 README](https://github.com/t8y2/dbx#readme)。
@@ -79,7 +79,7 @@ cargo run --release
 
 开发运行与打包后的应用都使用 `~/Library/Application Support/Omdb/omdb-web/` 保存连接与历史；需要隔离开发数据时，用 `OMDB_DATA_DIR` 指向别的目录。
 
-`make dev-backend` 仍然可以单独跑上游的 `omdb-web` Web 服务（`127.0.0.1:4225`），桌面端不使用它。
+`make dev-backend` 可以单独跑可选的 `omdb-web` Web 服务（`127.0.0.1:4225`），桌面端不使用它。
 
 ## 打包与发布
 
@@ -100,15 +100,16 @@ sh apps/desktop-gpui/scripts/package-macos.sh arm64
 ## 目录结构
 
 ```
-apps/desktop-gpui/       本仓库的 Rust + GPUI 桌面端
-crates/omdb-core/        数据库核心，直接链接进桌面进程
-crates/omdb-*            驱动、SQL 方言、可选 Web 服务等 Rust crate
-plugins/dialects/        方言 YAML（编译期生成 Rust 绑定的输入）
+apps/desktop-gpui/        本仓库的 Rust + GPUI 桌面端
+crates/omdb-core/         数据库核心，直接链接进桌面进程
+crates/omdb-*             驱动、SQL 方言、可选 Web 服务等 Rust crate
 plugins/connection-types/ 连接类型 YAML（编译期输入）
-plugins/sdk/             插件开发 SDK
-deploy/database/         数据库测试环境
-vendor/                  依赖的本地补丁
-docs/assets/             README 使用的图标等素材
+plugins/dialects/         方言 YAML（编译期输入）
+plugins/mappings/         DML 映射规则（运行时输入）
+skills/omdb/              CLI 内嵌的 agent skill
+vendor/                   依赖的本地补丁
+assets/                   README 图标
+tests/fixtures/           Rust 测试夹具
 ```
 
 ## 许可与致谢

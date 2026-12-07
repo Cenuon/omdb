@@ -1,5 +1,0 @@
-/dist/
-/.omdb-dev/
-.omdb-repository-signing-key.env
-.DS_Store
-*.log

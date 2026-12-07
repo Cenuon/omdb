@@ -587,11 +587,11 @@
     "ko": "ZooKeeper 서버",
     "ru": "Серверы ZooKeeper"
   },
-  "docs/dbx-docs.json": {
-    "en": "docs/dbx-docs.json",
-    "ja": "docs/dbx-docs.json",
-    "ko": "docs/dbx-docs.json",
-    "ru": "docs/dbx-docs.json"
+  "docs/omdb-docs.json": {
+    "en": "docs/omdb-docs.json",
+    "ja": "docs/omdb-docs.json",
+    "ko": "docs/omdb-docs.json",
+    "ru": "docs/omdb-docs.json"
   },
   "r-nacos 控制台 URL": {
     "en": "r-nacos console URL",

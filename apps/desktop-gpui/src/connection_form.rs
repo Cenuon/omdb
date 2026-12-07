@@ -1,6 +1,6 @@
 //! Per-database connection form schemas.
 //!
-//! The upstream dbx connection dialog hand-writes a field set for every
+//! The connection dialog hand-writes a field set for every
 //! database type. This module keeps that shape data-driven: each type gets a
 //! schema for the shared host/port/user/password/database controls plus a list
 //! of extra controls (mode switches, tokens, TLS paths, URL parameters, ...).
@@ -622,7 +622,7 @@ fn advanced_fields() -> Vec<ExtraFieldSpec> {
         text(
             "advanced.docsNotesPath",
             tr("笔记文件"),
-            tr("docs/dbx-docs.json"),
+            tr("docs/omdb-docs.json"),
             FieldTarget::Top("docs_notes_path"),
         )
         .hint(tr("文档笔记的存储位置。留空则保存在应用数据目录中；指向仓库中的文件后，即可在 Pull Request 中审阅 Schema 文档。"))

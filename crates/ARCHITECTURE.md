@@ -22,8 +22,6 @@ desktop / web / cli / mcp
 
 下层 crate 不得反向依赖 core，包括 build 和 dev 依赖。涉及多层的测试放在
 `omdb-core/tests/`，避免为了测试把数据库连接引入 SQL、类型或格式 crate。
-`scripts/core-architecture.test.mjs` 校验 workspace 依赖、功能转发、源码归属、
-构建输入和前端测试引用路径；CI 的 Rust 检查执行此守卫。
 
 ## 所有权
 
