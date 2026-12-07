@@ -3141,7 +3141,12 @@ impl Render for Omdb {
         let colors = cx.theme().colors;
         let shell: gpui_kit::AnyElement = if self.sidebar_open {
             h_flex()
-                .size_full()
+                // The titlebar sits above the shell. `size_full` here would
+                // repeat the full window height below it and push the status
+                // bar past the bottom edge, so the shell takes what is left.
+                .flex_1()
+                .min_h_0()
+                .w_full()
                 .bg(colors.sidebar)
                 .text_color(colors.foreground)
                 .child(
@@ -3172,7 +3177,9 @@ impl Render for Omdb {
                 .into_any_element()
         } else {
             v_flex()
-                .size_full()
+                .flex_1()
+                .min_h_0()
+                .w_full()
                 .bg(colors.sidebar)
                 .text_color(colors.foreground)
                 .child(self.tab_bar(cx))
