@@ -449,7 +449,7 @@ impl Omdb {
                                     .small()
                                     .label(tr("查看主题文档"))
                                     .on_click(|_, _, cx| {
-                                        cx.open_url("https://github.com/Cenuon/omdbx")
+                                        cx.open_url("https://github.com/Cenuon/omdb")
                                     }),
                             )
                             .child(

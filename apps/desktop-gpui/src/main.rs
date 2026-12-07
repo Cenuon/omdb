@@ -657,7 +657,7 @@ fn fetch_update() -> Option<UpdateInfo> {
     // The releases/latest redirect names the newest tag and is not subject to
     // the unauthenticated API rate limit.
     let response = agent
-        .get("https://github.com/Cenuon/omdbx/releases/latest")
+        .get("https://github.com/Cenuon/omdb/releases/latest")
         .call()
         .ok()?;
     let final_url = response.get_url().to_string();

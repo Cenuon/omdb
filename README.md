@@ -8,12 +8,12 @@
 
 连接 → schema 树 → 表数据浏览 → SQL 查询，全部由真实后端驱动。
 
-<a href="https://github.com/Cenuon/omdbx/releases/latest"><img alt="最新版本" src="https://img.shields.io/github/v/release/Cenuon/omdbx?sort=semver&display_name=tag"></a>
+<a href="https://github.com/Cenuon/omdb/releases/latest"><img alt="最新版本" src="https://img.shields.io/github/v/release/Cenuon/omdb?sort=semver&display_name=tag"></a>
 <img alt="平台" src="https://img.shields.io/badge/platform-macOS%20Apple%20Silicon-lightgrey">
 <img alt="Rust" src="https://img.shields.io/badge/Rust-1.99.1-orange">
 <a href="LICENSE"><img alt="许可证" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
 
-[下载安装包](https://github.com/Cenuon/omdbx/releases) · [上游 t8y2/dbx](https://github.com/t8y2/dbx) · [问题反馈](https://github.com/Cenuon/omdbx/issues)
+[下载安装包](https://github.com/Cenuon/omdb/releases) · [上游 t8y2/dbx](https://github.com/t8y2/dbx) · [问题反馈](https://github.com/Cenuon/omdb/issues)
 
 </div>
 
