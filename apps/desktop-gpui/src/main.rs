@@ -201,6 +201,12 @@ struct AppSettings {
     /// Default query timeout for new connections that inherit the global value.
     #[serde(default = "default_global_query_timeout_secs")]
     global_query_timeout_secs: u64,
+    /// Last size of the main shell window, in logical pixels. Restored on the
+    /// next launch; detached and auxiliary windows keep their own sizes.
+    #[serde(default = "default_window_width")]
+    window_width: f32,
+    #[serde(default = "default_window_height")]
+    window_height: f32,
 }
 
 fn default_global_connect_timeout_secs() -> u64 {
@@ -209,6 +215,14 @@ fn default_global_connect_timeout_secs() -> u64 {
 
 fn default_global_query_timeout_secs() -> u64 {
     30
+}
+
+fn default_window_width() -> f32 {
+    1440.0
+}
+
+fn default_window_height() -> f32 {
+    900.0
 }
 
 fn default_true() -> bool {
@@ -284,6 +298,8 @@ fn load_settings() -> AppSettings {
         grid_zoom: 1.0,
         global_connect_timeout_secs: default_global_connect_timeout_secs(),
         global_query_timeout_secs: default_global_query_timeout_secs(),
+        window_width: default_window_width(),
+        window_height: default_window_height(),
     };
     let Some(text) = settings_path().and_then(|path| std::fs::read_to_string(path).ok()) else {
         return fallback;
@@ -350,6 +366,8 @@ fn save_settings(
             "grid_zoom": grid_zoom,
             "global_connect_timeout_secs": existing.global_connect_timeout_secs,
             "global_query_timeout_secs": existing.global_query_timeout_secs,
+            "window_width": existing.window_width,
+            "window_height": existing.window_height,
         }))
         .unwrap_or_default(),
     );
@@ -365,6 +383,28 @@ fn save_global_timeouts(connect_timeout_secs: u64, query_timeout_secs: u64) {
         .unwrap_or_else(|| json!({}));
     value["global_connect_timeout_secs"] = json!(connect_timeout_secs);
     value["global_query_timeout_secs"] = json!(query_timeout_secs);
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let _ = std::fs::write(path, serde_json::to_string_pretty(&value).unwrap_or_default());
+}
+
+/// Persist the main window's size without touching the rest of the settings.
+/// Resize and close handlers call this, so it updates the existing JSON in
+/// place instead of writing a full settings document.
+pub(crate) fn save_window_size(width: f32, height: f32) {
+    if !width.is_finite() || !height.is_finite() || width < 1.0 || height < 1.0 {
+        return;
+    }
+    let Some(path) = settings_path() else {
+        return;
+    };
+    let mut value: serde_json::Value = std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_else(|| json!({}));
+    value["window_width"] = json!(width);
+    value["window_height"] = json!(height);
     if let Some(parent) = path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
@@ -2708,6 +2748,10 @@ struct Omdb {
     /// A window created by "move tab to new window" shows the tab's page
     /// alone, without the sidebar, the tab strip or the window rails.
     detached: bool,
+    /// Last size seen by the resize observer and when it was persisted, so
+    /// live resizing writes settings at most twice a second.
+    last_window_size: (f32, f32),
+    last_window_save: std::time::Instant,
     schemas: HashMap<String, Vec<String>>,
     result_tab: ResultTab,
     query_info: Option<QueryInfo>,
@@ -3357,9 +3401,19 @@ pub(crate) fn open_shell_window(
     // Decided before the window exists, not after: the platform applies this
     // while it builds the window, and a glass theme that arrives a frame later
     // leaves the window opaque for as long as it takes to be noticed.
-    let glass_requested = match load_settings().theme_name.as_deref().and_then(theme::find) {
+    let settings = load_settings();
+    let glass_requested = match settings.theme_name.as_deref().and_then(theme::find) {
         Some(named) => named.is_glass,
-        None => load_settings().theme.is_glass(),
+        None => settings.theme.is_glass(),
+    };
+    // The main shell opens at the size the user last left it at, centered on
+    // the current display. Detached windows keep the default size.
+    let (window_width, window_height) = match detached {
+        true => (default_window_width(), default_window_height()),
+        false => (
+            settings.window_width.clamp(980., 4096.),
+            settings.window_height.clamp(620., 4096.),
+        ),
     };
     let mut options = WindowOptions {
         focus: true,
@@ -3370,7 +3424,7 @@ pub(crate) fn open_shell_window(
         },
         window_bounds: Some(gpui_kit::WindowBounds::Windowed(gpui_kit::Bounds::centered(
             None,
-            gpui_kit::size(px(1440.), px(900.)),
+            gpui_kit::size(px(window_width), px(window_height)),
             cx,
         ))),
         window_min_size: Some(gpui_kit::size(px(980.), px(620.))),
@@ -3405,6 +3459,18 @@ pub(crate) fn open_shell_window(
             match load_settings().theme_name.as_deref().and_then(theme::find) {
                 Some(named) => crate::theme::glass_to_window(&named, window),
                 None => crate::theme::apply_to_window(load_settings().theme, system_is_light, window),
+            }
+            // Remember the size the window was left at. Only the shell saves;
+            // detached windows have their own dimensions.
+            if !detached {
+                window.on_window_should_close(cx, move |window, _| {
+                    let bounds = window.bounds();
+                    save_window_size(
+                        f32::from(bounds.size.width),
+                        f32::from(bounds.size.height),
+                    );
+                    true
+                });
             }
             cx.new(move |cx| {
                 let mut app = Omdb::new(window, cx);
