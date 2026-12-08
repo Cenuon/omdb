@@ -149,7 +149,7 @@ impl Omdb {
         let main_for_window = main.clone();
         let glass = theme::active().is_glass;
         cx.defer(move |cx| {
-            let opened = gpui_kit::open_window(
+            gpui_kit::open_window(
                 WindowOptions {
                     titlebar: Some(gpui_kit::TitlebarOptions {
                         title: None,
@@ -180,37 +180,36 @@ impl Omdb {
                 cx,
                 move |window, cx| {
                     theme::glass_to_window(&theme::active(), window);
-                    cx.new(|cx| ConnectionWindow::new(main_for_window.clone(), window, cx))
+                    let view = cx.new(|cx| ConnectionWindow::new(main_for_window.clone(), window, cx));
+                    let handle = window.window_handle();
+                    let _ = view.update(cx, |this, _| this.window_handle = Some(handle));
+                    main.update(cx, |this, _| this.connection_window = Some(handle));
+                    let main_for_close = main.clone();
+                    cx.on_window_closed(move |cx, closed| {
+                        if closed == handle.window_id() {
+                            main_for_close.update(cx, |this, _| {
+                                if this.connection_window == Some(handle) {
+                                    this.connection_window = None;
+                                }
+                                // Moving from the picker window to the form dialog closes
+                                // the picker while the connection state must survive.
+                                if this
+                                    .connection_dialog
+                                    .as_ref()
+                                    .is_some_and(|dialog| dialog.step == ConnectionDialogStep::Pick)
+                                {
+                                    this.connection_dialog = None;
+                                }
+                            });
+                        } else if closed == main_window {
+                            let _ = handle.update(cx, |_, window, _| window.remove_window());
+                        }
+                    })
+                    .detach();
+                    view
                 },
-            );
-
-            let Ok((handle, view)) = opened else {
-                return;
-            };
-            let _ = view.update(cx, |this, _| this.window_handle = Some(handle));
-            main.update(cx, |this, _| this.connection_window = Some(handle));
-            let main_for_close = main.clone();
-            cx.on_window_closed(move |cx, closed| {
-                if closed == handle.window_id() {
-                    main_for_close.update(cx, |this, _| {
-                        if this.connection_window == Some(handle) {
-                            this.connection_window = None;
-                        }
-                        // Moving from the picker window to the form dialog closes
-                        // the picker while the connection state must survive.
-                        if this
-                            .connection_dialog
-                            .as_ref()
-                            .is_some_and(|dialog| dialog.step == ConnectionDialogStep::Pick)
-                        {
-                            this.connection_dialog = None;
-                        }
-                    });
-                } else if closed == main_window {
-                    let _ = handle.update(cx, |_, window, _| window.remove_window());
-                }
-            })
-            .detach();
+            )
+            .detach_and_log_err(cx);
         });
     }
 }

@@ -1,5 +1,7 @@
 use super::*;
+use chrono::{Datelike as _, Timelike as _};
 use gpui_kit::component::WindowExt as _;
+use jiff::civil;
 
 impl Omdb {
     pub(crate) fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -4669,7 +4671,14 @@ impl Omdb {
             state.update(cx, |state, cx| {
                 state.set_precision(TimePrecision::Second, window, cx);
                 if let Some(value) = parse_time(&original) {
-                    state.set_time(value, window, cx);
+                    let time = civil::Time::new(
+                        value.hour() as i8,
+                        value.minute() as i8,
+                        value.second() as i8,
+                        value.nanosecond() as i32,
+                    )
+                    .expect("parsed chrono time is a valid civil time");
+                    state.set_time(time, window, cx);
                 }
             });
             grid.update(cx, |table, cx| {
@@ -4685,7 +4694,7 @@ impl Omdb {
                 window,
                 move |this, _, event: &TimeFieldEvent, _, cx| {
                     let TimeFieldEvent::Change(value) = event;
-                    let text = value.format("%H:%M:%S").to_string();
+                    let text = value.strftime("%H:%M:%S").to_string();
                     this.stage_cell_value(row, col, &text, cx);
                 },
             )
@@ -4735,6 +4744,20 @@ impl Omdb {
             state
         });
         if let Some(value) = parse_datetime(&original) {
+            let date = civil::Date::new(
+                value.date().year() as i16,
+                value.date().month() as i8,
+                value.date().day() as i8,
+            )
+            .expect("parsed chrono date is a valid civil date");
+            let time = civil::Time::new(
+                value.time().hour() as i8,
+                value.time().minute() as i8,
+                value.time().second() as i8,
+                value.time().nanosecond() as i32,
+            )
+            .expect("parsed chrono time is a valid civil time");
+            let value = civil::DateTime::from_parts(date, time);
             state.update(cx, |state, cx| {
                 state.set_date_time(DateTime::Single(Some(value)), window, cx)
             });
@@ -4755,9 +4778,9 @@ impl Omdb {
                 let DatePickerEvent::Change(value) = event;
                 if let Some(value) = value.start() {
                     let text = if with_time {
-                        value.format("%Y-%m-%d %H:%M:%S").to_string()
+                        value.strftime("%Y-%m-%d %H:%M:%S").to_string()
                     } else {
-                        value.format("%Y-%m-%d").to_string()
+                        value.strftime("%Y-%m-%d").to_string()
                     };
                     this.stage_cell_value(row, col, &text, cx);
                     if !with_time {

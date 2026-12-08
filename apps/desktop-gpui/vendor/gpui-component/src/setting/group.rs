@@ -9,7 +9,7 @@ use crate::{
     ActiveTheme, StyledExt,
     group_box::{GroupBox, GroupBoxVariant, GroupBoxVariants},
     label::Label,
-    setting::{RenderOptions, SettingItem},
+    setting::{RenderOptions, SettingItem, reveal::ItemMark},
     v_flex,
 };
 
@@ -111,10 +111,11 @@ impl SettingGroup {
             .any(|item| item.is_match(query, cx) && item.is_resettable(cx))
     }
 
-    pub(crate) fn render(
+    pub(super) fn render(
         self,
         query: &str,
         options: &RenderOptions,
+        mark: Option<&ItemMark>,
         window: &mut Window,
         cx: &mut App,
     ) -> impl IntoElement {
@@ -146,6 +147,7 @@ impl SettingGroup {
                     .collect();
                 v_flex().w_full().gap_0().children(matching.into_iter().map(|item_ix| {
                     let item = &self.items[item_ix];
+                    let mark = mark.filter(|mark| item.item_id() == Some(&mark.id));
                     div()
                         .w_full()
                         .py_2()
@@ -153,7 +155,7 @@ impl SettingGroup {
                         .border_color(cx.theme().border)
                         .child(
                             item.clone()
-                                .render_item(&options.with_item_ix(item_ix), window, cx),
+                                .render_item(&options.with_item_ix(item_ix), mark, window, cx),
                         )
                 }))
             })

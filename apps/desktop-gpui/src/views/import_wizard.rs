@@ -285,7 +285,7 @@ impl Omdb {
         let main_for_window = main.clone();
         let glass = theme::active().is_glass;
         cx.defer(move |cx| {
-            let opened = gpui_kit::open_window(
+            gpui_kit::open_window(
                 WindowOptions {
                     titlebar: Some(gpui_kit::TitlebarOptions {
                         title: Some(tr("导入数据").into()),
@@ -317,29 +317,28 @@ impl Omdb {
                     main_for_window.update(cx, |main, cx| {
                         main.import_wizard = Some(ImportWizard::new(window, cx, target));
                     });
-                    cx.new(|cx| ImportWindow::new(main_for_window.clone(), window, cx))
-                },
-            );
-
-            let Ok((handle, view)) = opened else {
-                return;
-            };
-            let _ = view.update(cx, |this, _| this.window_handle = Some(handle));
-            main.update(cx, |this, _| this.import_window = Some(handle));
-            let main_for_close = main.clone();
-            cx.on_window_closed(move |cx, closed| {
-                if closed == handle.window_id() {
-                    main_for_close.update(cx, |this, _| {
-                        if this.import_window == Some(handle) {
-                            this.import_window = None;
+                    let view = cx.new(|cx| ImportWindow::new(main_for_window.clone(), window, cx));
+                    let handle = window.window_handle();
+                    let _ = view.update(cx, |this, _| this.window_handle = Some(handle));
+                    main.update(cx, |this, _| this.import_window = Some(handle));
+                    let main_for_close = main.clone();
+                    cx.on_window_closed(move |cx, closed| {
+                        if closed == handle.window_id() {
+                            main_for_close.update(cx, |this, _| {
+                                if this.import_window == Some(handle) {
+                                    this.import_window = None;
+                                }
+                                this.import_wizard = None;
+                            });
+                        } else if closed == main_window {
+                            let _ = handle.update(cx, |_, window, _| window.remove_window());
                         }
-                        this.import_wizard = None;
-                    });
-                } else if closed == main_window {
-                    let _ = handle.update(cx, |_, window, _| window.remove_window());
-                }
-            })
-            .detach();
+                    })
+                    .detach();
+                    view
+                },
+            )
+            .detach_and_log_err(cx);
         });
     }
 

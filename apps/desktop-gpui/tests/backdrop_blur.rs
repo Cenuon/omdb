@@ -66,7 +66,7 @@ fn frosted_region_blends_the_pixels_beneath_it() {
         origin: point(ScaledPixels(150.), ScaledPixels(150.)),
         size: size(ScaledPixels(100.), ScaledPixels(100.)),
     };
-    frosted.push_layer(blur_bounds);
+    frosted.push_layer();
     frosted.insert_primitive(Shadow {
         order: 0,
         blur_radius: ScaledPixels(0.),
@@ -74,9 +74,9 @@ fn frosted_region_blends_the_pixels_beneath_it() {
         corner_radii: Corners::default(),
         content_mask: gpui::ContentMask { bounds: viewport() },
         color: transparent_black(),
-        element_bounds: blur_bounds,
-        element_corner_radii: Corners::default(),
-        inset: 0,
+        shape_bounds: blur_bounds,
+        shape_corner_radii: Corners::default(),
+        inset: false.into(),
         pad: 0,
     });
     frosted.insert_backdrop_blur(BackdropBlur {

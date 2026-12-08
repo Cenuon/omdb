@@ -1,4 +1,4 @@
-use std::rc::Rc;
+use std::{ops::Range, rc::Rc};
 
 use gpui::{
     Action, AnyElement, App, AppContext, Context, DismissEvent, Empty, Entity, EventEmitter,
@@ -13,6 +13,42 @@ use lsp_types::CompletionItem;
 const MAX_MENU_HEIGHT: Pixels = px(240.);
 const POPOVER_GAP: Pixels = px(4.);
 
+/// Drop ranges a custom highlighter cannot safely paint, then order the rest.
+///
+/// A range past the label, or one that begins or ends inside a character,
+/// would split a glyph. Empty ranges paint nothing, so they go too. What
+/// remains is sorted and merged: GPUI builds text runs assuming highlights
+/// are ordered and do not overlap, and an overlap makes the run longer than
+/// the label.
+fn retained_highlight_ranges(
+    label: &str,
+    ranges: impl IntoIterator<Item = Range<usize>>,
+) -> Vec<Range<usize>> {
+    let mut ranges: Vec<Range<usize>> = ranges
+        .into_iter()
+        .filter(|range| {
+            range.start < range.end
+                && range.end <= label.len()
+                && label.is_char_boundary(range.start)
+                && label.is_char_boundary(range.end)
+        })
+        .collect();
+    ranges.sort_by_key(|range| range.start);
+
+    let mut merged: Vec<Range<usize>> = Vec::new();
+    for range in ranges {
+        if let Some(last) = merged.last_mut() {
+            if range.start <= last.end {
+                last.end = last.end.max(range.end);
+                continue;
+            }
+        }
+        merged.push(range);
+    }
+    merged
+}
+
+use crate::beyond_window::{ExtendBeyondWindow as _, beyond_window_area};
 use crate::{
     ActiveTheme, IndexPath, Selectable, ThemeStyled as _, actions, h_flex,
     input::{
@@ -404,10 +440,11 @@ impl Render for CompletionMenu {
             self.editor.clone(),
             move |anchor, window, cx| {
                 // `anchor` is in window coordinates, from the current frame.
-                let max_width = configured_max.min(window.bounds().size.width - anchor.x);
+                let right = beyond_window_area(window)
+                    .map_or(window.bounds().size.width, |area| area.right());
+                let max_width = configured_max.min(right - anchor.x);
                 let vertical_layout =
-                    anchor.x + configured_max + POPOVER_GAP + configured_max + POPOVER_GAP
-                        > window.bounds().size.width;
+                    anchor.x + configured_max + POPOVER_GAP + configured_max + POPOVER_GAP > right;
 
                 let selected_documentation = list
                     .read(cx)
@@ -434,8 +471,8 @@ impl Render for CompletionMenu {
                     )
                     .when_some(selected_documentation, |this, documentation| {
                         let mut doc = match documentation {
-                            lsp_types::Documentation::String(s) => s.clone(),
-                            lsp_types::Documentation::MarkupContent(mc) => mc.value.clone(),
+                            lsp_types::Documentation::String(s) => s,
+                            lsp_types::Documentation::MarkupContent(mc) => mc.value,
                         };
                         if vertical_layout {
                             doc = doc.split("\n").next().unwrap_or_default().to_string();
@@ -464,6 +501,7 @@ impl Render for CompletionMenu {
             },
         ))
         .with_priority(gpui_base::POPUP_PRIORITY)
+        .extend_beyond_window()
         .into_any_element()
     }
 }

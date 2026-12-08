@@ -12,7 +12,7 @@
 
 <a href="https://github.com/Cenuon/omdb/releases/latest"><img alt="最新リリース" src="https://img.shields.io/github/v/release/Cenuon/omdb?sort=semver&display_name=tag"></a>
 <img alt="プラットフォーム" src="https://img.shields.io/badge/platform-macOS%20Apple%20Silicon-lightgrey">
-<img alt="Rust" src="https://img.shields.io/badge/Rust-1.99.1-orange">
+<img alt="Rust" src="https://img.shields.io/badge/Rust-1.100.1-orange">
 <a href="LICENSE"><img alt="ライセンス" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
 
 [ダウンロード](https://github.com/Cenuon/omdb/releases) · [問題報告](https://github.com/Cenuon/omdb/issues)
@@ -55,7 +55,7 @@
 
 ## ソースから実行
 
-Rust 1.97 以上が必要です（リリースビルドは 1.99.1）。アプリはすべて Rust 製で、Node は不要です。
+Rust 1.100 以上が必要です（リリースビルドは 1.100.1）。アプリはすべて Rust 製で、Node は不要です。
 
 ```bash
 # デスクトップアプリをビルドして実行（release）

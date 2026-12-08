@@ -1,4 +1,4 @@
-Patched from gpui-component 0.9.0.
+Patched from gpui-component 0.13.0.
 
 `calculate_visible_leaf_col_range` now clamps `scroll_x` to the real maximum.
 Without it, horizontal rubber-banding pushed the shared scroll offset past the

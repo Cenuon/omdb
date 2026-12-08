@@ -12,7 +12,7 @@ Connect → schema tree → table browsing → SQL queries, all driven by a real
 
 <a href="https://github.com/Cenuon/omdb/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Cenuon/omdb?sort=semver&display_name=tag"></a>
 <img alt="Platform" src="https://img.shields.io/badge/platform-macOS%20Apple%20Silicon-lightgrey">
-<img alt="Rust" src="https://img.shields.io/badge/Rust-1.99.1-orange">
+<img alt="Rust" src="https://img.shields.io/badge/Rust-1.100.1-orange">
 <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
 
 [Download](https://github.com/Cenuon/omdb/releases) · [Issues](https://github.com/Cenuon/omdb/issues)
@@ -55,7 +55,7 @@ The package is self-contained: the database layer is linked into the app process
 
 ## Run from source
 
-Rust 1.97+ is required (release builds use 1.99.1). The whole app is written in Rust; Node is not required.
+Rust 1.100+ is required (release builds use 1.100.1). The whole app is written in Rust; Node is not required.
 
 ```bash
 # Build and run the desktop app (release)

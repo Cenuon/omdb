@@ -779,7 +779,7 @@ pub(crate) fn open_settings(
             cx.window_appearance(),
             gpui_kit::WindowAppearance::Light | gpui_kit::WindowAppearance::VibrantLight
         );
-        let opened = gpui_kit::open_window(
+        gpui_kit::open_window(
             WindowOptions {
                 titlebar: Some(gpui_kit::TitlebarOptions {
                     title: None,
@@ -818,32 +818,30 @@ pub(crate) fn open_settings(
                     cx.new(|cx| SettingsView::new(main_for_window.clone(), page_ix, window, cx));
                 view.update(cx, |view, cx| view.load_mcp_status(window, cx));
                 view.update(cx, |view, cx| view.drivers.reload(cx));
+                let handle = window.window_handle();
+                let settings_id = handle.window_id();
+                settings_window_state(cx).view = Some(view.downgrade());
+                if let Some(entity) = main.upgrade() {
+                    entity.update(cx, |this, _| this.settings_window = Some(handle));
+                }
+                let main_for_close = main.clone();
+                cx.on_window_closed(move |cx, closed| {
+                    if closed == settings_id {
+                        if let Some(entity) = main_for_close.upgrade() {
+                            entity.update(cx, |this, _| {
+                                if this.settings_window == Some(handle) {
+                                    this.settings_window = None;
+                                }
+                            });
+                        }
+                    } else if closed == main_window {
+                        let _ = handle.update(cx, |_, window, _| window.remove_window());
+                    }
+                })
+                .detach();
                 view
             },
-        );
-
-        let Ok((handle, view)) = opened else {
-            return;
-        };
-        let settings_id = handle.window_id();
-        settings_window_state(cx).view = Some(view.downgrade());
-        if let Some(entity) = main.upgrade() {
-            entity.update(cx, |this, _| this.settings_window = Some(handle));
-        }
-        let main_for_close = main.clone();
-        cx.on_window_closed(move |cx, closed| {
-            if closed == settings_id {
-                if let Some(entity) = main_for_close.upgrade() {
-                    entity.update(cx, |this, _| {
-                        if this.settings_window == Some(handle) {
-                            this.settings_window = None;
-                        }
-                    });
-                }
-            } else if closed == main_window {
-                let _ = handle.update(cx, |_, window, _| window.remove_window());
-            }
-        })
-        .detach();
+        )
+        .detach_and_log_err(cx);
     });
 }

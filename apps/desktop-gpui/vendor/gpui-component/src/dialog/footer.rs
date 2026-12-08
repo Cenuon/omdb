@@ -3,6 +3,8 @@ use gpui::{px,
     StatefulInteractiveElement, StyleRefinement, Styled, Window, div, relative,
 };
 
+use gpui_base::LogicalStyledExt as _;
+
 use crate::{
     ActiveTheme as _, StyledExt as _,
     button::Button,
@@ -48,17 +50,20 @@ impl Styled for DialogFooter {
 
 impl RenderOnce for DialogFooter {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        // Mirrored in RTL: the primary action stays on the end edge.
         h_flex()
+            .flex_row_dir(cx)
             // One 4px gap between the buttons, the same rhythm Zed's
             // `ModalFooter` end slot uses.
             .gap_1()
-            .justify_end()
+            .justify_flex_end()
             .line_height(relative(1.25))
             .rounded_b(px(10.))
             .refine_style(&self.style)
             .children(self.children)
     }
 }
+
 
 pub trait DialogFooterButton {
     fn is_cancel(&self) -> bool {

@@ -12,7 +12,7 @@
 
 <a href="https://github.com/Cenuon/omdb/releases/latest"><img alt="Последний релиз" src="https://img.shields.io/github/v/release/Cenuon/omdb?sort=semver&display_name=tag"></a>
 <img alt="Платформа" src="https://img.shields.io/badge/platform-macOS%20Apple%20Silicon-lightgrey">
-<img alt="Rust" src="https://img.shields.io/badge/Rust-1.99.1-orange">
+<img alt="Rust" src="https://img.shields.io/badge/Rust-1.100.1-orange">
 <a href="LICENSE"><img alt="Лицензия" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
 
 [Скачать](https://github.com/Cenuon/omdb/releases) · [Сообщить о проблеме](https://github.com/Cenuon/omdb/issues)
@@ -55,7 +55,7 @@
 
 ## Запуск из исходников
 
-Требуется Rust 1.97+ (релизная сборка использует 1.99.1). Приложение полностью написано на Rust; Node не нужен.
+Требуется Rust 1.100+ (релизная сборка использует 1.100.1). Приложение полностью написано на Rust; Node не нужен.
 
 ```bash
 # Собрать и запустить десктопное приложение (release)

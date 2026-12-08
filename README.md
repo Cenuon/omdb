@@ -12,7 +12,7 @@
 
 <a href="https://github.com/Cenuon/omdb/releases/latest"><img alt="最新版本" src="https://img.shields.io/github/v/release/Cenuon/omdb?sort=semver&display_name=tag"></a>
 <img alt="平台" src="https://img.shields.io/badge/platform-macOS%20Apple%20Silicon-lightgrey">
-<img alt="Rust" src="https://img.shields.io/badge/Rust-1.99.1-orange">
+<img alt="Rust" src="https://img.shields.io/badge/Rust-1.100.1-orange">
 <a href="LICENSE"><img alt="许可证" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
 
 [下载安装包](https://github.com/Cenuon/omdb/releases) · [问题反馈](https://github.com/Cenuon/omdb/issues)
@@ -55,7 +55,7 @@
 
 ## 从源码运行
 
-需要 Rust 1.97+（发布构建使用 1.99.1）。应用全部由 Rust 实现，不需要 Node。
+需要 Rust 1.100+（发布构建使用 1.100.1）。应用全部由 Rust 实现，不需要 Node。
 
 ```bash
 # 构建并运行桌面应用（release）

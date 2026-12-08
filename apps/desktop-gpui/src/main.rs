@@ -3498,7 +3498,8 @@ pub(crate) fn open_shell_window(
             })
         },
     )
-    .is_ok()
+    .detach_and_log_err(cx);
+    true
 }
 
 /// AppKit only reads a bundle icon from an `.app`; a binary launched straight

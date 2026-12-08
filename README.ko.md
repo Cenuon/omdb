@@ -12,7 +12,7 @@
 
 <a href="https://github.com/Cenuon/omdb/releases/latest"><img alt="최신 릴리스" src="https://img.shields.io/github/v/release/Cenuon/omdb?sort=semver&display_name=tag"></a>
 <img alt="플랫폼" src="https://img.shields.io/badge/platform-macOS%20Apple%20Silicon-lightgrey">
-<img alt="Rust" src="https://img.shields.io/badge/Rust-1.99.1-orange">
+<img alt="Rust" src="https://img.shields.io/badge/Rust-1.100.1-orange">
 <a href="LICENSE"><img alt="라이선스" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
 
 [다운로드](https://github.com/Cenuon/omdb/releases) · [문제 보고](https://github.com/Cenuon/omdb/issues)
@@ -55,7 +55,7 @@
 
 ## 소스에서 실행
 
-Rust 1.97+가 필요합니다(릴리스 빌드는 1.99.1). 앱은 전부 Rust로 구현되어 Node가 필요 없습니다.
+Rust 1.100+가 필요합니다(릴리스 빌드는 1.100.1). 앱은 전부 Rust로 구현되어 Node가 필요 없습니다.
 
 ```bash
 # 데스크톱 앱 빌드 및 실행(release)

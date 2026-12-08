@@ -1,7 +1,8 @@
 [package]
 name = "omdb"
-version = "0.1.8"
+version = "0.1.9"
 edition = "2021"
+rust-version = "1.100"
 description = "Omdb (Oh My Database) desktop app, Rust + GPUI"
 license = "MIT"
 
@@ -12,8 +13,8 @@ license = "MIT"
 [patch.crates-io]
 gpui-component = { path = "vendor/gpui-component" }
 gpui-base = { path = "vendor/gpui-base" }
-# The application never imported the 0.2.2 snapshot; gpui-kit 0.9 already runs
-# on gpui-pre 0.3.11. Vendoring that version lets us own the renderer path.
+# The application never imported the 0.2.2 snapshot; gpui-kit 0.13 runs on
+# gpui-pre 0.3.16. Vendoring that version lets us own the renderer path.
 gpui-pre = { path = "vendor/gpui-pre" }
 gpui-pre-apple = { path = "vendor/gpui-pre-apple" }
 
@@ -34,9 +35,10 @@ debug = "line-tables-only"
 [dependencies]
 # gpui-kit re-exports the framework under its own name; naming the same
 # gpui-pre package here only gives us a direct path to window properties.
-gpui = { package = "gpui-pre", version = "0.3.11" }
-gpui-kit = { version = "0.9.0", features = ["tree-sitter", "tree-sitter-sql"] }
+gpui = { package = "gpui-pre", version = "0.3.16" }
+gpui-kit = { version = "0.13.0", features = ["tree-sitter", "tree-sitter-sql"] }
 chrono = "0.4"
+jiff = "1.0"
 guic-gpui-assets = "0.6.2"
 icondata_lu = "0.1.0"
 icondata_si = "0.1.0"
@@ -62,7 +64,7 @@ rustls = { version = "0.23", features = ["aws-lc-rs"] }
 [dev-dependencies]
 # The vendored renderer is exercised by a headless pixel test; gpui-pre is
 # already in the graph through gpui-kit and the patch above.
-gpui-pre = "0.3.11"
+gpui-pre = "0.3.16"
 gpui-pre-apple = { path = "vendor/gpui-pre-apple", features = ["test-support"] }
 parking_lot = "0.12"
 image = "0.25"
