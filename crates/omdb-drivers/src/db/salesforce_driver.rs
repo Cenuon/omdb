@@ -1055,10 +1055,10 @@ pub struct SfDmlStatement {
 /// True when the source's first non-empty trimmed line begins with
 /// `Omdb SALESFORCE` (case-insensitive). Used by `execute_query` to route
 /// pseudo-commands away from the SOQL path without eagerly parsing the JSON
-/// body — a non-Omdb SOQL query never reaches this check.
+/// body — a non-OMDB SOQL query never reaches this check.
 fn starts_with_salesforce_header(source: &str) -> bool {
     let header = source.lines().find(|line| !line.trim().is_empty()).map(str::trim).unwrap_or("");
-    header.to_ascii_uppercase().starts_with("Omdb SALESFORCE")
+    header.to_ascii_uppercase().starts_with("OMDB SALESFORCE")
 }
 
 /// Parse a `Omdb SALESFORCE DML` statement from its textual form.

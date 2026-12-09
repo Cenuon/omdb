@@ -105,6 +105,12 @@ pub struct BackendErrorDiagnostics {
     adapter_code: Option<String>,
 }
 
+impl BackendErrorDiagnostics {
+    pub fn category(&self) -> Option<&str> {
+        self.category.as_deref()
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TransactionOutcome {
@@ -437,6 +443,17 @@ impl BackendError {
         self.diagnostics.as_ref()
     }
 
+    /// Whether the envelope carries a SQL-category failure (syntax/execution
+    /// error reported by the engine or driver). HTTP boundaries map this to a
+    /// 4xx status instead of 500 so user-side SQL mistakes are not counted as
+    /// server faults by gateways and monitoring.
+    pub fn is_sql_error(&self) -> bool {
+        self.diagnostics
+            .as_ref()
+            .and_then(|diagnostics| diagnostics.category())
+            .is_some_and(|category| category == "sql")
+    }
+
     pub fn error_position(&self) -> Option<crate::sql_error_position::SqlErrorPosition> {
         self.error_position
     }
@@ -525,7 +542,7 @@ fn catalog_entry(code: CatalogCode) -> &'static CatalogEntry {
         (
             CatalogCode::PlDebugAdmissionRejected,
             CatalogEntry {
-                code: "Omdb-PLDEBUG-1001",
+                code: "OMDB-PLDEBUG-1001",
                 message_key: "backendErrors.plDebug.admissionRejected",
                 params: NO_PARAMS,
                 help_url: None,
@@ -534,7 +551,7 @@ fn catalog_entry(code: CatalogCode) -> &'static CatalogEntry {
         (
             CatalogCode::TransactionUnsupported,
             CatalogEntry {
-                code: "Omdb-TXN-1002",
+                code: "OMDB-TXN-1002",
                 message_key: "backendErrors.transaction.unsupported",
                 params: NO_PARAMS,
                 help_url: None,
@@ -543,7 +560,7 @@ fn catalog_entry(code: CatalogCode) -> &'static CatalogEntry {
         (
             CatalogCode::TransactionBusy,
             CatalogEntry {
-                code: "Omdb-TXN-1003",
+                code: "OMDB-TXN-1003",
                 message_key: "backendErrors.transaction.busy",
                 params: NO_PARAMS,
                 help_url: None,
@@ -552,7 +569,7 @@ fn catalog_entry(code: CatalogCode) -> &'static CatalogEntry {
         (
             CatalogCode::TransactionContextChanged,
             CatalogEntry {
-                code: "Omdb-TXN-1004",
+                code: "OMDB-TXN-1004",
                 message_key: "backendErrors.transaction.contextChanged",
                 params: NO_PARAMS,
                 help_url: None,
@@ -561,7 +578,7 @@ fn catalog_entry(code: CatalogCode) -> &'static CatalogEntry {
         (
             CatalogCode::TransactionConnectionLost,
             CatalogEntry {
-                code: "Omdb-TXN-1005",
+                code: "OMDB-TXN-1005",
                 message_key: "backendErrors.transaction.connectionLost",
                 params: NO_PARAMS,
                 help_url: None,
@@ -570,7 +587,7 @@ fn catalog_entry(code: CatalogCode) -> &'static CatalogEntry {
         (
             CatalogCode::TransactionRollbackFailed,
             CatalogEntry {
-                code: "Omdb-TXN-1006",
+                code: "OMDB-TXN-1006",
                 message_key: "backendErrors.transaction.rollbackFailed",
                 params: NO_PARAMS,
                 help_url: None,
@@ -579,7 +596,7 @@ fn catalog_entry(code: CatalogCode) -> &'static CatalogEntry {
         (
             CatalogCode::TransactionCommitUnknown,
             CatalogEntry {
-                code: "Omdb-TXN-1007",
+                code: "OMDB-TXN-1007",
                 message_key: "backendErrors.transaction.commitUnknown",
                 params: NO_PARAMS,
                 help_url: None,
@@ -588,7 +605,7 @@ fn catalog_entry(code: CatalogCode) -> &'static CatalogEntry {
         (
             CatalogCode::TransactionControlConflict,
             CatalogEntry {
-                code: "Omdb-TXN-1008",
+                code: "OMDB-TXN-1008",
                 message_key: "backendErrors.transaction.controlConflict",
                 params: NO_PARAMS,
                 help_url: None,
@@ -597,7 +614,7 @@ fn catalog_entry(code: CatalogCode) -> &'static CatalogEntry {
         (
             CatalogCode::TransactionIdleTimeout,
             CatalogEntry {
-                code: "Omdb-TXN-1009",
+                code: "OMDB-TXN-1009",
                 message_key: "backendErrors.transaction.idleTimeout",
                 params: NO_PARAMS,
                 help_url: None,
@@ -606,7 +623,7 @@ fn catalog_entry(code: CatalogCode) -> &'static CatalogEntry {
         (
             CatalogCode::TransactionExecutionFailed,
             CatalogEntry {
-                code: "Omdb-TXN-1010",
+                code: "OMDB-TXN-1010",
                 message_key: "backendErrors.transaction.executionFailed",
                 params: NO_PARAMS,
                 help_url: None,
@@ -615,7 +632,7 @@ fn catalog_entry(code: CatalogCode) -> &'static CatalogEntry {
         (
             CatalogCode::ConnectionFailed,
             CatalogEntry {
-                code: "Omdb-JDBC-1001",
+                code: "OMDB-JDBC-1001",
                 message_key: "backendErrors.jdbc.connectionFailed",
                 params: STAGE_PARAM,
                 help_url: None,
@@ -624,7 +641,7 @@ fn catalog_entry(code: CatalogCode) -> &'static CatalogEntry {
         (
             CatalogCode::ConnectionInterrupted,
             CatalogEntry {
-                code: "Omdb-JDBC-1002",
+                code: "OMDB-JDBC-1002",
                 message_key: "backendErrors.jdbc.connectionInterrupted",
                 params: STAGE_PARAM,
                 help_url: None,
@@ -633,7 +650,7 @@ fn catalog_entry(code: CatalogCode) -> &'static CatalogEntry {
         (
             CatalogCode::TimeoutNotStarted,
             CatalogEntry {
-                code: "Omdb-JDBC-2001",
+                code: "OMDB-JDBC-2001",
                 message_key: "backendErrors.jdbc.operationTimedOut",
                 params: STAGE_PARAM,
                 help_url: None,
@@ -642,7 +659,7 @@ fn catalog_entry(code: CatalogCode) -> &'static CatalogEntry {
         (
             CatalogCode::TimeoutUnknown,
             CatalogEntry {
-                code: "Omdb-JDBC-2002",
+                code: "OMDB-JDBC-2002",
                 message_key: "backendErrors.jdbc.operationTimedOut",
                 params: STAGE_PARAM,
                 help_url: None,
@@ -651,7 +668,7 @@ fn catalog_entry(code: CatalogCode) -> &'static CatalogEntry {
         (
             CatalogCode::TransactionSessionExpired,
             CatalogEntry {
-                code: "Omdb-TXN-1001",
+                code: "OMDB-TXN-1001",
                 message_key: "backendErrors.transaction.sessionExpired",
                 params: NO_PARAMS,
                 help_url: None,
@@ -660,7 +677,7 @@ fn catalog_entry(code: CatalogCode) -> &'static CatalogEntry {
         (
             CatalogCode::Canceled,
             CatalogEntry {
-                code: "Omdb-JDBC-2003",
+                code: "OMDB-JDBC-2003",
                 message_key: "backendErrors.jdbc.operationCanceled",
                 params: STAGE_PARAM,
                 help_url: None,
@@ -669,7 +686,7 @@ fn catalog_entry(code: CatalogCode) -> &'static CatalogEntry {
         (
             CatalogCode::BusyRetryLater,
             CatalogEntry {
-                code: "Omdb-JDBC-3001",
+                code: "OMDB-JDBC-3001",
                 message_key: "backendErrors.jdbc.busyRetryLater",
                 params: STAGE_PARAM,
                 help_url: None,
@@ -678,7 +695,7 @@ fn catalog_entry(code: CatalogCode) -> &'static CatalogEntry {
         (
             CatalogCode::RuntimeReplaced,
             CatalogEntry {
-                code: "Omdb-JDBC-3002",
+                code: "OMDB-JDBC-3002",
                 message_key: "backendErrors.jdbc.runtimeReplaced",
                 params: STAGE_PARAM,
                 help_url: None,
@@ -687,7 +704,7 @@ fn catalog_entry(code: CatalogCode) -> &'static CatalogEntry {
         (
             CatalogCode::SqlFailed,
             CatalogEntry {
-                code: "Omdb-JDBC-4001",
+                code: "OMDB-JDBC-4001",
                 message_key: "backendErrors.jdbc.sqlFailed",
                 params: STAGE_PARAM,
                 help_url: None,
@@ -696,7 +713,7 @@ fn catalog_entry(code: CatalogCode) -> &'static CatalogEntry {
         (
             CatalogCode::ProtocolFailed,
             CatalogEntry {
-                code: "Omdb-JDBC-5001",
+                code: "OMDB-JDBC-5001",
                 message_key: "backendErrors.jdbc.protocolFailed",
                 params: NO_PARAMS,
                 help_url: None,
@@ -705,7 +722,7 @@ fn catalog_entry(code: CatalogCode) -> &'static CatalogEntry {
         (
             CatalogCode::ContractInvalid,
             CatalogEntry {
-                code: "Omdb-JDBC-5002",
+                code: "OMDB-JDBC-5002",
                 message_key: "backendErrors.jdbc.contractInvalid",
                 params: NO_PARAMS,
                 help_url: None,
@@ -714,7 +731,7 @@ fn catalog_entry(code: CatalogCode) -> &'static CatalogEntry {
         (
             CatalogCode::JdbcLegacyFailure,
             CatalogEntry {
-                code: "Omdb-JDBC-9001",
+                code: "OMDB-JDBC-9001",
                 message_key: "backendErrors.jdbc.legacyFailure",
                 params: NO_PARAMS,
                 help_url: None,
@@ -723,7 +740,7 @@ fn catalog_entry(code: CatalogCode) -> &'static CatalogEntry {
         (
             CatalogCode::LegacyBackend,
             CatalogEntry {
-                code: "Omdb-LEGACY-0001",
+                code: "OMDB-LEGACY-0001",
                 message_key: "backendErrors.legacy",
                 params: NO_PARAMS,
                 help_url: None,
@@ -1253,19 +1270,19 @@ mod tests {
     #[test]
     fn catalog_owns_exact_code_and_message_key_pairs() {
         let cases = [
-            (CatalogCode::ConnectionFailed, "Omdb-JDBC-1001", "backendErrors.jdbc.connectionFailed"),
-            (CatalogCode::ConnectionInterrupted, "Omdb-JDBC-1002", "backendErrors.jdbc.connectionInterrupted"),
-            (CatalogCode::TimeoutNotStarted, "Omdb-JDBC-2001", "backendErrors.jdbc.operationTimedOut"),
-            (CatalogCode::TimeoutUnknown, "Omdb-JDBC-2002", "backendErrors.jdbc.operationTimedOut"),
-            (CatalogCode::TransactionSessionExpired, "Omdb-TXN-1001", "backendErrors.transaction.sessionExpired"),
-            (CatalogCode::Canceled, "Omdb-JDBC-2003", "backendErrors.jdbc.operationCanceled"),
-            (CatalogCode::BusyRetryLater, "Omdb-JDBC-3001", "backendErrors.jdbc.busyRetryLater"),
-            (CatalogCode::RuntimeReplaced, "Omdb-JDBC-3002", "backendErrors.jdbc.runtimeReplaced"),
-            (CatalogCode::SqlFailed, "Omdb-JDBC-4001", "backendErrors.jdbc.sqlFailed"),
-            (CatalogCode::ProtocolFailed, "Omdb-JDBC-5001", "backendErrors.jdbc.protocolFailed"),
-            (CatalogCode::ContractInvalid, "Omdb-JDBC-5002", "backendErrors.jdbc.contractInvalid"),
-            (CatalogCode::JdbcLegacyFailure, "Omdb-JDBC-9001", "backendErrors.jdbc.legacyFailure"),
-            (CatalogCode::LegacyBackend, "Omdb-LEGACY-0001", "backendErrors.legacy"),
+            (CatalogCode::ConnectionFailed, "OMDB-JDBC-1001", "backendErrors.jdbc.connectionFailed"),
+            (CatalogCode::ConnectionInterrupted, "OMDB-JDBC-1002", "backendErrors.jdbc.connectionInterrupted"),
+            (CatalogCode::TimeoutNotStarted, "OMDB-JDBC-2001", "backendErrors.jdbc.operationTimedOut"),
+            (CatalogCode::TimeoutUnknown, "OMDB-JDBC-2002", "backendErrors.jdbc.operationTimedOut"),
+            (CatalogCode::TransactionSessionExpired, "OMDB-TXN-1001", "backendErrors.transaction.sessionExpired"),
+            (CatalogCode::Canceled, "OMDB-JDBC-2003", "backendErrors.jdbc.operationCanceled"),
+            (CatalogCode::BusyRetryLater, "OMDB-JDBC-3001", "backendErrors.jdbc.busyRetryLater"),
+            (CatalogCode::RuntimeReplaced, "OMDB-JDBC-3002", "backendErrors.jdbc.runtimeReplaced"),
+            (CatalogCode::SqlFailed, "OMDB-JDBC-4001", "backendErrors.jdbc.sqlFailed"),
+            (CatalogCode::ProtocolFailed, "OMDB-JDBC-5001", "backendErrors.jdbc.protocolFailed"),
+            (CatalogCode::ContractInvalid, "OMDB-JDBC-5002", "backendErrors.jdbc.contractInvalid"),
+            (CatalogCode::JdbcLegacyFailure, "OMDB-JDBC-9001", "backendErrors.jdbc.legacyFailure"),
+            (CatalogCode::LegacyBackend, "OMDB-LEGACY-0001", "backendErrors.legacy"),
         ];
         let mut codes = BTreeSet::new();
         for (kind, expected_code, expected_key) in cases {
@@ -1281,7 +1298,7 @@ mod tests {
         let error = BackendError::from_manual_transaction_session_expired();
         let payload = serde_json::to_value(&error).unwrap();
 
-        assert_eq!(error.code(), "Omdb-TXN-1001");
+        assert_eq!(error.code(), "OMDB-TXN-1001");
         assert_eq!(error.operation_outcome(), BackendOperationOutcome::NotStarted);
         assert_eq!(payload["messageKey"], "backendErrors.transaction.sessionExpired");
         assert!(payload["messageParams"].as_object().is_none_or(|params| params.is_empty()));
@@ -1295,21 +1312,21 @@ mod tests {
                 AgentErrorCategory::Connection,
                 AgentErrorStage::Request,
                 AgentOperationOutcome::NotStarted,
-                "Omdb-JDBC-1001",
+                "OMDB-JDBC-1001",
             ),
-            (AgentErrorCategory::Connection, AgentErrorStage::Execute, AgentOperationOutcome::Unknown, "Omdb-JDBC-1002"),
-            (AgentErrorCategory::Timeout, AgentErrorStage::Connect, AgentOperationOutcome::NotStarted, "Omdb-JDBC-2001"),
-            (AgentErrorCategory::Timeout, AgentErrorStage::Execute, AgentOperationOutcome::Unknown, "Omdb-JDBC-2002"),
-            (AgentErrorCategory::Canceled, AgentErrorStage::Cancel, AgentOperationOutcome::Unknown, "Omdb-JDBC-2003"),
+            (AgentErrorCategory::Connection, AgentErrorStage::Execute, AgentOperationOutcome::Unknown, "OMDB-JDBC-1002"),
+            (AgentErrorCategory::Timeout, AgentErrorStage::Connect, AgentOperationOutcome::NotStarted, "OMDB-JDBC-2001"),
+            (AgentErrorCategory::Timeout, AgentErrorStage::Execute, AgentOperationOutcome::Unknown, "OMDB-JDBC-2002"),
+            (AgentErrorCategory::Canceled, AgentErrorStage::Cancel, AgentOperationOutcome::Unknown, "OMDB-JDBC-2003"),
             (
                 AgentErrorCategory::Resource,
                 AgentErrorStage::Request,
                 AgentOperationOutcome::NotStarted,
-                "Omdb-JDBC-3001",
+                "OMDB-JDBC-3001",
             ),
-            (AgentErrorCategory::Resource, AgentErrorStage::Execute, AgentOperationOutcome::Unknown, "Omdb-JDBC-5002"),
-            (AgentErrorCategory::Sql, AgentErrorStage::Execute, AgentOperationOutcome::Unknown, "Omdb-JDBC-4001"),
-            (AgentErrorCategory::Protocol, AgentErrorStage::Request, AgentOperationOutcome::Unknown, "Omdb-JDBC-5002"),
+            (AgentErrorCategory::Resource, AgentErrorStage::Execute, AgentOperationOutcome::Unknown, "OMDB-JDBC-5002"),
+            (AgentErrorCategory::Sql, AgentErrorStage::Execute, AgentOperationOutcome::Unknown, "OMDB-JDBC-4001"),
+            (AgentErrorCategory::Protocol, AgentErrorStage::Request, AgentOperationOutcome::Unknown, "OMDB-JDBC-5002"),
         ];
         for (category, stage, outcome, expected_code) in cases {
             let error = AgentCallError::Structured {
@@ -1320,7 +1337,7 @@ mod tests {
             let envelope = BackendError::from_agent_call_error(&error);
             assert_eq!(envelope.code(), expected_code);
             assert_eq!(envelope.version(), 1);
-            if expected_code != "Omdb-JDBC-5002" {
+            if expected_code != "OMDB-JDBC-5002" {
                 assert_eq!(
                     envelope.message_params().get("stage"),
                     Some(&BackendMessageParam::String(stage_name(stage).to_string()))
@@ -1347,7 +1364,7 @@ mod tests {
         ))
         .unwrap();
 
-        assert_eq!(payload["code"], "Omdb-JDBC-4001");
+        assert_eq!(payload["code"], "OMDB-JDBC-4001");
         assert_eq!(payload["detail"], "ERROR: relation \"missing\" does not exist");
         assert_eq!(payload["errorPosition"]["line"], 2);
         assert_eq!(payload["errorPosition"]["column"], 6);
@@ -1374,7 +1391,7 @@ mod tests {
         ))
         .unwrap();
 
-        assert_eq!(payload["code"], "Omdb-JDBC-4001");
+        assert_eq!(payload["code"], "OMDB-JDBC-4001");
         assert_eq!(payload["detail"], "Parser Error: syntax error at or near SELECT");
         assert_eq!(payload["origin"]["subsystem"], "database");
         assert_eq!(payload["origin"]["adapter"], "native");
@@ -1568,7 +1585,7 @@ mod tests {
                 message: "invalid combination".to_string(),
                 context: ctx,
             });
-            assert_eq!(envelope.code(), "Omdb-JDBC-5002");
+            assert_eq!(envelope.code(), "OMDB-JDBC-5002");
             assert_eq!(envelope.operation_outcome(), BackendOperationOutcome::Unknown);
         }
     }
@@ -1580,9 +1597,9 @@ mod tests {
             message: "old agent".to_string(),
             hints: Default::default(),
         });
-        assert_eq!(legacy.code(), "Omdb-JDBC-9001");
+        assert_eq!(legacy.code(), "OMDB-JDBC-9001");
         assert_eq!(legacy.source, BackendErrorSource::JdbcAgentLegacy);
-        assert_eq!(BackendError::from_legacy_backend("driver failed").code(), "Omdb-LEGACY-0001");
+        assert_eq!(BackendError::from_legacy_backend("driver failed").code(), "OMDB-LEGACY-0001");
     }
 
     #[test]
@@ -1595,7 +1612,7 @@ mod tests {
         .into_legacy_string();
         let error = BackendError::from_legacy_string(&legacy);
 
-        assert_eq!(error.code(), "Omdb-JDBC-9001");
+        assert_eq!(error.code(), "OMDB-JDBC-9001");
         assert_eq!(
             error.detail(),
             Some("ERROR: relation \"omdb_table_that_does_not_exist\" does not exist\n  Position: 15")
@@ -1612,7 +1629,7 @@ mod tests {
         .into_legacy_string();
         let error = BackendError::from_legacy_string(&legacy);
 
-        assert_eq!(error.code(), "Omdb-JDBC-9001");
+        assert_eq!(error.code(), "OMDB-JDBC-9001");
         assert_eq!(error.detail(), Some("无效的表或视图名\n错误码: -2106"));
     }
 
@@ -1633,7 +1650,7 @@ mod tests {
             "Commit response lost",
         );
         let value = serde_json::to_value(unknown).unwrap();
-        assert_eq!(value["code"], "Omdb-TXN-1007");
+        assert_eq!(value["code"], "OMDB-TXN-1007");
         assert_eq!(value["transactionOutcome"], "unknown");
     }
 
@@ -1647,6 +1664,6 @@ mod tests {
         let legacy =
             crate::db::agent_driver::append_legacy_error_context(&error.into_legacy_string(), "SQL text omitted");
 
-        assert_eq!(BackendError::from_legacy_string(&legacy).code(), "Omdb-JDBC-1002");
+        assert_eq!(BackendError::from_legacy_string(&legacy).code(), "OMDB-JDBC-1002");
     }
 }

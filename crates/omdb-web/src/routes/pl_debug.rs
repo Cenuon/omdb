@@ -505,12 +505,12 @@ for line in sys.stdin:
         let controls = events(&state, "pl_debug_step_over");
         state.app.shutdown(std::time::Duration::from_secs(1)).await;
         for rejection in [rejected_start, stale, protected] {
-            assert_eq!(rejection["code"], "Omdb-PLDEBUG-1001", "{rejection}");
+            assert_eq!(rejection["code"], "OMDB-PLDEBUG-1001", "{rejection}");
             assert_eq!(rejection["operationOutcome"], "not_started");
             assert_eq!(rejection["origin"], json!({"subsystem":"backend","adapter":"legacy"}));
         }
         for unresolved in [foreign, epoch] {
-            assert_ne!(unresolved["code"], "Omdb-PLDEBUG-1001");
+            assert_ne!(unresolved["code"], "OMDB-PLDEBUG-1001");
             assert_eq!(unresolved["operationOutcome"], "unknown");
         }
         assert_eq!(starts_before, 0);

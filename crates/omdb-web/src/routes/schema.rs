@@ -34,6 +34,8 @@ pub struct SchemaQuery {
     pub execution_id: Option<String>,
     pub identity_mode: Option<omdb_core::schema::MetadataIdentityMode>,
     pub exact_identity: Option<bool>,
+    pub lightweight: Option<bool>,
+    pub page_table_roots: Option<bool>,
     pub separate_indexes: Option<bool>,
     pub explicit_owner: Option<String>,
 }
@@ -278,6 +280,20 @@ pub async fn list_tables(
         )
         .await
         .map_err(AppError::from)?
+    } else if q.page_table_roots.unwrap_or(false) {
+        omdb_core::schema::list_table_roots_page_core(
+            &state.app,
+            &q.connection_id,
+            database,
+            schema,
+            q.filter.as_deref(),
+            q.limit,
+            q.offset,
+            object_types.as_deref(),
+            table_name_filter.as_ref(),
+        )
+        .await
+        .map_err(AppError::from)?
     } else {
         omdb_core::schema::list_tables_core(
             &state.app,
@@ -293,6 +309,29 @@ pub async fn list_tables(
         .await
         .map_err(AppError::from)?
     };
+    Ok(Json(serde_json::to_value(result).map_err(|e| AppError::from(e.to_string()))?))
+}
+
+/// Child tables of the parent table named by `table`.
+pub async fn list_table_children(
+    State(state): State<Arc<WebState>>,
+    Query(q): Query<SchemaQuery>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let parent_name = q.table.as_deref().filter(|name| !name.trim().is_empty());
+    let Some(parent_name) = parent_name else {
+        return Err(AppError::from("table is required".to_string()));
+    };
+    let result = omdb_core::schema::list_table_children_core(
+        &state.app,
+        &q.connection_id,
+        q.database.as_deref().unwrap_or(""),
+        q.schema.as_deref().unwrap_or(""),
+        parent_name,
+        q.limit,
+        q.offset,
+    )
+    .await
+    .map_err(AppError::from)?;
     Ok(Json(serde_json::to_value(result).map_err(|e| AppError::from(e.to_string()))?))
 }
 
@@ -361,7 +400,7 @@ pub async fn list_objects(
                 })
                 .collect::<Vec<_>>())
         } else {
-            omdb_core::schema::list_objects_core_with_options(
+            omdb_core::schema::list_objects_core_with_loading_options(
                 &state.app,
                 &connection_id,
                 &database,
@@ -372,6 +411,7 @@ pub async fn list_objects(
                 object_types.as_deref(),
                 table_name_filter.as_ref(),
                 &omdb_core::schema::MetadataReadOptions { identity_mode: q.identity_mode, catalog },
+                q.lightweight,
             )
             .await
         }
@@ -386,9 +426,15 @@ pub async fn list_object_statistics(
 ) -> Result<Json<serde_json::Value>, AppError> {
     let database = q.database.as_deref().unwrap_or("");
     let schema = q.schema.as_deref().unwrap_or("");
-    let result = omdb_core::schema::list_object_statistics_core(&state.app, &q.connection_id, database, schema)
-        .await
-        .map_err(AppError::from)?;
+    let result = omdb_core::schema::list_object_statistics_core_with_identity(
+        &state.app,
+        &q.connection_id,
+        database,
+        schema,
+        q.exact_identity.unwrap_or(false),
+    )
+    .await
+    .map_err(AppError::from)?;
     Ok(Json(serde_json::to_value(result).map_err(|e| AppError::from(e.to_string()))?))
 }
 
@@ -914,6 +960,26 @@ pub async fn get_table_partitioning(
         .map_err(AppError::from)
 }
 
+pub async fn list_doris_partitions(
+    State(state): State<Arc<WebState>>,
+    Query(q): Query<SchemaQuery>,
+) -> Result<Json<omdb_core::db::DorisPartitionsResult>, AppError> {
+    let database = q.database.as_deref().unwrap_or("");
+    let schema = q.schema.as_deref().unwrap_or("");
+    let table = q.table.as_deref().unwrap_or("");
+    omdb_core::schema::list_doris_partitions_core(
+        &state.app,
+        &q.connection_id,
+        database,
+        schema,
+        table,
+        q.catalog.as_deref(),
+    )
+    .await
+    .map(Json)
+    .map_err(AppError::from)
+}
+
 pub async fn list_invalid_indexes(
     State(state): State<Arc<WebState>>,
     Query(q): Query<SchemaQuery>,
@@ -1279,6 +1345,17 @@ pub async fn list_event_triggers(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn object_loading_mode_is_optional_on_the_wire() {
+        let legacy: super::SchemaQuery = serde_json::from_value(serde_json::json!({"connection_id":"test"})).unwrap();
+        assert_eq!(legacy.lightweight, None);
+        for value in [true, false] {
+            let request: super::SchemaQuery =
+                serde_json::from_value(serde_json::json!({"connection_id":"test", "lightweight":value})).unwrap();
+            assert_eq!(request.lightweight, Some(value));
+        }
+    }
+
     use super::*;
 
     #[test]

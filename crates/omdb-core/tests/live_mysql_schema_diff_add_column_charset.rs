@@ -95,7 +95,7 @@ async fn mysql_schema_diff_added_columns_keep_source_charset_and_collation() {
     .sync_sql;
     println!("prepared sync SQL:\n{}\nclient sync SQL:\n{client_sql}", prepared.sync_sql);
 
-    conn.query_drop(&client_sql).await.expect("execute Omdb-generated ALTER TABLE");
+    conn.query_drop(&client_sql).await.expect("execute OMDB-generated ALTER TABLE");
     let applied: Vec<(String, Option<String>, Option<String>)> = conn
         .exec_map(
             "SELECT COLUMN_NAME, CHARACTER_SET_NAME, COLLATION_NAME FROM INFORMATION_SCHEMA.COLUMNS \

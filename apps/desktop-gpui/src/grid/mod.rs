@@ -1658,7 +1658,17 @@ fn cell_context_menu(
     value: String,
 ) -> PopupMenu {
     let mut menu = app_menu(menu, cx);
-    let editable = table.read(cx).delegate().editable;
+    let (editable, data_type) = {
+        let delegate = table.read(cx).delegate();
+        (
+            delegate.editable,
+            delegate
+                .meta
+                .get(col)
+                .map(|meta| meta.data_type.clone())
+                .unwrap_or_default(),
+        )
+    };
 
     let setter = weak.clone();
     menu = menu.item(
@@ -1739,10 +1749,11 @@ fn cell_context_menu(
         );
 
     let copy_value = value.clone();
+    let copy_data_type = data_type.clone();
     menu = menu.submenu(tr("复制为"), window, cx, move |menu, _, _cx| {
         let csv = csv_field(&copy_value);
-        let json = serde_json::to_string(&copy_value).unwrap_or_default();
-        let sql = format!("'{}'", copy_value.replace('\'', "''"));
+        let json = json_cell_text(&copy_value, &copy_data_type);
+        let sql = sql_literal(&copy_value, &copy_data_type);
         menu.item(PopupMenuItem::new("CSV").on_click(move |_, _, cx| {
             cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(csv.clone()));
         }))

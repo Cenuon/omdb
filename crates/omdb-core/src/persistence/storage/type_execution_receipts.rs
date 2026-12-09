@@ -165,7 +165,7 @@ mod tests {
             .unwrap_err();
         let envelope = serde_json::to_value(error).unwrap();
         assert_eq!(envelope["operationOutcome"], "unknown");
-        assert_eq!(envelope["code"], "Omdb-LEGACY-0001");
+        assert_eq!(envelope["code"], "OMDB-LEGACY-0001");
         assert_eq!(storage.type_execution_terminal(&binding).await.unwrap(), Some(false));
     }
 
@@ -243,7 +243,7 @@ mod tests {
             if !terminal {
                 let envelope = serde_json::to_value(reply.unwrap_err()).unwrap();
                 assert_eq!(envelope["operationOutcome"], "unknown");
-                assert_eq!(envelope["code"], "Omdb-LEGACY-0001");
+                assert_eq!(envelope["code"], "OMDB-LEGACY-0001");
             }
             assert_eq!(storage.type_execution_terminal(&binding).await.unwrap(), Some(terminal));
         }

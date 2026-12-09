@@ -242,7 +242,7 @@ async fn admission_shutdown_and_start_capacity_reject_without_consuming_an_ident
     let error = pl_debug_start_submission_core(&fixture.state, &access, fixture.start_request("shutdown-rejection"))
         .err()
         .unwrap();
-    assert_eq!(error.into_backend_error().code(), "Omdb-PLDEBUG-1001");
+    assert_eq!(error.into_backend_error().code(), "OMDB-PLDEBUG-1001");
     {
         let mut registry = fixture.state.pl_debug.lock();
         assert!(registry.starts.is_empty());
@@ -254,7 +254,7 @@ async fn admission_shutdown_and_start_capacity_reject_without_consuming_an_ident
     let error = pl_debug_start_submission_core(&fixture.state, &access, fixture.start_request("capacity-rejection"))
         .err()
         .unwrap();
-    assert_eq!(error.into_backend_error().code(), "Omdb-PLDEBUG-1001");
+    assert_eq!(error.into_backend_error().code(), "OMDB-PLDEBUG-1001");
     assert_eq!(fixture.state.pl_debug.lock().starts.len(), MAX_START_IDENTITIES);
     assert!(fixture.state.pl_debug.lock().sessions.is_empty());
     assert_eq!(fixture.count("business_dispatch"), 0);
@@ -286,7 +286,7 @@ async fn admission_start_rejection_is_proven_only_for_a_new_authorized_identity(
     request.expected_connection_revision = Some("stale-preview".into());
     let error = pl_debug_start_submission_core(&fixture.state, &access, request.clone()).err().unwrap();
     let envelope = error.into_backend_error();
-    assert_eq!(envelope.code(), "Omdb-PLDEBUG-1001");
+    assert_eq!(envelope.code(), "OMDB-PLDEBUG-1001");
     assert_eq!(envelope.operation_outcome(), crate::backend_error::BackendOperationOutcome::NotStarted);
     assert!(fixture.state.pl_debug.lock().starts.is_empty());
     assert_eq!(fixture.count("business_dispatch"), 0);
@@ -327,7 +327,7 @@ async fn admission_control_rejects_without_registering_but_preserves_conflicts_a
     let mut request = fixture.operation(&access, &reference, "admission-control", PlDebugAction::StepOver).await;
     request.expected_revision += 10;
     let error = pl_debug_operate_submission_core(&fixture.state, &access, request.clone()).await.err().unwrap();
-    assert_eq!(error.into_backend_error().code(), "Omdb-PLDEBUG-1001");
+    assert_eq!(error.into_backend_error().code(), "OMDB-PLDEBUG-1001");
     assert!(pl_debug_operation_core(&fixture.state, &access, &reference, "admission-control").is_err());
     assert_eq!(fixture.count("pl_debug_step_over"), 0);
     request = fixture.operation(&access, &reference, "admission-control", PlDebugAction::StepOver).await;
@@ -374,7 +374,7 @@ async fn admission_duplicate_accepted_during_write_guard_wait_wins_over_the_late
 fn admission_boundary_string_preserves_the_catalog_but_legacy_api_messages_stay_plain() {
     let error = PlDebugSubmissionError::RejectedBeforeRegistration("stale revision".into());
     let envelope: Value = serde_json::from_str(&error.into_boundary_string()).unwrap();
-    assert_eq!(envelope["code"], "Omdb-PLDEBUG-1001");
+    assert_eq!(envelope["code"], "OMDB-PLDEBUG-1001");
     assert_eq!(envelope["operationOutcome"], "not_started");
     assert_eq!(envelope["origin"], json!({"subsystem":"backend","adapter":"legacy"}));
     assert_eq!(

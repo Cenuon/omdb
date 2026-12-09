@@ -386,14 +386,14 @@ impl Omdb {
                     .w(px(400.))
                     .h(px(520.))
                     .occlude()
-                    // `popover_style` owns the component's default shadow —
-                    // hairline ring plus its popup elevation. The surface and
-                    // ink, though, are the window's own palette and corner:
-                    // this card is as tall as the workspace behind it, and the
-                    // near-white popover plane with a control-sized radius read
-                    // as a different material pasted on top.
+                    // `popover_style` owns the card surface and the hairline
+                    // edge that keeps it legible over the data behind it; the
+                    // picker keeps the window's taller corner. An opaque theme
+                    // keeps its own window plane, as before.
                     .popover_style(cx)
-                    .bg(colors.background)
+                    .when(cx.theme().popover.a >= 1.0, |this| {
+                        this.bg(colors.background)
+                    })
                     .text_color(colors.foreground)
                     .rounded(px(ui::tokens::WINDOW_RADIUS))
                     .overflow_hidden()

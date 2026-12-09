@@ -44,7 +44,13 @@ impl AppError {
     }
 
     pub fn from_backend_error(error: BackendError) -> Self {
-        Self { message: error.code().to_string(), status: StatusCode::INTERNAL_SERVER_ERROR, error: Box::new(error) }
+        // SQL failures (syntax/execution errors reported by the engine) are the
+        // client's request problem, not a server fault: surface them as 422 so
+        // gateways and monitoring do not count user-side mistakes as 5xx
+        // outages. Every other backend error keeps the generic 500.
+        let status =
+            if error.is_sql_error() { StatusCode::UNPROCESSABLE_ENTITY } else { StatusCode::INTERNAL_SERVER_ERROR };
+        Self { message: error.code().to_string(), status, error: Box::new(error) }
     }
 }
 
@@ -81,7 +87,7 @@ mod tests {
         let error = AppError::internal("database failed");
         assert_eq!(error.status, StatusCode::INTERNAL_SERVER_ERROR);
         assert_eq!(error.error.version(), 1);
-        assert_eq!(error.error.code(), "Omdb-LEGACY-0001");
+        assert_eq!(error.error.code(), "OMDB-LEGACY-0001");
         assert_eq!(error.message, "database failed");
     }
 
@@ -95,7 +101,7 @@ mod tests {
         let error = AppError::from(
             "Agent RPC error (-1): timed out\nOMDB_AGENT_ERROR_DATA:{\"category\":\"timeout\",\"stage\":\"execute\"}",
         );
-        assert_eq!(error.error.code(), "Omdb-JDBC-9001");
+        assert_eq!(error.error.code(), "OMDB-JDBC-9001");
         assert_eq!(error.error.source(), omdb_core::backend_error::BackendErrorSource::JdbcAgentLegacy);
     }
 
@@ -107,7 +113,7 @@ mod tests {
         let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
         let payload: serde_json::Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(payload["version"], 1);
-        assert_eq!(payload["code"], "Omdb-LEGACY-0001");
+        assert_eq!(payload["code"], "OMDB-LEGACY-0001");
         assert_eq!(payload["messageKey"], "backendErrors.legacy");
         assert_eq!(payload["detail"], "database failed");
     }
@@ -117,7 +123,7 @@ mod tests {
         let response = AppError::internal("Incorrect syntax near SELECT").into_response();
         let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
         let payload: serde_json::Value = serde_json::from_slice(&body).unwrap();
-        assert_eq!(payload["code"], "Omdb-LEGACY-0001");
+        assert_eq!(payload["code"], "OMDB-LEGACY-0001");
         assert_eq!(payload["detail"], "Incorrect syntax near SELECT");
     }
 
@@ -146,13 +152,30 @@ mod tests {
         });
 
         let response = AppError::from(error).into_response();
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
         let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
         let payload: serde_json::Value = serde_json::from_slice(&body).unwrap();
 
-        assert_eq!(payload["code"], "Omdb-JDBC-4001");
+        assert_eq!(payload["code"], "OMDB-JDBC-4001");
         assert_eq!(payload["source"], "jdbcAgent");
         assert_eq!(payload["detail"], "relation customer_orders does not exist");
         assert!(payload["diagnostics"].get("agentSessionId").is_none());
+    }
+
+    #[tokio::test]
+    async fn sql_failures_map_to_422_while_other_backend_errors_stay_500() {
+        use omdb_core::db::agent_driver::{AgentErrorStage, AgentOperationOutcome};
+
+        // Native-driver SQL failure: detail is preserved and the status is 422.
+        let response =
+            AppError::from(BackendError::from_sql_detail("ERROR: relation missing does not exist")).into_response();
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+
+        // Non-SQL backend failures keep the generic 500.
+        let response =
+            AppError::from(BackendError::from_canceled(AgentErrorStage::Execute, AgentOperationOutcome::Unknown))
+                .into_response();
+        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
     }
 
     #[tokio::test]

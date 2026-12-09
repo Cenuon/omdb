@@ -41,6 +41,18 @@
     "ko": "API 키",
     "ru": "Ключ API"
   },
+  "API Key 值": {
+    "en": "API Key Value",
+    "ja": "APIキー値",
+    "ko": "API 키 값",
+    "ru": "Значение API-ключа"
+  },
+  "API Key 请求头": {
+    "en": "API Key Header",
+    "ja": "APIキーヘッダー",
+    "ko": "API 키 헤더",
+    "ru": "Заголовок API-ключа"
+  },
   "API 平面": {
     "en": "API plane",
     "ja": "APIプレーン",
@@ -101,6 +113,12 @@
     "ko": "CA 인증서 경로",
     "ru": "Путь к сертификату CA"
   },
+  "CnosDB 租户名，留空默认使用 cnosdb。": {
+    "en": "CnosDB tenant name; leave blank to use cnosdb by default.",
+    "ja": "CnosDB のテナント名。空欄の場合は既定で cnosdb を使用します。",
+    "ko": "CnosDB 테넌트 이름입니다. 비워 두면 기본값 cnosdb가 사용됩니다.",
+    "ru": "Имя тенанта CnosDB; если не заполнено, по умолчанию используется cnosdb."
+  },
   "Consistent": {
     "en": "Consistent",
     "ja": "Consistent",
@@ -112,6 +130,12 @@
     "ja": "Consulオプション",
     "ko": "Consul 옵션",
     "ru": "Параметры Consul"
+  },
+  "DDL、TRUNCATE 或无条件写入前弹出桌面确认窗口。": {
+    "en": "Prompt for desktop confirmation before DDL, TRUNCATE, or unguarded writes.",
+    "ja": "DDL、TRUNCATE、または条件なし書き込みの前に確認ウィンドウを表示します。",
+    "ko": "DDL, TRUNCATE 또는 조건 없는 쓰기 전에 데스크톱 확인 창을 표시합니다.",
+    "ru": "Запрашивать подтверждение перед DDL, TRUNCATE или записью без условий."
   },
   "Endpoint": {
     "en": "Endpoint",
@@ -154,6 +178,12 @@
     "ja": "HTTP サービス",
     "ko": "HTTP 서비스",
     "ru": "HTTP-служба"
+  },
+  "HTTP 服务配置有未保存的更改": {
+    "en": "HTTP service settings have unsaved changes",
+    "ja": "HTTP サービス設定に未保存の変更があります",
+    "ko": "HTTP 서비스 설정에 저장되지 않은 변경 사항이 있습니다",
+    "ru": "В настройках HTTP-сервиса есть несохранённые изменения"
   },
   "HTTP 隧道": {
     "en": "HTTP tunnel",
@@ -281,17 +311,35 @@
     "ko": "MCP 권한이 아직 로드되지 않았습니다",
     "ru": "Разрешения MCP ещё не загружены"
   },
+  "MCP 查询的最长执行时间；修改后需点击“保存权限”生效。": {
+    "en": "Maximum execution time for MCP queries; click \"Save permissions\" to apply changes.",
+    "ja": "MCP クエリの最大実行時間です。変更後は「権限を保存」をクリックして適用します。",
+    "ko": "MCP 쿼리의 최대 실행 시간입니다. 변경 후 \"권한 저장\"을 클릭해야 적용됩니다.",
+    "ru": "Максимальное время выполнения MCP-запросов; нажмите «Сохранить права», чтобы применить."
+  },
   "MCP 查询的最长执行时间；跟随连接时使用连接自身的查询超时。": {
     "en": "Longest execution time for MCP queries; “Inherit” uses the connection's own query timeout.",
     "ja": "MCP クエリの最大実行時間。「接続に従う」は接続自身のクエリタイムアウトを使用します。",
     "ko": "MCP 쿼리의 최대 실행 시간입니다. ‘연결 따르기’는 연결 자체의 쿼리 시간 제한을 사용합니다.",
     "ru": "Максимальное время выполнения запросов MCP; «как у подключения» использует собственный тайм-аут подключения."
   },
+  "MCP 查询的最长等待时间。": {
+    "en": "Maximum wait time for an MCP query.",
+    "ja": "MCP クエリの最大待機時間です。",
+    "ko": "MCP 쿼리의 최대 대기 시간입니다.",
+    "ru": "Максимальное время ожидания для MCP-запроса."
+  },
   "MCP 调用": {
     "en": "MCP call",
     "ja": "MCP 呼び出し",
     "ko": "MCP 호출",
     "ru": "Вызов MCP"
+  },
+  "MCP 调用记录": {
+    "en": "MCP History",
+    "ja": "MCP 呼び出し履歴",
+    "ko": "MCP 호출 기록",
+    "ru": "История MCP"
   },
   "MCP 配置": {
     "en": "MCP configuration",
@@ -779,11 +827,23 @@
     "ko": "무제한",
     "ru": "Без ограничений"
   },
+  "不限制会让执行缓慢或持锁的查询持续占用连接。": {
+    "en": "Unlimited allows slow or lock-holding queries to keep occupying connections.",
+    "ja": "無制限にすると、低速またはロックを保持するクエリが接続を占有し続けます。",
+    "ko": "무제한으로 설정하면 느리거나 잠금을 유지하는 쿼리가 연결을 계속 점유합니다.",
+    "ru": "Без ограничения медленные или удерживающие блокировку запросы будут продолжать занимать соединения."
+  },
   "不限制会让执行缓慢或有锁的查询一直占用连接。": {
     "en": "Unlimited lets slow or lock-holding queries occupy the connection indefinitely.",
     "ja": "無制限にすると、遅いクエリやロックを保持するクエリが接続を占有し続けます。",
     "ko": "무제한으로 두면 느리거나 잠금을 보유한 쿼리가 연결을 계속 점유합니다.",
     "ru": "Без ограничений медленные запросы или запросы с блокировками будут занимать подключение бесконечно."
+  },
+  "与桌面应用共用同一数据目录和 MCP 权限配置，无需保持桌面应用开启。": {
+    "en": "Shares the same data directory and MCP permissions with the desktop app; the app does not need to stay open.",
+    "ja": "デスクトップアプリと同じデータディレクトリと MCP 権限を共有し、アプリを開いたままにする必要はありません。",
+    "ko": "데스크톱 앱과 동일한 데이터 디렉터리 및 MCP 권한을 공유하며 앱을 계속 열어 둘 필요가 없습니다.",
+    "ru": "Использует общий каталог данных и настройки прав MCP с приложением; держать приложение открытым не требуется."
   },
   "与桌面应用共用同一数据目录；stdio 进程无需桌面应用保持运行。": {
     "en": "Shares the same data directory as the desktop app; the stdio process does not require the app to be running.",
@@ -953,6 +1013,12 @@
     "ko": "GRANT 문에만 적용되며 REVOKE에는 적용되지 않습니다.",
     "ru": "Применяется только к GRANT, но не к REVOKE."
   },
+  "仅开放声明了 external_tools 的插件工具。": {
+    "en": "Only expose tools from plugins that declare external_tools.",
+    "ja": "external_tools を宣言したプラグインのツールのみ公開します。",
+    "ko": "external_tools를 선언한 플러그인의 도구만 노출합니다.",
+    "ru": "Открывать инструменты только тех плагинов, которые объявили external_tools."
+  },
   "仅当服务端只支持旧版 TLS 握手时开启。": {
     "en": "Enable only when the server supports legacy TLS handshakes only.",
     "ja": "サーバーがレガシー TLS ハンドシェイクのみをサポートする場合に有効にします。",
@@ -970,6 +1036,24 @@
     "ja": "選択したデータベースのみ",
     "ko": "선택한 데이터베이스만",
     "ru": "Только выбранные базы"
+  },
+  "仅显示自定义规则": {
+    "en": "Custom rules only",
+    "ja": "カスタムルールのみ表示",
+    "ko": "사용자 지정 규칙만 표시",
+    "ru": "Только свои правила"
+  },
+  "仅暴露插件元工具（list / tools / call），大幅减少上下文 Token 占用，适合启用大量插件。": {
+    "en": "Exposes only plugin meta-tools (list / tools / call) to greatly reduce context tokens when many plugins are enabled.",
+    "ja": "プラグインメタツール（list / tools / call）のみを公開し、多数のプラグイン利用時のトークン消費を大幅に削減します。",
+    "ko": "플러그인 메타 도구(list / tools / call)만 노출하여 많은 플러그인 사용 시 컨텍스트 토큰을 크게 줄입니다.",
+    "ru": "Раскрывает только мета-инструменты плагинов (list / tools / call), снижая расход токенов при большом числе плагинов."
+  },
+  "仅看例外": {
+    "en": "Exceptions only",
+    "ja": "例外のみ",
+    "ko": "예외만 보기",
+    "ru": "Только исключения"
   },
   "仅结构": {
     "en": "Structure Only",
@@ -1090,6 +1174,12 @@
     "ja": "例: jdbc:mysql://127.0.0.1:3306/db",
     "ko": "예: jdbc:mysql://127.0.0.1:3306/db",
     "ru": "Например: jdbc:mysql://127.0.0.1:3306/db"
+  },
+  "供 AI 客户端访问已保存连接。": {
+    "en": "Let AI clients access your saved connections.",
+    "ja": "AI クライアントから保存済み接続へ安全にアクセスします。",
+    "ko": "AI 클라이언트가 저장된 연결에 안전하게 접근하도록 합니다.",
+    "ru": "Безопасный доступ ИИ-клиентов к сохранённым подключениям."
   },
   "侧边栏分组的执行权限会被组内连接继承；单个连接上的设置优先。": {
     "en": "Group execution policies are inherited by member connections; per-connection settings win.",
@@ -1277,11 +1367,23 @@
     "ko": "exec 채널 프록시 허용",
     "ru": "Разрешить прокси через exec-канал"
   },
+  "允许全部 SQL（含 DDL、TRUNCATE 与无条件写入），建议配合高风险确认使用。": {
+    "en": "Allows all SQL (including DDL, TRUNCATE, and unguarded writes); recommended with high-risk confirmation.",
+    "ja": "すべての SQL（DDL、TRUNCATE、条件なし書き込みを含む）を許可します。高リスク確認との併用を推奨します。",
+    "ko": "모든 SQL(DDL, TRUNCATE, 조건 없는 쓰기 포함)을 허용합니다. 고위험 확인과 함께 사용하는 것이 좋습니다.",
+    "ru": "Разрешает весь SQL (включая DDL, TRUNCATE и безусловную запись); рекомендуется использовать с подтверждением."
+  },
   "允许外部访问": {
     "en": "Allow external access",
     "ja": "外部アクセスを許可",
     "ko": "외부 접근 허용",
     "ru": "Разрешить внешний доступ"
+  },
+  "允许常规 INSERT/UPDATE/DELETE 写入，阻止 DDL、TRUNCATE 及无条件高风险变更。": {
+    "en": "Allows routine INSERT/UPDATE/DELETE writes while blocking DDL, TRUNCATE, and unguarded high-risk changes.",
+    "ja": "通常の INSERT/UPDATE/DELETE 書き込みを許可し、DDL・TRUNCATE・条件なしの高リスク変更をブロックします。",
+    "ko": "일반 INSERT/UPDATE/DELETE 쓰기를 허용하고 DDL, TRUNCATE 및 조건 없는 고위험 변경을 차단합니다.",
+    "ru": "Разрешает обычную запись INSERT/UPDATE/DELETE, блокируя DDL, TRUNCATE и безусловные опасные изменения."
   },
   "允许执行": {
     "en": "Run",
@@ -1385,6 +1487,12 @@
     "ko": "전역 기본값은 설정 → 연결에서 변경할 수 있습니다.",
     "ru": "Глобальное значение по умолчанию меняется в Настройки → Подключения."
   },
+  "全局默认策略": {
+    "en": "Global default policy",
+    "ja": "グローバル既定ポリシー",
+    "ko": "전역 기본 정책",
+    "ru": "Глобальная политика по умолчанию"
+  },
   "全选": {
     "en": "Select all",
     "ja": "すべて選択",
@@ -1427,6 +1535,12 @@
     "ko": "모두 표시",
     "ru": "Показать все"
   },
+  "全部状态": {
+    "en": "All statuses",
+    "ja": "すべて",
+    "ko": "전체 상태",
+    "ru": "Все статусы"
+  },
   "全部表": {
     "en": "All tables",
     "ja": "すべてのテーブル",
@@ -1439,17 +1553,41 @@
     "ko": "모두 건너뛰기",
     "ru": "Пропустить все"
   },
+  "全部连接": {
+    "en": "All connections",
+    "ja": "すべての接続",
+    "ko": "모든 연결",
+    "ru": "Все подключения"
+  },
   "全部页": {
     "en": "All Pages",
     "ja": "すべてのページ",
     "ko": "모든 페이지",
     "ru": "Все страницы"
   },
+  "共 {count} 个匹配工具": {
+    "en": "{count} matching tools",
+    "ja": "{count} 件の一致ツール",
+    "ko": "일치하는 도구 {count}개",
+    "ru": "Найдено инструментов: {count}"
+  },
+  "共 {total} 条记录，显示 {shown} 条。": {
+    "en": "{total} total records, showing {shown}.",
+    "ja": "全 {total} 件、{shown} 件を表示中。",
+    "ko": "총 {total}개 기록 중 {shown}개 표시.",
+    "ru": "Всего записей: {total}, показано: {shown}."
+  },
   "共 {total} 条记录，显示最近 {shown} 条。": {
     "en": "{total} records total, showing the latest {shown}.",
     "ja": "全 {total} 件、最新 {shown} 件を表示。",
     "ko": "총 {total}건 중 최근 {shown}건 표시.",
     "ru": "Всего записей: {total}, показаны последние {shown}."
+  },
+  "共 {total} 条，显示 {shown} 条": {
+    "en": "{shown} of {total} entries",
+    "ja": "全 {total} 件中 {shown} 件を表示",
+    "ko": "전체 {total}개 중 {shown}개 표시",
+    "ru": "Показано {shown} из {total}"
   },
   "共 {} 行": {
     "en": "{} rows total",
@@ -1511,6 +1649,12 @@
     "ko": "탭 닫기",
     "ru": "Закрыть вкладку"
   },
+  "关闭设置并在主窗口新标签页中查看 MCP 调用记录。": {
+    "en": "Close settings and open MCP history in a new main-window tab.",
+    "ja": "設定を閉じて、メインウィンドウの新しいタブで MCP 呼び出し履歴を開きます。",
+    "ko": "설정을 닫고 기본 창의 새 탭에서 MCP 호출 기록을 엽니다.",
+    "ru": "Закрыть настройки и открыть историю вызовов MCP на новой вкладке главного окна."
+  },
   "关闭连通性检查": {
     "en": "Disable connectivity check",
     "ja": "接続チェックを無効化",
@@ -1523,11 +1667,29 @@
     "ko": "호환 모드",
     "ru": "Режим совместимости"
   },
+  "内置": {
+    "en": "Built-in",
+    "ja": "組み込み",
+    "ko": "내장",
+    "ru": "Встроенный"
+  },
   "内置主题": {
     "en": "Built-in Theme",
     "ja": "組み込みテーマ",
     "ko": "기본 제공 테마",
     "ru": "Встроенная тема"
+  },
+  "内置工具": {
+    "en": "Built-in tools",
+    "ja": "組み込みツール",
+    "ko": "내장 도구",
+    "ru": "Встроенные инструменты"
+  },
+  "内置工具授权": {
+    "en": "Built-in tools",
+    "ja": "組み込みツール権限",
+    "ko": "내장 도구 권한",
+    "ru": "Встроенные инструменты"
   },
   "内置驱动": {
     "en": "Built-in driver",
@@ -1871,6 +2033,12 @@
     "ko": "네이티브(PostgreSQL 호환)",
     "ru": "Собственный (совместим с PostgreSQL)"
   },
+  "参数：--mcp-stdio": {
+    "en": "Argument: --mcp-stdio",
+    "ja": "引数: --mcp-stdio",
+    "ko": "인수: --mcp-stdio",
+    "ru": "Аргумент: --mcp-stdio"
+  },
   "双击数据库类型或点击「下一步」继续。": {
     "en": "Double-click a database type or click Next to continue.",
     "ja": "データベースの種類をダブルクリックするか、「次へ」をクリックしてください。",
@@ -1888,6 +2056,12 @@
     "ja": "スターを解除",
     "ko": "별표 해제",
     "ru": "Убрать из избранного"
+  },
+  "只允许查询、浏览结构与元数据检查，阻止一切写入与 DDL。": {
+    "en": "Allows only queries, schema browsing, and metadata inspection; blocks all writes and DDL.",
+    "ja": "クエリ・構造参照・メタデータ検査のみを許可し、書き込みと DDL をすべてブロックします。",
+    "ko": "조회, 구조 탐색 및 메타데이터 검사만 허용하고 모든 쓰기와 DDL을 차단합니다.",
+    "ru": "Разрешает только чтение, просмотр схемы и метаданных; блокирует любую запись и DDL."
   },
   "只读": {
     "en": "Read-only",
@@ -1925,6 +2099,12 @@
     "ko": "설치 가능: {}",
     "ru": "Доступно: {}"
   },
+  "可执行文件": {
+    "en": "Executable",
+    "ja": "実行ファイル",
+    "ko": "실행 파일",
+    "ru": "Исполняемый файл"
+  },
   "可用": {
     "en": "Available",
     "ja": "利用可能",
@@ -1936,6 +2116,18 @@
     "ja": "NULL 可",
     "ko": "Null 허용",
     "ru": "Допускает NULL"
+  },
+  "可见 {visible} / {total} · {rules} 项例外": {
+    "en": "{visible} / {total} visible · {rules} overrides",
+    "ja": "{visible} / {total} 件表示 · {rules} 件の例外",
+    "ko": "{visible} / {total}개 표시 · 예외 {rules}개",
+    "ru": "Видно {visible} / {total} · исключений: {rules}"
+  },
+  "可访问连接": {
+    "en": "Visible connections",
+    "ja": "アクセス可能な接続",
+    "ko": "접근 가능한 연결",
+    "ru": "Доступные подключения"
   },
   "可选": {
     "en": "Optional",
@@ -2123,6 +2315,12 @@
     "ko": "{}에서 기기 코드 {}를 입력하고 인증을 기다리는 중…",
     "ru": "Введите код устройства {} на {} и дождитесь авторизации…"
   },
+  "在上方开启“启用 HTTP 服务”并点击“保存并应用”后即可生成客户端配置。": {
+    "en": "Enable \"Enable HTTP service\" above and click \"Save & Apply\" to generate the client configuration.",
+    "ja": "上で「HTTP サービスを有効化」をオンにし、「保存して適用」をクリックすると設定を生成できます。",
+    "ko": "위에서 \"HTTP 서비스 사용\"을 켜고 \"저장 및 적용\"을 클릭하면 클라이언트 설정이 생성됩니다.",
+    "ru": "Включите «Включить HTTP-сервис» выше и нажмите «Сохранить и применить» для генерации конфигурации."
+  },
   "在侧栏中显示当前连接的用户与权限入口。": {
     "en": "Show the users and privileges entry for this connection in the sidebar.",
     "ja": "サイドバーにこの接続のユーザーと権限の入口を表示します。",
@@ -2218,6 +2416,12 @@
     "ja": "形式を指定してコピー",
     "ko": "형식으로 복사",
     "ru": "Копировать как"
+  },
+  "复制命令路径": {
+    "en": "Copy command path",
+    "ja": "コマンドパスをコピー",
+    "ko": "명령 경로 복사",
+    "ru": "Копировать путь"
   },
   "复制字段名称": {
     "en": "Copy Column Name",
@@ -2393,6 +2597,12 @@
     "ko": "전체 액세스는 DDL, TRUNCATE, 조건 없는 UPDATE/DELETE를 허용합니다. 신뢰할 수 있는 클라이언트에만 사용 설정하세요.",
     "ru": "Полный доступ разрешает DDL, TRUNCATE и UPDATE/DELETE без условий. Включайте только для доверенных клиентов."
   },
+  "完全访问会允许 DDL、TRUNCATE 和无条件 UPDATE/DELETE，请仅对受信任的客户端或开发环境使用。": {
+    "en": "Full access allows DDL, TRUNCATE, and unguarded UPDATE/DELETE. Use only for trusted clients or dev environments.",
+    "ja": "フルアクセスでは DDL・TRUNCATE・条件なし UPDATE/DELETE が許可されます。信頼済みクライアントまたは開発環境でのみ使用してください。",
+    "ko": "전체 액세스는 DDL, TRUNCATE 및 조건 없는 UPDATE/DELETE를 허용합니다. 신뢰할 수 있는 클라이언트나 개발 환경에서만 사용하세요.",
+    "ru": "Полный доступ разрешает DDL, TRUNCATE и безусловные UPDATE/DELETE. Используйте только в доверенных средах."
+  },
   "完全访问会允许这个连接执行 DDL 和高风险写入。": {
     "en": "Full access lets this connection run DDL and high-risk writes.",
     "ja": "完全アクセスでは、この接続で DDL と高リスクの書き込みを実行できます。",
@@ -2416,6 +2626,12 @@
     "ja": "クライアント",
     "ko": "클라이언트",
     "ru": "Клиент"
+  },
+  "客户端快速配置": {
+    "en": "Client quick setup",
+    "ja": "クライアント設定テンプレート",
+    "ko": "클라이언트 빠른 설정",
+    "ru": "Быстрая настройка клиента"
   },
   "客户端按需启动本地 stdio 进程，无需开启 HTTP 服务。": {
     "en": "Clients start a local stdio process on demand; the HTTP service is not needed.",
@@ -2453,6 +2669,18 @@
     "ko": "클라이언트는 로컬 HTTP 엔드포인트로 연결합니다. 서비스는 앱이 실행 중일 때만 사용할 수 있습니다.",
     "ru": "Клиенты подключаются к локальной конечной точке HTTP; служба доступна только при запущенном приложении."
   },
+  "客户端通过本机 HTTP 端点访问；服务仅在桌面应用运行时可用，适合远程或独立客户端。": {
+    "en": "Clients connect via a local HTTP endpoint; available only while the desktop app is running.",
+    "ja": "ローカル HTTP エンドポイント経由で接続します。デスクトップアプリ起動中のみ利用できます。",
+    "ko": "로컬 HTTP 엔드포인트를 통해 연결합니다. 데스크톱 앱이 실행 중일 때만 사용할 수 있습니다.",
+    "ru": "Клиенты подключаются через локальный HTTP-адрес; доступно только пока запущено приложение."
+  },
+  "客户端配置": {
+    "en": "Client configuration",
+    "ja": "クライアント設定",
+    "ko": "클라이언트 설정",
+    "ru": "Конфигурация клиента"
+  },
   "宽度": {
     "en": "Width",
     "ja": "幅",
@@ -2482,6 +2710,18 @@
     "ja": "パスワード / トークン",
     "ko": "비밀번호 / 토큰",
     "ru": "Пароль / токен"
+  },
+  "密码（可选）": {
+    "en": "Password (optional)",
+    "ja": "パスワード（任意）",
+    "ko": "비밀번호(선택 사항)",
+    "ru": "Пароль (необязательно)"
+  },
+  "对象": {
+    "en": "Target",
+    "ja": "対象",
+    "ko": "대상",
+    "ru": "Объект"
   },
   "对象浏览": {
     "en": "Object browsing",
@@ -2549,6 +2789,12 @@
     "ko": "내보내기 실패: {error}",
     "ru": "Не удалось экспортировать: {error}"
   },
+  "将已授权的插件工具直接展开在 tools/list 中，模型可直接调用，适合插件较少的场景。": {
+    "en": "Expands approved plugin tools directly into tools/list for immediate calling when few plugins are enabled.",
+    "ja": "承認済みプラグインツールを tools/list に直接展開します。プラグイン数が少ない場合に適しています。",
+    "ko": "승인된 플러그인 도구를 tools/list에 바로 펼칩니다. 플러그인이 적을 때 적합합니다.",
+    "ru": "Разворачивает одобренные инструменты плагинов прямо в tools/list (подходит при малом числе плагинов)."
+  },
   "将选项卡移动到新窗口": {
     "en": "Move Tab to New Window",
     "ja": "タブを新しいウィンドウに移動",
@@ -2566,6 +2812,12 @@
     "ja": "まだ許可が保存されていません。宣言済みの読み取りツールは既定で読み取り専用として公開されています。",
     "ko": "아직 권한이 저장되지 않았습니다. 선언된 읽기 도구는 기본적으로 읽기 전용으로 노출됩니다.",
     "ru": "Разрешение ещё не сохранено; объявленные инструменты чтения по умолчанию доступны только для чтения."
+  },
+  "尚未勾选数据库，客户端将看不到该连接的库。": {
+    "en": "No databases checked; clients will not see any databases on this connection.",
+    "ja": "データベースが選択されていないため、クライアントからは見えません。",
+    "ko": "선택된 데이터베이스가 없어 클라이언트에 표시되지 않습니다.",
+    "ru": "Базы данных не выбраны; клиент не увидит ни одной базы этого подключения."
   },
   "尚未勾选数据库；MCP 客户端将看不到这个连接的任何数据库。": {
     "en": "No database is selected yet; MCP clients will see none of this connection's databases.",
@@ -2614,6 +2866,18 @@
     "ja": "ワークベンチ",
     "ko": "워크벤치",
     "ru": "Рабочая область"
+  },
+  "工具": {
+    "en": "Tools",
+    "ja": "ツール",
+    "ko": "도구",
+    "ru": "Инструменты"
+  },
+  "工具与插件": {
+    "en": "Tools & Plugins",
+    "ja": "ツールとプラグイン",
+    "ko": "도구 및 플러그인",
+    "ru": "Инструменты и плагины"
   },
   "工具授权": {
     "en": "Tool grants",
@@ -2758,6 +3022,12 @@
     "ja": "有効",
     "ko": "활성화됨",
     "ru": "Включено"
+  },
+  "已启用 {enabled} / {total}": {
+    "en": "{enabled} / {total} enabled",
+    "ja": "{enabled} / {total} 件有効",
+    "ko": "{enabled} / {total}개 활성화됨",
+    "ru": "Включено {enabled} / {total}"
   },
   "已启用 {enabled}/{total} 个工具。关闭「全部工具」后，只放行下方勾选的工具。": {
     "en": "{enabled}/{total} tools enabled. Turn off “All tools” to allow only the checked tools below.",
@@ -2945,11 +3215,23 @@
     "ko": "선택됨: {}",
     "ru": "Выбрано: {}"
   },
+  "已隐藏": {
+    "en": "Hidden",
+    "ja": "非表示",
+    "ko": "숨겨짐",
+    "ru": "Скрыто"
+  },
   "常规": {
     "en": "General",
     "ja": "一般",
     "ko": "일반",
     "ru": "Общие"
+  },
+  "平铺展开": {
+    "en": "Flat",
+    "ja": "フラット展開",
+    "ko": "모두 펼치기",
+    "ru": "Развёрнуто"
   },
   "序号": {
     "en": "Sequence",
@@ -2969,11 +3251,29 @@
     "ko": "애플리케이션",
     "ru": "Приложение"
   },
+  "应用更改": {
+    "en": "Apply changes",
+    "ja": "変更を適用",
+    "ko": "변경 적용",
+    "ru": "Применить"
+  },
+  "应用运行期间提供本机 HTTP 端点，适合远程或独立客户端。": {
+    "en": "Exposes a local HTTP endpoint while the desktop app is open.",
+    "ja": "アプリ起動中にローカル HTTP エンドポイントを提供します。",
+    "ko": "앱이 실행되는 동안 로컬 HTTP 엔드포인트를 제공합니다.",
+    "ru": "Открывает локальную HTTP-точку, пока запущено приложение."
+  },
   "开启后点击“保存并应用”启动本机 HTTP 服务。": {
     "en": "After enabling, click \"Save and Apply\" to start the local HTTP service.",
     "ja": "有効にした後、「保存して適用」をクリックするとローカル HTTP サービスが起動します。",
     "ko": "사용 설정 후 \"저장 및 적용\"을 클릭하면 로컬 HTTP 서비스가 시작됩니다.",
     "ru": "После включения нажмите «Сохранить и применить», чтобы запустить локальный HTTP-сервис."
+  },
+  "开启后，DDL、TRUNCATE 或无 WHERE 的写入在执行前会弹出桌面确认窗口。": {
+    "en": "When enabled, DDL, TRUNCATE, or unguarded writes require desktop confirmation before running.",
+    "ja": "有効にすると、DDL・TRUNCATE・WHERE なしの書き込み実行前に確認ダイアログを表示します。",
+    "ko": "사용 시 DDL, TRUNCATE 또는 WHERE 없는 쓰기 실행 전에 데스크톱 확인 창을 표시합니다.",
+    "ru": "При включении DDL, TRUNCATE и безусловная запись требуют подтверждения в приложении."
   },
   "开启后，授权范围内的高风险 SQL（DDL、无 WHERE 的写入等）会在执行前要求桌面端确认。": {
     "en": "When on, authorized high-risk SQL (DDL, writes without WHERE, …) must be confirmed in the desktop app first.",
@@ -2986,6 +3286,12 @@
     "ja": "有効にすると、設定した秒数以上アイドル状態が続いた場合に接続を切断します。",
     "ko": "사용하면 설정한 초 동안 유휴 상태가 지속될 때 연결이 자동으로 끊깁니다.",
     "ru": "Если включено, подключение отключается после указанного простоя."
+  },
+  "开启本机 HTTP 服务后自动生成配置。": {
+    "en": "Enable the HTTP service below to generate a client config.",
+    "ja": "下の HTTP サービスを有効にすると設定が生成されます。",
+    "ko": "아래에서 HTTP 서비스를 켜면 설정이 자동으로 생성됩니다.",
+    "ru": "Включите HTTP-сервис ниже, чтобы создать конфигурацию."
   },
   "开始导入": {
     "en": "Start import",
@@ -3016,6 +3322,18 @@
     "ja": "現在の列にデータがありません。",
     "ko": "현재 열에 데이터가 없습니다.",
     "ru": "В текущем столбце нет данных."
+  },
+  "当前可见 {visible} / {total} 个连接 · {rules} 项自定义规则": {
+    "en": "Visible: {visible} / {total} connections · {rules} custom rules",
+    "ja": "表示中: {visible} / {total} 接続 · カスタムルール {rules} 件",
+    "ko": "표시됨: {visible} / {total}개 연결 · 사용자 지정 규칙 {rules}개",
+    "ru": "Видимо: {visible} / {total} подключений · правил: {rules}"
+  },
+  "当前数据库": {
+    "en": "This database",
+    "ja": "このデータベース",
+    "ko": "현재 데이터베이스",
+    "ru": "Эта база данных"
   },
   "当前数据库类型暂不支持数据字典": {
     "en": "Data dictionary is not supported for this database type.",
@@ -3118,6 +3436,12 @@
     "ja": "承認待ち",
     "ko": "승인 대기",
     "ru": "Ожидает одобрения"
+  },
+  "待批准 {count}": {
+    "en": "{count} pending",
+    "ja": "承認待ち {count}",
+    "ko": "승인 대기 {count}",
+    "ru": "Ожидает: {count}"
   },
   "必需": {
     "en": "Required",
@@ -3263,6 +3587,12 @@
     "ko": "실행 계획",
     "ru": "План выполнения"
   },
+  "扩展插件工具": {
+    "en": "Plugin tools",
+    "ja": "拡張プラグインツール",
+    "ko": "확장 플러그인 도구",
+    "ru": "Инструменты плагинов"
+  },
   "批准 {count} 个新工具": {
     "en": "Approve {count} new tools",
     "ja": "新しいツール {count} 件を承認",
@@ -3383,6 +3713,12 @@
     "ko": "정렬 규칙",
     "ru": "Сортировка"
   },
+  "接入": {
+    "en": "Connection",
+    "ja": "接続",
+    "ko": "연결",
+    "ru": "Подключение"
+  },
   "接入方式": {
     "en": "Access method",
     "ja": "接続方法",
@@ -3394,6 +3730,12 @@
     "ja": "接続タイプ",
     "ko": "접속 유형",
     "ru": "Тип подключения"
+  },
+  "接入配置": {
+    "en": "Connection Setup",
+    "ja": "接続設定",
+    "ko": "연결 설정",
+    "ru": "Подключение"
   },
   "接受编辑器中的补全。": {
     "en": "Accept the completion in the editor.",
@@ -3473,11 +3815,29 @@
     "ko": "플러그인은 매니페스트에 `external_tools`를 선언한 경우에만 MCP 클라이언트에 도구를 노출할 수 있습니다. 데스크톱 내장 서비스는 플러그인 도구를 바로 펼쳐서 제공합니다.",
     "ru": "Плагин может открыть инструменты MCP-клиентам, только если в его манифесте объявлено `external_tools`. Встроенная служба настольного приложения публикует инструменты плагинов напрямую."
   },
+  "插件只有在清单中声明 external_tools 后，才能把工具开放给 MCP 客户端；可在此控制暴露模式、权限上限和单工具批准。": {
+    "en": "Plugins can expose tools to MCP clients only after declaring external_tools; manage exposure, ceiling, and tool approvals here.",
+    "ja": "プラグインはマニフェストで external_tools を宣言した場合のみ MCP にツールを公開できます。ここで公開範囲と権限を管理します。",
+    "ko": "플러그인은 매니페스트에 external_tools를 선언한 경우에만 MCP 클라이언트에 도구를 공개할 수 있습니다.",
+    "ru": "Плагины могут открывать инструменты MCP-клиентам только при объявлении external_tools; здесь настраиваются доступ и лимиты."
+  },
   "插件工具": {
     "en": "Plugin tools",
     "ja": "プラグインツール",
     "ko": "플러그인 도구",
     "ru": "Инструменты плагинов"
+  },
+  "插件工具暴露方式": {
+    "en": "Plugin tool exposure",
+    "ja": "プラグインツールの公開方式",
+    "ko": "플러그인 도구 노출 방식",
+    "ru": "Режим инструментов плагинов"
+  },
+  "插件工具暴露模式": {
+    "en": "Plugin tool exposure mode",
+    "ja": "プラグインツール公開モード",
+    "ko": "플러그인 도구 노출 모드",
+    "ru": "Режим публикации инструментов плагинов"
   },
   "插件工具的最高执行级别；超过上限的工具不会暴露。": {
     "en": "Highest execution level for the plugin's tools; tools above the ceiling are not exposed.",
@@ -3526,6 +3886,12 @@
     "ja": "挿入",
     "ko": "삽입",
     "ru": "Вставить"
+  },
+  "搜索分组或连接…": {
+    "en": "Search groups or connections…",
+    "ja": "グループや接続を検索…",
+    "ko": "그룹 또는 연결 검색…",
+    "ru": "Поиск групп или подключений…"
   },
   "搜索工具…": {
     "en": "Search tools…",
@@ -3605,6 +3971,12 @@
     "ko": "즐겨찾기는 아직 지원되지 않습니다.",
     "ru": "Избранное пока недоступно."
   },
+  "收起配置": {
+    "en": "Hide config",
+    "ja": "設定を隠す",
+    "ko": "설정 접기",
+    "ru": "Скрыть конфигурацию"
+  },
   "放弃": {
     "en": "Discard",
     "ja": "破棄",
@@ -3616,6 +3988,12 @@
     "ja": "変更を破棄",
     "ko": "변경 사항 버리기",
     "ru": "Отменить изменения"
+  },
+  "放弃更改": {
+    "en": "Discard",
+    "ja": "変更を破棄",
+    "ko": "변경 취소",
+    "ru": "Отменить"
   },
   "放弃未保存的连接？": {
     "en": "Discard unsaved connection?",
@@ -3941,6 +4319,12 @@
     "ko": "시계열 데이터베이스",
     "ru": "Временные ряды"
   },
+  "时间": {
+    "en": "Time",
+    "ja": "時刻",
+    "ko": "시간",
+    "ru": "Время"
+  },
   "明文密码认证": {
     "en": "Cleartext password authentication",
     "ja": "平文パスワード認証",
@@ -3970,6 +4354,12 @@
     "ja": "フィルターと並べ替えの表示/非表示",
     "ko": "필터 및 정렬 표시/숨기기",
     "ru": "Показать/скрыть фильтры и сортировку"
+  },
+  "显示令牌": {
+    "en": "Show token",
+    "ja": "トークンを表示",
+    "ko": "토큰 표시",
+    "ru": "Показать токен"
   },
   "显示原生作业": {
     "en": "Show native jobs",
@@ -4048,6 +4438,18 @@
     "ja": "DDL はありません",
     "ko": "DDL 없음",
     "ru": "Нет DDL"
+  },
+  "暂无 MCP 调用记录。": {
+    "en": "No MCP activity recorded yet.",
+    "ja": "MCP の呼び出し履歴はまだありません。",
+    "ko": "아직 MCP 호출 기록이 없습니다.",
+    "ru": "История вызовов MCP пока пуста."
+  },
+  "暂无声明 MCP 工具的插件。": {
+    "en": "No plugins declare MCP external tools.",
+    "ja": "MCP ツールを宣言したプラグインはありません。",
+    "ko": "MCP 도구를 선언한 플러그인이 없습니다.",
+    "ru": "Нет плагинов с объявленными MCP-инструментами."
   },
   "暂无备注。": {
     "en": "No notes yet.",
@@ -4151,6 +4553,12 @@
     "ko": "저장되지 않은 변경 사항",
     "ru": "Несохранённые изменения"
   },
+  "有未保存的权限或工具更改": {
+    "en": "Unsaved permission or tool changes",
+    "ja": "未保存の権限またはツール変更があります",
+    "ko": "저장되지 않은 권한 또는 도구 변경 사항이 있습니다",
+    "ru": "Есть несохранённые изменения прав или инструментов"
+  },
   "服务": {
     "en": "Services",
     "ja": "サービス",
@@ -4253,11 +4661,29 @@
     "ko": "로컬 stdio",
     "ru": "Локальный stdio"
   },
+  "本地 stdio 可用": {
+    "en": "Local stdio ready",
+    "ja": "ローカル stdio 利用可能",
+    "ko": "로컬 stdio 사용 가능",
+    "ru": "Локальный stdio готов"
+  },
+  "本地 stdio（推荐）": {
+    "en": "Local stdio (Recommended)",
+    "ja": "ローカル stdio（推奨）",
+    "ko": "로컬 stdio(권장)",
+    "ru": "Локальный stdio (рекомендуется)"
+  },
   "本地端口": {
     "en": "Local port",
     "ja": "ローカルポート",
     "ko": "로컬 포트",
     "ru": "Локальный порт"
+  },
+  "本机 HTTP 服务": {
+    "en": "Local HTTP service",
+    "ja": "ローカル HTTP サービス",
+    "ko": "로컬 HTTP 서비스",
+    "ru": "Локальный HTTP-сервис"
   },
   "权限": {
     "en": "Privilege",
@@ -4277,6 +4703,12 @@
     "ko": "권한 및 보호",
     "ru": "Права и защита"
   },
+  "权限已保存": {
+    "en": "Permissions saved",
+    "ja": "権限を保存しました",
+    "ko": "권한 저장됨",
+    "ru": "Права сохранены"
+  },
   "权限管理": {
     "en": "Permissions",
     "ja": "権限管理",
@@ -4295,6 +4727,12 @@
     "ko": "권한 편집",
     "ru": "Изменить права"
   },
+  "权限配置已同步": {
+    "en": "Permissions synced",
+    "ja": "権限設定が同期されました",
+    "ko": "권한 설정이 동기화되었습니다",
+    "ru": "Права синхронизированы"
+  },
   "来源": {
     "en": "Source",
     "ja": "ソース",
@@ -4306,6 +4744,18 @@
     "ja": "ソースフィールド",
     "ko": "원본 필드",
     "ru": "Исходное поле"
+  },
+  "来自全局": {
+    "en": "From global",
+    "ja": "グローバル継承",
+    "ko": "전역에서 상속",
+    "ru": "От глобальных"
+  },
+  "来自分组 {name}": {
+    "en": "From group {name}",
+    "ja": "グループ {name} 継承",
+    "ko": "그룹 {name}에서 상속",
+    "ru": "От группы {name}"
   },
   "查找内容": {
     "en": "Search For",
@@ -4324,6 +4774,24 @@
     "ja": "テーマのドキュメント",
     "ko": "테마 문서",
     "ru": "Документация по темам"
+  },
+  "查看记录": {
+    "en": "History",
+    "ja": "履歴を表示",
+    "ko": "기록 보기",
+    "ru": "История"
+  },
+  "查看调用记录": {
+    "en": "Open History",
+    "ja": "履歴を開く",
+    "ko": "호출 기록 보기",
+    "ru": "Открыть историю"
+  },
+  "查看配置": {
+    "en": "View config",
+    "ja": "設定を表示",
+    "ko": "설정 보기",
+    "ru": "Показать конфигурацию"
   },
   "查询": {
     "en": "Queries",
@@ -4385,6 +4853,12 @@
     "ko": "쿼리 시간 초과(초)",
     "ru": "Тайм-аут запроса (с)"
   },
+  "标准 MCP 客户端配置片段": {
+    "en": "Standard MCP client configuration snippet",
+    "ja": "標準 MCP クライアント設定スニペット",
+    "ko": "표준 MCP 클라이언트 설정 조각",
+    "ru": "Стандартный фрагмент конфигурации MCP"
+  },
   "标记为生产环境，执行危险操作前额外确认。": {
     "en": "Mark as production and require extra confirmation before dangerous operations.",
     "ja": "本番環境としてマークし、危険な操作の前に追加確認を求めます。",
@@ -4408,6 +4882,12 @@
     "ja": "macOS の外観に合わせてダーク/ライトを選びます。",
     "ko": "macOS 모양에 따라 다크/라이트를 선택합니다.",
     "ru": "Следовать оформлению macOS: тёмное или светлое."
+  },
+  "根据已启用插件数量与环境配置自动选择平铺或按需加载。": {
+    "en": "Automatically selects flat or lazy loading based on enabled plugins and environment settings.",
+    "ja": "有効なプラグイン数と環境設定に応じてフラット展開または遅延読み込みを自動選択します。",
+    "ko": "활성화된 플러그인 수와 환경 설정에 따라 모두 펼치기 또는 지연 로드를 자동 선택합니다.",
+    "ru": "Автоматически выбирает развёрнутую или отложенную загрузку по числу плагинов и настройкам."
   },
   "格式": {
     "en": "Format",
@@ -4643,6 +5123,12 @@
     "ko": "일치하는 테마가 없습니다",
     "ru": "Подходящих тем нет"
   },
+  "没有匹配的分组或连接规则。": {
+    "en": "No matching groups or connections.",
+    "ja": "一致するグループまたは接続がありません。",
+    "ko": "일치하는 그룹 또는 연결이 없습니다.",
+    "ru": "Нет подходящих групп или подключений."
+  },
   "没有匹配的工具。": {
     "en": "No matching tools.",
     "ja": "一致するツールはありません。",
@@ -4781,6 +5267,12 @@
     "ko": "레코드 추가",
     "ru": "Добавить запись"
   },
+  "清理": {
+    "en": "Clean up",
+    "ja": "整理",
+    "ko": "정리",
+    "ru": "Очистить"
+  },
   "清空": {
     "en": "Clear",
     "ja": "クリア",
@@ -4840,6 +5332,18 @@
     "ja": "行をクリックしてショートカットを変更",
     "ko": "행을 클릭해 단축키 변경",
     "ru": "Нажмите на строку, чтобы изменить сочетание"
+  },
+  "点击一行查看详情": {
+    "en": "Click a row to inspect details",
+    "ja": "行をクリックして詳細を表示",
+    "ko": "행을 클릭해 세부 정보 보기",
+    "ru": "Нажмите на строку для просмотра деталей"
+  },
+  "点击右侧“读取数据库”以选择允许访问的数据库；未选任何数据库时对客户端不可见。": {
+    "en": "Click \"Load databases\" on the right to pick allowed databases; none are visible until selected.",
+    "ja": "右側の「データベースを読み込む」を押して許可するデータベースを選択してください。",
+    "ko": "오른쪽의 \"데이터베이스 불러오기\"를 클릭하여 허용할 데이터베이스를 선택하세요.",
+    "ru": "Нажмите «Загрузить базы» справа, чтобы выбрать доступные базы данных."
   },
   "点击这里，然后按下新的快捷键": {
     "en": "Click here, then press the new shortcut",
@@ -4966,6 +5470,18 @@
     "ja": "ユーザー名は変更されていません",
     "ko": "사용자 이름이 변경되지 않았습니다",
     "ru": "Имя пользователя не изменилось"
+  },
+  "用户名（可选）": {
+    "en": "Username (optional)",
+    "ja": "ユーザー名（任意）",
+    "ko": "사용자 이름(선택 사항)",
+    "ru": "Пользователь (необязательно)"
+  },
+  "由客户端按需启动，无需保持应用运行。": {
+    "en": "Launched on demand by the AI client; app does not need to stay open.",
+    "ja": "AI クライアントからオンデマンドで起動され、アプリ常駐は不要です。",
+    "ko": "AI 클라이언트가 필요할 때 실행하므로 앱을 켜 둘 필요가 없습니다.",
+    "ru": "Запускается клиентом по требованию; приложение не обязательно держать открытым."
   },
   "界面": {
     "en": "Interface",
@@ -5177,6 +5693,12 @@
     "ko": "개인 키 경로",
     "ru": "Путь к закрытому ключу"
   },
+  "租户": {
+    "en": "Tenant",
+    "ja": "テナント",
+    "ko": "테넌트",
+    "ru": "Тенант"
+  },
   "移入「{}」": {
     "en": "Move into \"{}\"",
     "ja": "「{}」に移動",
@@ -5315,6 +5837,18 @@
     "ko": "열 및 값 필터...",
     "ru": "Фильтровать столбцы и значения..."
   },
+  "筛选工具、连接或错误…": {
+    "en": "Filter tool, connection, or error…",
+    "ja": "ツール・接続・エラーで絞り込み…",
+    "ko": "도구, 연결 또는 오류 필터…",
+    "ru": "Фильтр по инструменту, подключению или ошибке…"
+  },
+  "筛选工具、连接或错误信息…": {
+    "en": "Filter tools, connections, or errors…",
+    "ja": "ツール・接続・エラーで絞り込み…",
+    "ko": "도구, 연결 또는 오류 필터링…",
+    "ru": "Фильтр инструментов, подключений или ошибок…"
+  },
   "筛选操作名称…": {
     "en": "Filter actions…",
     "ja": "操作を絞り込む…",
@@ -5381,6 +5915,12 @@
     "ko": ".vscode/mcp.json에 붙여넣기",
     "ru": "Вставьте в .vscode/mcp.json"
   },
+  "粘贴到 Antigravity 的 MCP 配置文件": {
+    "en": "Paste into Antigravity MCP config file",
+    "ja": "Antigravity の MCP 設定ファイルに貼り付け",
+    "ko": "Antigravity MCP 설정 파일에 붙여넣기",
+    "ru": "Вставьте в файл конфигурации MCP Antigravity"
+  },
   "粘贴到 Code CLI 的 MCP 配置": {
     "en": "Paste into Code CLI's MCP configuration",
     "ja": "Code CLI の MCP 設定に貼り付け",
@@ -5405,6 +5945,12 @@
     "ko": "ZCode의 MCP 구성에 붙여넣기",
     "ru": "Вставьте в конфигурацию MCP ZCode"
   },
+  "粘贴到 opencode.json 的 mcp 节点": {
+    "en": "Paste into the mcp section of opencode.json",
+    "ja": "opencode.json の mcp セクションに貼り付け",
+    "ko": "opencode.json의 mcp 항목에 붙여넣기",
+    "ru": "Вставьте в раздел mcp файла opencode.json"
+  },
   "粘贴到 ~/.claude.json 或项目根目录的 .mcp.json": {
     "en": "Paste into ~/.claude.json or .mcp.json in the project root",
     "ja": "~/.claude.json またはプロジェクトルートの .mcp.json に貼り付け",
@@ -5416,6 +5962,12 @@
     "ja": "~/.codeium/windsurf/mcp_config.json に貼り付け",
     "ko": "~/.codeium/windsurf/mcp_config.json에 붙여넣기",
     "ru": "Вставьте в ~/.codeium/windsurf/mcp_config.json"
+  },
+  "粘贴到 ~/.codex/config.toml": {
+    "en": "Paste into ~/.codex/config.toml",
+    "ja": "~/.codex/config.toml に貼り付け",
+    "ko": "~/.codex/config.toml에 붙여넣기",
+    "ru": "Вставьте в ~/.codex/config.toml"
   },
   "粘贴到 ~/.cursor/mcp.json": {
     "en": "Paste into ~/.cursor/mcp.json",
@@ -5489,6 +6041,18 @@
     "ko": "그룹 이름을 \"{name}\"(으)로 변경했습니다",
     "ru": "Группа переименована в «{name}»"
   },
+  "绑定 0.0.0.0 或 :: 等非回环地址时，需开启远程访问并配置白名单。": {
+    "en": "Binding non-loopback addresses like 0.0.0.0 or :: requires enabling remote access and allowlists.",
+    "ja": "0.0.0.0 や :: などの非ループバックアドレスをバインドするにはリモートアクセスと許可リストが必要です。",
+    "ko": "0.0.0.0 또는 :: 같은 비루프백 주소를 바인딩하려면 원격 액세스와 허용 목록이 필요합니다.",
+    "ru": "Привязка к 0.0.0.0 или :: требует включения удалённого доступа и списков разрешений."
+  },
+  "绑定非回环地址时，需填写下方白名单。": {
+    "en": "Required when binding a non-loopback address.",
+    "ja": "非ループバックアドレスへバインドする場合は下の許可リストが必要です。",
+    "ko": "비루프백 주소를 바인딩할 때는 아래 허용 목록이 필요합니다.",
+    "ru": "Требуется при привязке не к loopback-адресу."
+  },
   "结构": {
     "en": "Structure",
     "ja": "構造",
@@ -5512,6 +6076,24 @@
     "ja": "結果",
     "ko": "결과",
     "ru": "Результат"
+  },
+  "继承上级": {
+    "en": "Inherit",
+    "ja": "上位を継承",
+    "ko": "상위 상속",
+    "ru": "Наследовать"
+  },
+  "继承规则：数据库 > 连接 > 分组 > 全局。": {
+    "en": "Precedence: database > connection > group > global.",
+    "ja": "優先順位: データベース > 接続 > グループ > グローバル。",
+    "ko": "적용 우선순위: 데이터베이스 > 연결 > 그룹 > 전역.",
+    "ru": "Приоритет: база данных > подключение > группа > глобальные."
+  },
+  "继承规则：数据库 > 连接 > 分组 > 全局；下方资源树可对单个分组、连接或数据库单独放宽或收紧。": {
+    "en": "Precedence: database > connection > group > global. Relax or restrict individual items in the tree below.",
+    "ja": "優先順位: データベース > 接続 > グループ > グローバル。下のツリーで個別に調整できます。",
+    "ko": "우선순위: 데이터베이스 > 연결 > 그룹 > 전역. 아래 트리에서 항목별로 완화하거나 제한할 수 있습니다.",
+    "ru": "Приоритет: база > подключение > группа > глобально. Настройте отдельные узлы в дереве ниже."
   },
   "继续编辑": {
     "en": "Keep editing",
@@ -5674,6 +6256,24 @@
     "ja": "カスタムアドレス",
     "ko": "사용자 지정 주소",
     "ru": "Свой адрес"
+  },
+  "自定义模式下尚未勾选任何分组或连接，MCP 客户端将看不到任何连接。": {
+    "en": "No groups or connections are selected in custom scope; MCP clients will see no connections.",
+    "ja": "カスタム範囲でグループや接続が選択されていないため、MCP クライアントには何も表示されません。",
+    "ko": "사용자 지정 범위에서 그룹이나 연결을 선택하지 않아 MCP 클라이언트에 연결이 표시되지 않습니다.",
+    "ru": "В настраиваемой области ничего не выбрано; MCP-клиенты не увидят ни одного подключения."
+  },
+  "自定义模式下未勾选连接，客户端将看不到任何连接。": {
+    "en": "No connections selected in custom mode; clients will see nothing.",
+    "ja": "カスタム範囲で接続が選択されていないため、クライアントから接続は見えません。",
+    "ko": "사용자 지정 범위에서 선택한 연결이 없어 클라이언트에 표시되지 않습니다.",
+    "ru": "В выборочном режиме не выбрано ни одного подключения."
+  },
+  "自定义范围": {
+    "en": "Custom scope",
+    "ja": "カスタム範囲",
+    "ko": "사용자 지정 범위",
+    "ru": "Выборочно"
   },
   "自定义颜色": {
     "en": "Custom Color",
@@ -5885,6 +6485,12 @@
     "ko": "인증 메커니즘",
     "ru": "Механизм аутентификации"
   },
+  "让 AI 客户端通过 MCP 安全访问已保存的连接。支持按需拉起本地 stdio 进程，或启用本机 HTTP 服务。": {
+    "en": "Let AI clients safely access saved connections via MCP using on-demand local stdio or the local HTTP service.",
+    "ja": "AI クライアントが MCP 経由で保存済み接続へ安全にアクセスできるようにします（ローカル stdio または HTTP）。",
+    "ko": "AI 클라이언트가 MCP를 통해 저장된 연결에 안전하게 액세스할 수 있도록 합니다(로컬 stdio 또는 HTTP).",
+    "ru": "Позволяет ИИ-клиентам безопасно обращаться к сохранённым подключениям по MCP через stdio или локальный HTTP."
+  },
   "让 AI 客户端通过 MCP 访问已保存的连接。可直接提供本地 stdio 进程或本机 HTTP 服务。": {
     "en": "Let AI clients reach saved connections over MCP, either as a local stdio process or a local HTTP service.",
     "ja": "AI クライアントが MCP 経由で保存済みの接続にアクセスできます。ローカル stdio プロセスまたはローカル HTTP サービスを提供します。",
@@ -6010,6 +6616,18 @@
     "ja": "このデータベース内のすべてのテーブルとデータが完全に削除されます。",
     "ko": "이 데이터베이스의 모든 테이블과 데이터가 영구적으로 삭제됩니다.",
     "ru": "Все таблицы и данные в этой базе будут удалены безвозвратно."
+  },
+  "该连接当前有效权限为完全访问，将允许执行 DDL 与高风险写入。": {
+    "en": "Effective access for this connection is Full; DDL and high-risk writes are allowed.",
+    "ja": "この接続の実効権限はフルアクセスです。DDL と高リスク書き込みが許可されます。",
+    "ko": "이 연결의 유효 권한이 전체 액세스이므로 DDL 및 고위험 쓰기가 허용됩니다.",
+    "ru": "Эффективный уровень этого подключения — полный доступ; DDL и опасная запись разрешены."
+  },
+  "详情": {
+    "en": "Details",
+    "ja": "詳細",
+    "ko": "세부 정보",
+    "ru": "Подробности"
   },
   "语言": {
     "en": "Languages",
@@ -6161,6 +6779,12 @@
     "ko": "사용자 이름을 입력하세요",
     "ru": "Укажите имя пользователя"
   },
+  "请填写管理接口地址": {
+    "en": "Please enter the admin URL",
+    "ja": "管理 URL を入力してください",
+    "ko": "관리 URL을 입력하세요",
+    "ru": "Укажите URL админ-интерфейса"
+  },
   "请填写角色名": {
     "en": "Enter a role name",
     "ja": "ロール名を入力してください",
@@ -6227,6 +6851,12 @@
     "ko": "읽기 실패",
     "ru": "Ошибка чтения"
   },
+  "读取数据库": {
+    "en": "Load databases",
+    "ja": "データベースを読み込む",
+    "ko": "데이터베이스 불러오기",
+    "ru": "Загрузить базы"
+  },
   "调整列宽以适应内容": {
     "en": "Fit Column Width to Contents",
     "ja": "内容に合わせて列幅を調整",
@@ -6263,6 +6893,12 @@
     "ko": "호출 확인",
     "ru": "Подтверждение вызовов"
   },
+  "调用记录": {
+    "en": "Call History",
+    "ja": "呼び出し履歴",
+    "ko": "호출 기록",
+    "ru": "История вызовов"
+  },
   "账号密码": {
     "en": "Username and password",
     "ja": "ユーザー名とパスワード",
@@ -6287,11 +6923,23 @@
     "ko": "보관 개수를 초과한 MCP 호출 기록은 서비스 시작 시 또는 수동 정리 시 삭제됩니다.",
     "ru": "Записи вызовов MCP сверх лимита удаляются при запуске службы или ручной очистке."
   },
+  "超出保留条数的记录会在服务启动或手动清理时删除。": {
+    "en": "Older entries beyond this limit are removed on startup or cleanup.",
+    "ja": "この上限を超えた古い履歴は起動時または整理時に削除されます。",
+    "ko": "이 한도를 초과한 이전 기록은 시작 시 또는 정리 시 삭제됩니다.",
+    "ru": "Записи сверх лимита удаляются при запуске или очистке."
+  },
   "超时": {
     "en": "Timeouts",
     "ja": "タイムアウト",
     "ko": "시간 초과",
     "ru": "Тайм-ауты"
+  },
+  "超过上限的插件工具不会暴露。": {
+    "en": "Tools above this level are never exposed.",
+    "ja": "この上限を超えるツールは公開されません。",
+    "ko": "이 상한을 넘는 도구는 노출되지 않습니다.",
+    "ru": "Инструменты выше этого уровня не публикуются."
   },
   "跟随": {
     "en": "Follow",
@@ -6335,6 +6983,12 @@
     "ko": "경로는 비워 둘 수 없습니다",
     "ru": "Путь не может быть пустым"
   },
+  "路径前缀": {
+    "en": "Base path",
+    "ja": "ベースパス",
+    "ko": "기본 경로",
+    "ru": "Префикс пути"
+  },
   "跳过 TLS 证书校验": {
     "en": "Skip TLS certificate verification",
     "ja": "TLS証明書の検証をスキップ",
@@ -6376,6 +7030,12 @@
     "ja": "更新",
     "ko": "교체",
     "ru": "Обновить"
+  },
+  "轮换…": {
+    "en": "Rotate…",
+    "ja": "ローテーション…",
+    "ko": "재발급…",
+    "ru": "Сменить…"
   },
   "轮换令牌": {
     "en": "Rotate Token",
@@ -6424,6 +7084,12 @@
     "ja": "作成するデータベース名を入力します。",
     "ko": "생성할 데이터베이스 이름을 입력하세요.",
     "ru": "Введите имя создаваемой базы данных."
+  },
+  "达梦选项": {
+    "en": "Dameng options",
+    "ja": "Dameng オプション",
+    "ko": "Dameng 옵션",
+    "ru": "Параметры Dameng"
   },
   "运行": {
     "en": "Run",
@@ -6593,6 +7259,12 @@
     "ko": "연결 매개변수",
     "ru": "Параметры подключения"
   },
+  "连接可见范围": {
+    "en": "Connection visibility",
+    "ja": "接続の公開範囲",
+    "ko": "연결 표시 범위",
+    "ru": "Видимость подключений"
+  },
   "连接名称": {
     "en": "Connection name",
     "ja": "接続名",
@@ -6634,6 +7306,12 @@
     "ja": "接続に成功しました。",
     "ko": "연결 성공.",
     "ru": "Подключение успешно."
+  },
+  "连接或分组名称…": {
+    "en": "Connection or group name…",
+    "ja": "接続名またはグループ名…",
+    "ko": "연결 또는 그룹 이름…",
+    "ru": "Имя подключения или группы…"
   },
   "连接方式": {
     "en": "Connection method",
@@ -6863,6 +7541,12 @@
     "ko": "일반",
     "ru": "Общее"
   },
+  "通用配置": {
+    "en": "Generic",
+    "ja": "汎用",
+    "ko": "일반 설정",
+    "ru": "Общий"
+  },
   "通过配置文件打开表": {
     "en": "Open Table via Profile",
     "ja": "プロファイルでテーブルを開く",
@@ -6947,6 +7631,12 @@
     "ko": "다른 파일 선택",
     "ru": "Выбрать другой файл"
   },
+  "重置": {
+    "en": "Reset",
+    "ja": "リセット",
+    "ko": "재설정",
+    "ru": "Сбросить"
+  },
   "重试": {
     "en": "Retry",
     "ja": "再試行",
@@ -7007,17 +7697,47 @@
     "ko": "내림차순",
     "ru": "По убыванию"
   },
+  "限 {count} 库": {
+    "en": "{count} DBs",
+    "ja": "{count} DB",
+    "ko": "DB {count}개",
+    "ru": "БД: {count}"
+  },
+  "限制该连接允许 MCP 访问的数据库列表。": {
+    "en": "Restrict which databases on this connection MCP clients can access.",
+    "ja": "この接続で MCP クライアントがアクセスできるデータベースを制限します。",
+    "ko": "이 연결에서 MCP 클라이언트가 액세스할 수 있는 데이터베이스를 제한합니다.",
+    "ru": "Ограничить список баз данных этого подключения для MCP."
+  },
   "限制这个连接能看到的数据库。": {
     "en": "Limits which databases this connection exposes.",
     "ja": "この接続で表示するデータベースを制限します。",
     "ko": "이 연결에서 볼 수 있는 데이터베이스를 제한합니다.",
     "ru": "Ограничивает базы, видимые через это подключение."
   },
+  "随分组": {
+    "en": "By group",
+    "ja": "グループに従う",
+    "ko": "그룹 포함",
+    "ru": "По группе"
+  },
+  "随分组可见": {
+    "en": "Visible via group",
+    "ja": "グループ経由で公開",
+    "ko": "그룹을 통해 표시됨",
+    "ru": "Через группу"
+  },
   "随机": {
     "en": "Random",
     "ja": "ランダム",
     "ko": "무작위",
     "ru": "Случайно"
+  },
+  "隐藏令牌": {
+    "en": "Hide token",
+    "ja": "トークンを隠す",
+    "ko": "토큰 숨기기",
+    "ru": "Скрыть токен"
   },
   "隐藏列": {
     "en": "Hide Column",
@@ -7151,11 +7871,29 @@
     "ko": "고급",
     "ru": "Дополнительно"
   },
+  "高风险操作确认": {
+    "en": "Confirm high-risk operations",
+    "ja": "高リスク操作の確認",
+    "ko": "고위험 작업 확인",
+    "ru": "Подтверждение опасных операций"
+  },
+  "高风险操作需要桌面确认": {
+    "en": "Confirm high-risk operations in desktop app",
+    "ja": "高リスク操作時にデスクトップで確認する",
+    "ko": "고위험 작업 시 데스크톱 앱에서 확인",
+    "ru": "Подтверждать опасные операции в приложении"
+  },
   "高风险操作需要确认": {
     "en": "Confirm high-risk operations",
     "ja": "高リスク操作を確認",
     "ko": "고위험 작업 확인",
     "ru": "Подтверждать рискованные операции"
+  },
+  "高风险确认": {
+    "en": "High-risk confirmation",
+    "ja": "高リスク確認",
+    "ko": "고위험 확인",
+    "ru": "Подтверждение риска"
   },
   "黄": {
     "en": "Yellow",
@@ -7175,6 +7913,12 @@
     "ko": "기본 스키마",
     "ru": "Схема по умолчанию"
   },
+  "默认仅监听本机回环地址。": {
+    "en": "Listens on localhost only by default.",
+    "ja": "既定ではループバックアドレスのみ待ち受けます。",
+    "ko": "기본적으로 로컬 루프백 주소에서만 수신합니다.",
+    "ru": "По умолчанию слушает только локальный адрес."
+  },
   "默认值": {
     "en": "Default",
     "ja": "既定値",
@@ -7193,11 +7937,23 @@
     "ko": "기본적으로 로컬 연결만 허용됩니다. 0.0.0.0 또는 ::를 사용하려면 원격 액세스를 켜야 합니다.",
     "ru": "По умолчанию принимаются только локальные подключения; для 0.0.0.0 или :: включите удалённый доступ."
   },
+  "默认只监听本机回环地址；修改配置或开关后点击“保存并应用”生效。": {
+    "en": "Listens only on loopback by default; click \"Save & Apply\" after changing settings or toggling.",
+    "ja": "既定ではループバックのみを待機します。変更後は「保存して適用」をクリックしてください。",
+    "ko": "기본적으로 루프백만 수신합니다. 변경 후 \"저장 및 적용\"을 클릭해 적용하세요.",
+    "ru": "По умолчанию слушает только loopback; нажмите «Сохранить и применить» после изменений."
+  },
   "默认数据库": {
     "en": "default database",
     "ja": "既定のデータベース",
     "ko": "기본 데이터베이스",
     "ru": "база данных по умолчанию"
+  },
+  "默认访问级别": {
+    "en": "Default access level",
+    "ja": "既定のアクセスレベル",
+    "ko": "기본 접근 수준",
+    "ru": "Уровень доступа по умолчанию"
   },
   "默认配置": {
     "en": "Default Profile",

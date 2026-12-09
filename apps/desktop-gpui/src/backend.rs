@@ -24,7 +24,7 @@ use omdb_core::storage::{McpGlobalPolicyState, McpHttpServerSettings, Storage};
 pub(crate) const API: &str = "local://omdb";
 /// Version advertised to the agent/driver manager; it follows the omdb core
 /// release this desktop links, not the GPUI app version.
-const OMDB_CORE_VERSION: &str = "0.6.63";
+const OMDB_CORE_VERSION: &str = "0.6.78";
 
 pub(crate) struct LocalBackend {
     runtime: tokio::runtime::Runtime,

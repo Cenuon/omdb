@@ -170,6 +170,8 @@ mod tests {
         assert!(error.contains("en"), "the error must list the valid locales, got: {error}");
     }
 
+    /// The committed bundle must match the sources it was built from.
+    ///
     /// `EXPORT_JS` is interpolated into `<script>{EXPORT_JS}</script>` raw —
     /// unlike the base64 payload, nothing escapes it. That is safe against a
     /// literal `</script>` (asserted above), but the HTML tokenizer has two

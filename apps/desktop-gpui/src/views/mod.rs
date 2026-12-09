@@ -8,6 +8,7 @@ pub(crate) mod database_menu;
 pub(crate) mod editor;
 pub(crate) mod import_wizard;
 pub(crate) mod keymap;
+pub(crate) mod mcp_history;
 pub(crate) mod overlays;
 pub(crate) mod props;
 mod query;

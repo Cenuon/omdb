@@ -358,7 +358,7 @@ fn encode_row(values: &[Option<String>], types: &[ScalarType]) -> Vec<u8> {
 fn digest(mut rows: Vec<Vec<u8>>, types: &[ScalarType], include_dimensions: bool) -> String {
     rows.sort();
     let mut hasher = Sha256::new();
-    hasher.update(b"Omdb-TYPE-SCALAR-MULTISET-v1");
+    hasher.update(b"OMDB-TYPE-SCALAR-MULTISET-v1");
     for ty in types {
         let tag = if include_dimensions { ty.sql() } else { ty.family().into() };
         hasher.update((tag.len() as u64).to_be_bytes());

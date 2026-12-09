@@ -1,6 +1,6 @@
 [package]
 name = "omdb"
-version = "0.1.9"
+version = "0.1.10"
 edition = "2021"
 rust-version = "1.100"
 description = "Omdb (Oh My Database) desktop app, Rust + GPUI"
@@ -23,10 +23,10 @@ gpui-pre-apple = { path = "vendor/gpui-pre-apple" }
 dirs-sys = { path = "../../vendor/dirs-sys" }
 pageant = { path = "../../vendor/pageant" }
 rumqttc = { path = "../../vendor/rumqttc" }
-tokio-postgres = { git = "https://github.com/t8y2/tokio-postgres-gaussdb.git", rev = "ac8ad476de59093d33ab9f294531c956e0c6a724" }
-postgres-types = { git = "https://github.com/t8y2/tokio-postgres-gaussdb.git", rev = "ac8ad476de59093d33ab9f294531c956e0c6a724" }
-postgres-protocol = { git = "https://github.com/t8y2/tokio-postgres-gaussdb.git", rev = "ac8ad476de59093d33ab9f294531c956e0c6a724" }
-mysql_async = { git = "https://github.com/zipg/mysql_async.git", rev = "4a9e60a62f5a48e35ef9ccc9fc8277d5012b19dd" }
+tokio-postgres = { git = "https://github.com/t8y2/tokio-postgres-gaussdb.git", rev = "5aee0b0e8d211057fca72932e612efdf5aa2c125" }
+postgres-types = { git = "https://github.com/t8y2/tokio-postgres-gaussdb.git", rev = "5aee0b0e8d211057fca72932e612efdf5aa2c125" }
+postgres-protocol = { git = "https://github.com/t8y2/tokio-postgres-gaussdb.git", rev = "5aee0b0e8d211057fca72932e612efdf5aa2c125" }
+mysql_async = { git = "https://github.com/t8y2/mysql_async.git", rev = "4cd84d86bb86b060320ce3459561e8093e4422fa" }
 tiberius = { path = "../../vendor/tiberius" }
 
 [profile.dev.package."*"]

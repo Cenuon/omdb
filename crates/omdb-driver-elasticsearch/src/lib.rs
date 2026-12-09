@@ -1098,8 +1098,8 @@ async fn send_es_sql_request(
     Ok(retried)
 }
 
-/// Close a previously returned ES cursor. Supports Omdb-wrapped paged cursors,
-/// Omdb-wrapped SQL cursors, and raw ES SQL cursors.
+/// Close a previously returned ES cursor. Supports OMDB-wrapped paged cursors,
+/// OMDB-wrapped SQL cursors, and raw ES SQL cursors.
 pub async fn close_cursor(client: &EsClient, cursor: &str) -> Result<(), String> {
     if let Ok(search_cursor) = decode_es_search_cursor(cursor) {
         return match search_cursor {

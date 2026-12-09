@@ -131,7 +131,7 @@ async fn live_pg_multi_core_reports_error_position_in_the_backend_envelope() {
     .await;
 
     let backend_error = result.expect_err("single-statement failure must surface as an error").into_backend_error();
-    assert_eq!(backend_error.code(), "Omdb-JDBC-4001");
+    assert_eq!(backend_error.code(), "OMDB-JDBC-4001");
     assert_eq!(
         backend_error.error_position(),
         Some(expected_position(sql, "no_such_table")),
@@ -193,6 +193,8 @@ fn live_connection_config(
         transport_layers: Vec::new(),
         connect_timeout_secs: 10,
         query_timeout_secs: 30,
+
+        write_timeout_secs: 0,
         idle_timeout_secs: 60,
         manual_transaction_timeout_secs: 300,
         idle_disconnect_secs: 0,
@@ -233,6 +235,7 @@ fn live_connection_config(
         is_production: false,
         production_databases: vec![],
         production_badge_scope: None,
+        watermark: None,
         show_system_schemas: false,
         sidebar_auto_load_all_tables: false,
         show_database_links: None,

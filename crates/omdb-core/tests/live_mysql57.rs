@@ -389,19 +389,19 @@ async fn live_mysql_single_call_public_route_preserves_all_result_sets() {
     assert!(sql_error[0].execution_error);
     let sql_error_message = sql_error[0].result.rows[0][0].as_str().expect("missing procedure error message");
     assert!(sql_error_message.contains("does not exist"), "unexpected SQL error: {sql_error_message}");
-    assert_eq!(sql_error[0].error.as_ref().map(|error| error.code()), Some("Omdb-JDBC-4001"));
+    assert_eq!(sql_error[0].error.as_ref().map(|error| error.code()), Some("OMDB-JDBC-4001"));
     assert!(read_only_error.into_legacy_string().to_ascii_lowercase().contains("read-only"));
     assert_eq!(timeout_results.len(), 1);
     assert!(timeout_results[0].execution_error);
     assert_eq!(timeout_results[0].statement_index, Some(0));
     let timeout_message = timeout_results[0].result.rows[0][0].as_str().expect("timeout error message");
     assert_eq!(timeout_message, "Query timed out after 1 seconds");
-    assert_eq!(timeout_results[0].error.as_ref().map(|error| error.code()), Some("Omdb-LEGACY-0001"));
+    assert_eq!(timeout_results[0].error.as_ref().map(|error| error.code()), Some("OMDB-LEGACY-0001"));
     assert_eq!(canceled_results.len(), 1);
     assert!(canceled_results[0].execution_error);
     assert_eq!(canceled_results[0].statement_index, Some(0));
     assert_eq!(canceled_results[0].result.rows[0][0], serde_json::json!("Query canceled"));
-    assert_eq!(canceled_results[0].error.as_ref().map(|error| error.code()), Some("Omdb-JDBC-2003"));
+    assert_eq!(canceled_results[0].error.as_ref().map(|error| error.code()), Some("OMDB-JDBC-2003"));
     assert_eq!(recovery_result[0].result.rows, vec![vec![serde_json::json!("7")]]);
 }
 
@@ -478,6 +478,7 @@ async fn live_mysql_query_result_export_xlsx_streams_single_query_without_duplic
         execution_id: Some(format!("live-mysql-query-export-{suffix}")),
         date_time_format: None,
         csv_quote_mode: Default::default(),
+        csv_without_bom: false,
         null_literal: String::new(),
         export_table_name: None,
         export_schema: None,
@@ -486,6 +487,7 @@ async fn live_mysql_query_result_export_xlsx_streams_single_query_without_duplic
         export_column_extras: None,
         column_comments: None,
         header_comment_rows: false,
+        bigint_as_text: false,
         auto_filter: None,
         identifier_quote: None,
         numeric_column_right_align: false,
@@ -577,6 +579,7 @@ async fn live_mysql_csv_temporal_export_round_trip_preserves_omdb_force_text_val
         execution_id: Some(format!("live-mysql-issue-8803-{suffix}")),
         date_time_format: None,
         csv_quote_mode: Default::default(),
+        csv_without_bom: false,
         null_literal: String::new(),
         export_table_name: None,
         export_schema: None,
@@ -585,6 +588,7 @@ async fn live_mysql_csv_temporal_export_round_trip_preserves_omdb_force_text_val
         export_column_extras: None,
         column_comments: None,
         header_comment_rows: false,
+        bigint_as_text: false,
         auto_filter: None,
         identifier_quote: None,
         numeric_column_right_align: false,
@@ -701,6 +705,7 @@ async fn live_mysql_xlsx_export_can_outlive_query_timeout_while_rows_keep_arrivi
         execution_id: Some(format!("live-mysql-query-export-timeout-{suffix}")),
         date_time_format: None,
         csv_quote_mode: Default::default(),
+        csv_without_bom: false,
         null_literal: String::new(),
         export_table_name: None,
         export_schema: None,
@@ -709,6 +714,7 @@ async fn live_mysql_xlsx_export_can_outlive_query_timeout_while_rows_keep_arrivi
         export_column_extras: None,
         column_comments: None,
         header_comment_rows: false,
+        bigint_as_text: false,
         auto_filter: None,
         identifier_quote: None,
         numeric_column_right_align: false,

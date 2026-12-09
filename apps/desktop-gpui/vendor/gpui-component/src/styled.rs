@@ -2,7 +2,7 @@ pub use crate::component_traits::{Collapsible, Disableable, Selectable};
 pub use crate::sizing::{Sizable, Size, StyleSized};
 use gpui::{
     App, BoxShadow, Corners, Edges, FocusHandle, Hsla, InteractiveElement as _, ParentElement,
-    Pixels, StyleRefinement, Styled, Window, div, hsla, prelude::FluentBuilder as _, px,
+    Pixels, Rgba, StyleRefinement, Styled, Window, div, hsla, prelude::FluentBuilder as _, px,
 };
 pub use gpui_base::{FocusableExt, RoleOverride, StyledExt, box_shadow, h_flex, v_flex};
 
@@ -186,15 +186,27 @@ impl<T: Styled + Sized> ThemeStyled for T {
     fn popover_style(self, cx: &App) -> Self {
         let theme = cx.theme();
         // omdb patch: a translucent popover tint means the glass theme is on.
-        // Frost what is beneath it and use a hairline instead of a drop
-        // shadow, which would otherwise darken the frost through the tint.
+        // A popup is composited in a deferred layer, where a backdrop blur
+        // lands above the card fill instead of below it, so the card reads as
+        // a thin tint and the content behind it shows through. Paint the
+        // popover card over the window plane instead: the same glass material,
+        // dense enough that nothing behind it can be read, with a hairline in
+        // place of the drop shadow that would darken the frost.
         if theme.popover.a < 1.0 {
+            let card: Rgba = theme.popover.into();
+            let plane: Rgba = theme.background.into();
+            let alpha = card.a;
+            let fill = Rgba {
+                r: card.r * alpha + plane.r * (1. - alpha),
+                g: card.g * alpha + plane.g * (1. - alpha),
+                b: card.b * alpha + plane.b * (1. - alpha),
+                a: 1.,
+            };
             return self
-                .bg(theme.popover)
+                .bg(fill)
                 .text_color(theme.popover_foreground)
                 .border_1()
                 .border_color(theme.border)
-                .backdrop_blur(px(16.))
                 .rounded(theme.radius);
         }
         // omdb patch: the reference draws a hairline edge on every card

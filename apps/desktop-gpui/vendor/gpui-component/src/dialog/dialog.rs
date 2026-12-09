@@ -846,10 +846,15 @@ impl RenderOnce for Dialog {
                                         .id("surface")
                                         .test_support()
                                         .debug_selector(move || format!("dialog-{layer_ix}"))
-                                        // The dialog uses the same translucent
-                                        // card as a menu, including its frost.
+                                        // The dialog uses the same card as a
+                                        // menu: dense enough to read over the
+                                        // workspace, with its hairline edge.
+                                        // An opaque theme keeps its window
+                                        // plane, as before.
                                         .popover_style(cx)
-                                        .bg(cx.theme().background)
+                                        .when(cx.theme().popover.a >= 1.0, |this| {
+                                            this.bg(cx.theme().background)
+                                        })
                                         .rounded(px(10.))
                                         .min_h_24()
                                         .pt(paddings.top)

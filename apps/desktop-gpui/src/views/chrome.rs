@@ -47,6 +47,15 @@ impl Omdb {
                                     colors.muted_foreground
                                 })
                                 .into_any_element(),
+                            TabKind::McpHistory => {
+                                crate::ui::icons::lucide(icondata_lu::LuHistory, 16.)
+                                    .text_color(if is_active {
+                                        colors.blue
+                                    } else {
+                                        colors.muted_foreground
+                                    })
+                                    .into_any_element()
+                            }
                             TabKind::UserAdmin => Icon::new(AssetIcon::UserGroup)
                                 .with_size(px(16.))
                                 .text_color(if is_active {
@@ -146,6 +155,9 @@ impl Omdb {
         let is_keymap_tab = tab
             .as_ref()
             .is_some_and(|tab| tab.kind == TabKind::Keymap);
+        let is_mcp_history_tab = tab
+            .as_ref()
+            .is_some_and(|tab| tab.kind == TabKind::McpHistory);
 
         v_flex()
             .flex_1()
@@ -185,6 +197,7 @@ impl Omdb {
                     && !is_database_tab
                     && !is_user_admin_tab
                     && !is_keymap_tab
+                    && !is_mcp_history_tab
                     && tab.is_some(),
                 |this| this.child(self.table_filter_bar(cx)),
             )
@@ -199,6 +212,11 @@ impl Omdb {
             } else if is_keymap_tab {
                 match &tab {
                     Some(tab) => self.keymap_pane(tab, cx),
+                    None => div().into_any_element(),
+                }
+            } else if is_mcp_history_tab {
+                match &tab {
+                    Some(tab) => self.mcp_history_pane(tab, cx),
                     None => div().into_any_element(),
                 }
             } else if is_database_tab {

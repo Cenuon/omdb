@@ -69,7 +69,7 @@ async fn mysql_schema_diff_add_columns_keep_source_order() {
         ..Default::default()
     });
 
-    conn.query_drop(&prepared.sync_sql).await.expect("execute Omdb-generated positional ALTER TABLE");
+    conn.query_drop(&prepared.sync_sql).await.expect("execute OMDB-generated positional ALTER TABLE");
     let names: Vec<String> = conn
         .exec_map(
             "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS \

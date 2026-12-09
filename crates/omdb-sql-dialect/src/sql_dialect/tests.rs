@@ -16,6 +16,18 @@ fn transfer_identifier_policy_preserves_legacy_output() {
 }
 
 #[test]
+fn tdengine_transfer_identifiers_use_backticks() {
+    // #14540: TDengine treats double quotes as string literals, so every
+    // export/transfer identifier must take the backtick family instead of the
+    // ANSI default arm.
+    assert_eq!(quote_transfer_identifier("device_desc", &DatabaseType::Tdengine), "`device_desc`");
+    assert_eq!(
+        qualified_transfer_table("device_desc", "demo_db", &DatabaseType::Tdengine, None),
+        "`demo_db`.`device_desc`"
+    );
+}
+
+#[test]
 fn backtick_family_predicate_matches_quoting() {
     // `uses_backtick_identifier_quoting` is the single source of truth the "Standard
     // SQL" export dialect consults to decide when to deviate from ANSI double
@@ -273,9 +285,41 @@ fn maps_table_pagination_strategy_by_database_type() {
         TablePaginationStrategy::Rownum
     );
     assert_eq!(table_pagination_strategy(Some(DatabaseType::Jdbc)), TablePaginationStrategy::AgentMaxRows);
+    for trino_family in [DatabaseType::Trino, DatabaseType::PrestoSql] {
+        assert_eq!(table_pagination_strategy(Some(trino_family)), TablePaginationStrategy::FetchFirst);
+        assert_eq!(
+            pagination_strategy(Some(trino_family), PaginationContext::BoundedRead),
+            TablePaginationStrategy::FetchFirst
+        );
+        assert_eq!(
+            pagination_strategy(Some(trino_family), PaginationContext::UserQuery),
+            TablePaginationStrategy::LimitOffset
+        );
+    }
     // Both Spanner dialects support `LIMIT n OFFSET m`; pin the fallback.
     assert_eq!(table_pagination_strategy(Some(DatabaseType::Spanner)), TablePaginationStrategy::LimitOffset);
     assert_eq!(table_pagination_strategy(None), TablePaginationStrategy::LimitOffset);
+}
+
+/// #14604: Teradata rejects `LIMIT`, so a user query must run unmodified and rely
+/// on the agent's row cap instead of a rewritten page.
+#[test]
+fn keeps_teradata_user_queries_unrewritten_because_it_has_no_limit_clause() {
+    assert_eq!(
+        pagination_strategy(Some(DatabaseType::Teradata), PaginationContext::UserQuery),
+        TablePaginationStrategy::AgentMaxRows
+    );
+    // Table previews and bounded reads were pinned to `LimitOffset` when the user-query
+    // route landed; the pinned follow-up now pages them with `TOP n` / `ROW_NUMBER()`
+    // instead of the `LIMIT` Teradata cannot parse.
+    assert_eq!(
+        pagination_strategy(Some(DatabaseType::Teradata), PaginationContext::TablePreview),
+        TablePaginationStrategy::TeradataTop
+    );
+    assert_eq!(
+        pagination_strategy(Some(DatabaseType::Teradata), PaginationContext::BoundedRead),
+        TablePaginationStrategy::TeradataTop
+    );
 }
 
 #[test]
@@ -308,6 +352,28 @@ fn oscar_table_data_pages_use_one_limit_pagination_form_without_rownum() {
         "SELECT \"ID\", \"NAME\" FROM \"SYSDBA\".\"USERS\" ORDER BY \"ID\" ASC LIMIT 100 OFFSET 100;"
     );
     assert!(!second_page.to_ascii_uppercase().contains("ROWNUM"), "{second_page}");
+}
+
+#[test]
+fn trino_table_data_pages_put_offset_before_the_row_limit() {
+    // Trino and PrestoSQL reject `LIMIT n OFFSET m` ("mismatched input
+    // 'OFFSET'"), so page 2 of the table data grid failed (#15231).
+    for database_type in [DatabaseType::Trino, DatabaseType::PrestoSql] {
+        let options = TableDataSelectSqlOptions {
+            database_type: Some(database_type),
+            schema: Some("demo".to_string()),
+            table_name: "orders".to_string(),
+            limit: Some(100),
+            offset: Some(0),
+            ..Default::default()
+        };
+
+        let first_page = build_table_data_select_sql(options.clone());
+        assert_eq!(first_page, "SELECT * FROM \"demo\".\"orders\" FETCH FIRST 100 ROWS ONLY");
+
+        let second_page = build_table_data_select_sql(TableDataSelectSqlOptions { offset: Some(100), ..options });
+        assert_eq!(second_page, "SELECT * FROM \"demo\".\"orders\" OFFSET 100 ROWS FETCH FIRST 100 ROWS ONLY");
+    }
 }
 
 #[test]
@@ -378,24 +444,24 @@ fn builds_select_sql_with_limit_syntax_for_database_type() {
     assert_eq!(
         build_table_select_sql(TableSelectSqlOptions {
             database_type: Some(DatabaseType::Oracle),
-            schema: Some("OmdbTEST"),
+            schema: Some("OMDBTEST"),
             table_name: "USERS",
             columns: &columns,
             order_columns: &keys,
             limit: 100,
         }),
-        "SELECT \"id\", \"name\" FROM (SELECT \"id\", \"name\" FROM \"OmdbTEST\".\"USERS\" ORDER BY \"id\" ASC) WHERE ROWNUM <= 100"
+        "SELECT \"id\", \"name\" FROM (SELECT \"id\", \"name\" FROM \"OMDBTEST\".\"USERS\" ORDER BY \"id\" ASC) WHERE ROWNUM <= 100"
     );
     assert_eq!(
         build_table_select_sql(TableSelectSqlOptions {
             database_type: Some(DatabaseType::OceanbaseOracle),
-            schema: Some("OmdbTEST"),
+            schema: Some("OMDBTEST"),
             table_name: "USERS",
             columns: &columns,
             order_columns: &keys,
             limit: 100,
         }),
-        "SELECT \"id\", \"name\" FROM (SELECT \"id\", \"name\" FROM \"OmdbTEST\".\"USERS\" ORDER BY \"id\" ASC) WHERE ROWNUM <= 100"
+        "SELECT \"id\", \"name\" FROM (SELECT \"id\", \"name\" FROM \"OMDBTEST\".\"USERS\" ORDER BY \"id\" ASC) WHERE ROWNUM <= 100"
     );
     assert_eq!(
         build_table_select_sql(TableSelectSqlOptions {
@@ -936,7 +1002,7 @@ fn builds_table_data_where_and_schema_queries() {
     assert_eq!(
         build_table_data_select_sql(TableDataSelectSqlOptions {
             database_type: Some(DatabaseType::Oracle),
-            schema: Some("OmdbTEST".to_string()),
+            schema: Some("OMDBTEST".to_string()),
             table_name: "ORDERS".to_string(),
             table_type: None,
             primary_keys: vec!["ID".to_string()],
@@ -949,12 +1015,12 @@ fn builds_table_data_where_and_schema_queries() {
             include_row_id: false,
             ..Default::default()
         }),
-        "SELECT \"ID\", \"AMOUNT\" FROM (SELECT omdb_inner.*, ROWNUM AS \"__omdb_row_num\" FROM (SELECT \"ID\", \"AMOUNT\" FROM \"OmdbTEST\".\"ORDERS\" WHERE (amount > 10) ORDER BY \"ID\" ASC) omdb_inner WHERE ROWNUM <= 150) WHERE \"__omdb_row_num\" > 100"
+        "SELECT \"ID\", \"AMOUNT\" FROM (SELECT omdb_inner.*, ROWNUM AS \"__omdb_row_num\" FROM (SELECT \"ID\", \"AMOUNT\" FROM \"OMDBTEST\".\"ORDERS\" WHERE (amount > 10) ORDER BY \"ID\" ASC) omdb_inner WHERE ROWNUM <= 150) WHERE \"__omdb_row_num\" > 100"
     );
     assert_eq!(
         build_table_data_select_sql(TableDataSelectSqlOptions {
             database_type: Some(DatabaseType::OceanbaseOracle),
-            schema: Some("OmdbTEST".to_string()),
+            schema: Some("OMDBTEST".to_string()),
             table_name: "ORDERS".to_string(),
             table_type: None,
             primary_keys: Vec::new(),
@@ -967,12 +1033,12 @@ fn builds_table_data_where_and_schema_queries() {
             include_row_id: false,
             ..Default::default()
         }),
-        "SELECT * FROM (SELECT * FROM \"OmdbTEST\".\"ORDERS\") WHERE ROWNUM <= 100"
+        "SELECT * FROM (SELECT * FROM \"OMDBTEST\".\"ORDERS\") WHERE ROWNUM <= 100"
     );
     assert_eq!(
         build_table_data_select_sql(TableDataSelectSqlOptions {
             database_type: Some(DatabaseType::OceanbaseOracle),
-            schema: Some("OmdbTEST".to_string()),
+            schema: Some("OMDBTEST".to_string()),
             table_name: "ORDERS".to_string(),
             table_type: None,
             primary_keys: vec!["ID".to_string()],
@@ -985,7 +1051,7 @@ fn builds_table_data_where_and_schema_queries() {
             include_row_id: false,
             ..Default::default()
         }),
-        "SELECT * FROM (SELECT * FROM \"OmdbTEST\".\"ORDERS\" WHERE (amount > 10)) WHERE ROWNUM <= 50"
+        "SELECT * FROM (SELECT * FROM \"OMDBTEST\".\"ORDERS\" WHERE (amount > 10)) WHERE ROWNUM <= 50"
     );
     assert_eq!(
             build_table_data_select_sql(TableDataSelectSqlOptions {
@@ -1594,7 +1660,7 @@ fn selects_hidden_postgres_tuple_identity_only_for_known_unkeyed_base_tables() {
 
 #[test]
 fn hologres_plugin_connections_receive_the_tableoid_locator_for_keyless_tables() {
-    // t8y2/dbx#12647: Hologres connects through the plain PostgreSQL plugin
+    // __PROT_SHORT_T8Y2_OMDB__#12647: Hologres connects through the plain PostgreSQL plugin
     // type, so the frontend gate enables the keyless-table locator and the
     // click-to-open SELECT projects `tableoid`. Hologres' query translation
     // layer rejects `tableoid` ("Variable tableoid ... can't be found in query
@@ -1695,6 +1761,34 @@ fn iris_table_data_sql_quotes_only_delimited_object_names() {
     });
 
     assert_eq!(sql, "SELECT TOP 25 * FROM \"App Schema\".\"Patient Record\"");
+}
+
+#[test]
+fn tdengine_stable_data_tab_read_without_condition_returns_structure_only() {
+    let stable = |inject: bool, where_input: Option<&str>, table_type: &str| {
+        build_table_data_select_sql(TableDataSelectSqlOptions {
+            database_type: Some(DatabaseType::Tdengine),
+            schema: Some("test_db".to_string()),
+            table_name: "meters".to_string(),
+            table_type: Some(table_type.to_string()),
+            limit: Some(100),
+            where_input: where_input.map(str::to_string),
+            guard_unbounded_scan: inject,
+            ..Default::default()
+        })
+    };
+    // Data-tab read of a super table with no condition: no rows, so no full scan.
+    assert_eq!(stable(true, None, "STABLE"), "SELECT tbname, * FROM `test_db`.`meters` LIMIT 0;");
+    assert_eq!(stable(true, Some("  "), "SUPER TABLE"), "SELECT tbname, * FROM `test_db`.`meters` LIMIT 0;");
+    // A user-supplied condition restores the normal page.
+    assert_eq!(
+        stable(true, Some("location = 'beijing'"), "STABLE"),
+        "SELECT tbname, * FROM `test_db`.`meters` WHERE (location = 'beijing') LIMIT 100;"
+    );
+    // Sampling/export callers do not opt in and keep reading the table.
+    assert_eq!(stable(false, None, "STABLE"), "SELECT tbname, * FROM `test_db`.`meters` LIMIT 100;");
+    // Child and ordinary tables are bounded by their own data and stay unaffected.
+    assert_eq!(stable(true, None, "TABLE"), "SELECT * FROM `test_db`.`meters` LIMIT 100;");
 }
 
 #[test]
@@ -1842,7 +1936,7 @@ fn builds_oracle_and_neo4j_table_data_queries() {
     assert_eq!(
         build_table_data_select_sql(TableDataSelectSqlOptions {
             database_type: Some(DatabaseType::Oracle),
-            schema: Some("OmdbTEST".to_string()),
+            schema: Some("OMDBTEST".to_string()),
             table_name: "OMDB_LOAD_TABLE_006".to_string(),
             table_type: Some("TABLE".to_string()),
             primary_keys: vec![OMDB_ROWID_COLUMN.to_string()],
@@ -1855,12 +1949,12 @@ fn builds_oracle_and_neo4j_table_data_queries() {
             include_row_id: true,
             ..Default::default()
         }),
-        "SELECT * FROM (SELECT ROWIDTOCHAR(t.ROWID) AS \"__OMDB_ROWID\", t.* FROM \"OmdbTEST\".\"OMDB_LOAD_TABLE_006\" t) WHERE ROWNUM <= 100"
+        "SELECT * FROM (SELECT ROWIDTOCHAR(t.ROWID) AS \"__OMDB_ROWID\", t.* FROM \"OMDBTEST\".\"OMDB_LOAD_TABLE_006\" t) WHERE ROWNUM <= 100"
     );
     assert_eq!(
         build_table_data_select_sql(TableDataSelectSqlOptions {
             database_type: Some(DatabaseType::Oracle),
-            schema: Some("OmdbTEST".to_string()),
+            schema: Some("OMDBTEST".to_string()),
             table_name: "OMDB_LOAD_TABLE_006".to_string(),
             table_type: Some("TABLE".to_string()),
             primary_keys: vec![OMDB_ROWID_COLUMN.to_string()],
@@ -1873,7 +1967,7 @@ fn builds_oracle_and_neo4j_table_data_queries() {
             include_row_id: true,
             ..Default::default()
         }),
-        "SELECT \"__OMDB_ROWID\", \"ID\", \"NAME\" FROM (SELECT ROWIDTOCHAR(t.ROWID) AS \"__OMDB_ROWID\", t.* FROM \"OmdbTEST\".\"OMDB_LOAD_TABLE_006\" t) WHERE ROWNUM <= 100"
+        "SELECT \"__OMDB_ROWID\", \"ID\", \"NAME\" FROM (SELECT ROWIDTOCHAR(t.ROWID) AS \"__OMDB_ROWID\", t.* FROM \"OMDBTEST\".\"OMDB_LOAD_TABLE_006\" t) WHERE ROWNUM <= 100"
     );
     assert_eq!(
         build_table_data_select_sql(TableDataSelectSqlOptions {
@@ -1896,7 +1990,7 @@ fn builds_oracle_and_neo4j_table_data_queries() {
     assert_eq!(
         build_table_data_select_sql(TableDataSelectSqlOptions {
             database_type: Some(DatabaseType::Xugu),
-            schema: Some("OmdbTEST".to_string()),
+            schema: Some("OMDBTEST".to_string()),
             table_name: "OMDB_LOAD_TABLE_006".to_string(),
             table_type: Some("PARTITIONED TABLE".to_string()),
             primary_keys: vec![OMDB_ROWID_COLUMN.to_string()],
@@ -1909,12 +2003,12 @@ fn builds_oracle_and_neo4j_table_data_queries() {
             include_row_id: true,
             ..Default::default()
         }),
-        "SELECT ROWID AS \"__OMDB_ROWID\", * FROM \"OmdbTEST\".\"OMDB_LOAD_TABLE_006\" LIMIT 100;"
+        "SELECT ROWID AS \"__OMDB_ROWID\", * FROM \"OMDBTEST\".\"OMDB_LOAD_TABLE_006\" LIMIT 100;"
     );
     assert_eq!(
         build_table_data_select_sql(TableDataSelectSqlOptions {
             database_type: Some(DatabaseType::Xugu),
-            schema: Some("OmdbTEST".to_string()),
+            schema: Some("OMDBTEST".to_string()),
             table_name: "OMDB_LOAD_TABLE_006".to_string(),
             table_type: Some("TEMPORARY TABLE".to_string()),
             primary_keys: vec![OMDB_ROWID_COLUMN.to_string()],
@@ -1927,12 +2021,12 @@ fn builds_oracle_and_neo4j_table_data_queries() {
             include_row_id: true,
             ..Default::default()
         }),
-        "SELECT ROWID AS \"__OMDB_ROWID\", \"ID\", \"NAME\" FROM \"OmdbTEST\".\"OMDB_LOAD_TABLE_006\" LIMIT 25 OFFSET 10;"
+        "SELECT ROWID AS \"__OMDB_ROWID\", \"ID\", \"NAME\" FROM \"OMDBTEST\".\"OMDB_LOAD_TABLE_006\" LIMIT 25 OFFSET 10;"
     );
     assert_eq!(
         build_table_data_select_sql(TableDataSelectSqlOptions {
             database_type: Some(DatabaseType::Xugu),
-            schema: Some("OmdbTEST".to_string()),
+            schema: Some("OMDBTEST".to_string()),
             table_name: "OMDB_JOIN_VIEW".to_string(),
             table_type: Some("VIEW".to_string()),
             primary_keys: vec![OMDB_ROWID_COLUMN.to_string()],
@@ -1945,12 +2039,12 @@ fn builds_oracle_and_neo4j_table_data_queries() {
             include_row_id: true,
             ..Default::default()
         }),
-        "SELECT * FROM \"OmdbTEST\".\"OMDB_JOIN_VIEW\" LIMIT 100;"
+        "SELECT * FROM \"OMDBTEST\".\"OMDB_JOIN_VIEW\" LIMIT 100;"
     );
     assert_eq!(
         build_table_data_select_sql(TableDataSelectSqlOptions {
             database_type: Some(DatabaseType::Oracle),
-            schema: Some("OmdbTEST".to_string()),
+            schema: Some("OMDBTEST".to_string()),
             table_name: "OMDB_JOIN_VIEW".to_string(),
             table_type: Some("VIEW".to_string()),
             primary_keys: vec![OMDB_ROWID_COLUMN.to_string()],
@@ -1963,7 +2057,7 @@ fn builds_oracle_and_neo4j_table_data_queries() {
             include_row_id: true,
             ..Default::default()
         }),
-        "SELECT \"ID\", \"NAME\" FROM (SELECT \"ID\", \"NAME\" FROM \"OmdbTEST\".\"OMDB_JOIN_VIEW\") WHERE ROWNUM <= 100"
+        "SELECT \"ID\", \"NAME\" FROM (SELECT \"ID\", \"NAME\" FROM \"OMDBTEST\".\"OMDB_JOIN_VIEW\") WHERE ROWNUM <= 100"
     );
     assert_eq!(
             build_table_data_select_sql(TableDataSelectSqlOptions {
@@ -2021,7 +2115,7 @@ fn oracle_unknown_table_type_does_not_assume_rowid_support() {
     assert_eq!(
         build_table_data_select_sql(TableDataSelectSqlOptions {
             database_type: Some(DatabaseType::Oracle),
-            schema: Some("OmdbTEST".to_string()),
+            schema: Some("OMDBTEST".to_string()),
             table_name: "OMDB_DISTINCT_VIEW".to_string(),
             table_type: None,
             primary_keys: vec![OMDB_ROWID_COLUMN.to_string()],
@@ -2031,7 +2125,7 @@ fn oracle_unknown_table_type_does_not_assume_rowid_support() {
             include_row_id: true,
             ..Default::default()
         }),
-        "SELECT \"ID\", \"NAME\" FROM (SELECT omdb_inner.*, ROWNUM AS \"__omdb_row_num\" FROM (SELECT \"ID\", \"NAME\" FROM \"OmdbTEST\".\"OMDB_DISTINCT_VIEW\") omdb_inner WHERE ROWNUM <= 200) WHERE \"__omdb_row_num\" > 100"
+        "SELECT \"ID\", \"NAME\" FROM (SELECT omdb_inner.*, ROWNUM AS \"__omdb_row_num\" FROM (SELECT \"ID\", \"NAME\" FROM \"OMDBTEST\".\"OMDB_DISTINCT_VIEW\") omdb_inner WHERE ROWNUM <= 200) WHERE \"__omdb_row_num\" > 100"
     );
 }
 
@@ -2065,7 +2159,7 @@ fn oracle_view_first_page_is_bounded_and_preserves_filter_and_sort() {
     assert_eq!(
         build_table_data_select_sql(TableDataSelectSqlOptions {
             database_type: Some(DatabaseType::Oracle),
-            schema: Some("OmdbTEST".to_string()),
+            schema: Some("OMDBTEST".to_string()),
             table_name: "OMDB_JOIN_VIEW".to_string(),
             table_type: Some("VIEW".to_string()),
             columns: vec!["ID".to_string(), "NAME".to_string()],
@@ -2076,7 +2170,7 @@ fn oracle_view_first_page_is_bounded_and_preserves_filter_and_sort() {
             include_row_id: true,
             ..Default::default()
         }),
-        "SELECT \"ID\", \"NAME\" FROM (SELECT \"ID\", \"NAME\" FROM \"OmdbTEST\".\"OMDB_JOIN_VIEW\" WHERE (STATUS = 'A') ORDER BY \"ID\" DESC) WHERE ROWNUM <= 100"
+        "SELECT \"ID\", \"NAME\" FROM (SELECT \"ID\", \"NAME\" FROM \"OMDBTEST\".\"OMDB_JOIN_VIEW\" WHERE (STATUS = 'A') ORDER BY \"ID\" DESC) WHERE ROWNUM <= 100"
     );
 }
 
@@ -2085,7 +2179,7 @@ fn oracle_view_later_pages_keep_rownum_pagination() {
     assert_eq!(
         build_table_data_select_sql(TableDataSelectSqlOptions {
             database_type: Some(DatabaseType::Oracle),
-            schema: Some("OmdbTEST".to_string()),
+            schema: Some("OMDBTEST".to_string()),
             table_name: "OMDB_JOIN_VIEW".to_string(),
             table_type: Some("VIEW".to_string()),
             columns: vec!["ID".to_string(), "NAME".to_string()],
@@ -2095,7 +2189,7 @@ fn oracle_view_later_pages_keep_rownum_pagination() {
             include_row_id: true,
             ..Default::default()
         }),
-        "SELECT \"ID\", \"NAME\" FROM (SELECT omdb_inner.*, ROWNUM AS \"__omdb_row_num\" FROM (SELECT \"ID\", \"NAME\" FROM \"OmdbTEST\".\"OMDB_JOIN_VIEW\" ORDER BY \"ID\" DESC) omdb_inner WHERE ROWNUM <= 200) WHERE \"__omdb_row_num\" > 100"
+        "SELECT \"ID\", \"NAME\" FROM (SELECT omdb_inner.*, ROWNUM AS \"__omdb_row_num\" FROM (SELECT \"ID\", \"NAME\" FROM \"OMDBTEST\".\"OMDB_JOIN_VIEW\" ORDER BY \"ID\" DESC) omdb_inner WHERE ROWNUM <= 200) WHERE \"__omdb_row_num\" > 100"
     );
 }
 
@@ -2119,10 +2213,10 @@ fn postgres_family_table_data_quoting_resolves_folded_identifiers() {
     assert_eq!(quote_gaussdb_jdbc_identifier("mss_check_sales_item", "\""), "mss_check_sales_item");
     assert_eq!(quote_gaussdb_jdbc_identifier("MSS_CHECK_SALES_ITEM", "\""), "\"MSS_CHECK_SALES_ITEM\"");
     assert_eq!(quote_gaussdb_jdbc_identifier("term", "\""), "term");
-    // Omdb-owned derived-table aliases travel through this same helper when the
+    // OMDB-owned derived-table aliases travel through this same helper when the
     // query builders count or paginate: simple-lower, never referenced by the
     // outer query, so they stay bare instead of becoming `"omdb_count"`, which
-    // GaussDB M mode reads as a string literal (Omdb-LEGACY-0001).
+    // GaussDB M mode reads as a string literal (OMDB-LEGACY-0001).
     assert_eq!(quote_gaussdb_jdbc_identifier("omdb_count", "\""), "omdb_count");
     assert_eq!(quote_gaussdb_jdbc_identifier("omdb_page", "\""), "omdb_page");
 

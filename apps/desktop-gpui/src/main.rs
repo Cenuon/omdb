@@ -610,6 +610,28 @@ fn connection_type_for_config(config: &serde_json::Value) -> DatabaseTypeSpec {
     if matches!(db_type, "gbase8s" | "gbase8c") {
         return database_type("gbase");
     }
+    if db_type == "transwarp" {
+        return database_type("transwarp-inceptor");
+    }
+    if db_type == "dameng" && profile == "dameng-custom" {
+        return database_type("dm");
+    }
+    if db_type == "gaussdb" && profile == "gaussdb-m" {
+        return database_type("gaussdb");
+    }
+    if db_type == "mq" {
+        let system_kind = config
+            .get("external_config")
+            .and_then(|ext| ext.get("systemKind"))
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or(profile);
+        return match system_kind {
+            "kafka" => database_type("kafka"),
+            "rocketmq" => database_type("rocketmq"),
+            "rabbitmq" => database_type("rabbitmq"),
+            _ => database_type("mq"),
+        };
+    }
     DATABASE_TYPES
         .iter()
         .find(|spec| !profile.is_empty() && spec.key == profile)
@@ -1503,6 +1525,32 @@ fn csv_field(value: &str) -> String {
     }
 }
 
+/// Format a single database cell as a JSON value for the cell context menu.
+fn json_cell_text(value: &str, data_type: &str) -> String {
+    if value == "NULL" {
+        return "null".to_string();
+    }
+    let ty = data_type.to_ascii_lowercase();
+    if ty.contains("json") {
+        if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(value) {
+            return serde_json::to_string(&parsed).unwrap_or_else(|_| value.to_string());
+        }
+    }
+    if is_numeric_type(data_type) {
+        if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(value) {
+            if parsed.is_number() {
+                return parsed.to_string();
+            }
+        }
+    }
+    if matches!(ty.as_str(), "boolean" | "bool")
+        && matches!(value.to_ascii_lowercase().as_str(), "true" | "false")
+    {
+        return value.to_ascii_lowercase();
+    }
+    serde_json::to_string(value).unwrap_or_default()
+}
+
 fn export_csv(data: &TableData) -> String {
     let mut out = String::from("\u{feff}");
     out.push_str(
@@ -2194,6 +2242,7 @@ enum TabKind {
     Database,
     UserAdmin,
     Keymap,
+    McpHistory,
 }
 
 /// What a newly opened shell window should show once its connection list has
@@ -2526,34 +2575,71 @@ const DATABASE_TYPES: &[DatabaseTypeSpec] = &[
     DatabaseTypeSpec { key: "custom_postgres", label: "Custom (PostgreSQL)", category: DatabaseCategory::Sql, db_type: "postgres", default_port: 5432, default_user: "postgres", local_file: false, icon: "postgres", driver_profile: None },
     DatabaseTypeSpec { key: "dolt", label: "Dolt", category: DatabaseCategory::Sql, db_type: "mysql", default_port: 3306, default_user: "root", local_file: false, icon: "dolt", driver_profile: Some("dolt") },
     DatabaseTypeSpec { key: "clickhouse", label: "ClickHouse", category: DatabaseCategory::Analytics, db_type: "clickhouse", default_port: 8123, default_user: "default", local_file: false, icon: "clickhouse", driver_profile: None },
+    DatabaseTypeSpec { key: "cloudberry", label: "Apache Cloudberry", category: DatabaseCategory::Analytics, db_type: "postgres", default_port: 5432, default_user: "postgres", local_file: false, icon: "cloudberry", driver_profile: Some("cloudberry") },
     DatabaseTypeSpec { key: "databend", label: "Databend", category: DatabaseCategory::Analytics, db_type: "databend", default_port: 8000, default_user: "databend", local_file: false, icon: "databend", driver_profile: None },
+    DatabaseTypeSpec { key: "doris", label: "Doris", category: DatabaseCategory::Analytics, db_type: "mysql", default_port: 9030, default_user: "root", local_file: false, icon: "doris", driver_profile: Some("doris") },
+    DatabaseTypeSpec { key: "selectdb", label: "SelectDB", category: DatabaseCategory::Analytics, db_type: "mysql", default_port: 9030, default_user: "root", local_file: false, icon: "selectdb", driver_profile: Some("selectdb") },
     DatabaseTypeSpec { key: "starrocks", label: "StarRocks", category: DatabaseCategory::Analytics, db_type: "mysql", default_port: 9030, default_user: "root", local_file: false, icon: "starrocks", driver_profile: Some("starrocks") },
+    DatabaseTypeSpec { key: "saphana", label: "SAP HANA", category: DatabaseCategory::Analytics, db_type: "saphana", default_port: 30015, default_user: "SYSTEM", local_file: false, icon: "saphana", driver_profile: None },
+    DatabaseTypeSpec { key: "teradata", label: "Teradata", category: DatabaseCategory::Analytics, db_type: "teradata", default_port: 1025, default_user: "", local_file: false, icon: "teradata", driver_profile: None },
+    DatabaseTypeSpec { key: "vertica", label: "Vertica", category: DatabaseCategory::Analytics, db_type: "vertica", default_port: 5433, default_user: "dbadmin", local_file: false, icon: "vertica", driver_profile: None },
+    DatabaseTypeSpec { key: "exasol", label: "Exasol", category: DatabaseCategory::Analytics, db_type: "exasol", default_port: 8563, default_user: "sys", local_file: false, icon: "exasol", driver_profile: None },
     DatabaseTypeSpec { key: "redshift", label: "Amazon Redshift", category: DatabaseCategory::Analytics, db_type: "redshift", default_port: 5439, default_user: "awsuser", local_file: false, icon: "redshift", driver_profile: None },
     DatabaseTypeSpec { key: "snowflake", label: "Snowflake", category: DatabaseCategory::Analytics, db_type: "snowflake", default_port: 443, default_user: "", local_file: false, icon: "snowflake", driver_profile: None },
     DatabaseTypeSpec { key: "trino", label: "Trino", category: DatabaseCategory::Analytics, db_type: "trino", default_port: 8080, default_user: "", local_file: false, icon: "trino", driver_profile: None },
+    DatabaseTypeSpec { key: "prestosql", label: "PrestoSQL", category: DatabaseCategory::Analytics, db_type: "prestosql", default_port: 8080, default_user: "", local_file: false, icon: "prestosql", driver_profile: None },
+    DatabaseTypeSpec { key: "hive", label: "Hive", category: DatabaseCategory::Analytics, db_type: "hive", default_port: 10000, default_user: "", local_file: false, icon: "hive", driver_profile: None },
+    DatabaseTypeSpec { key: "kyuubi", label: "Apache Kyuubi", category: DatabaseCategory::Analytics, db_type: "kyuubi", default_port: 10009, default_user: "", local_file: false, icon: "kyuubi", driver_profile: None },
+    DatabaseTypeSpec { key: "impala", label: "Apache Impala", category: DatabaseCategory::Analytics, db_type: "impala", default_port: 21050, default_user: "", local_file: false, icon: "impala", driver_profile: None },
+    DatabaseTypeSpec { key: "spark", label: "Apache Spark", category: DatabaseCategory::Analytics, db_type: "spark", default_port: 10015, default_user: "", local_file: false, icon: "spark", driver_profile: None },
+    DatabaseTypeSpec { key: "dremio", label: "Dremio", category: DatabaseCategory::Analytics, db_type: "jdbc", default_port: 31010, default_user: "", local_file: false, icon: "dremio", driver_profile: Some("dremio") },
+    DatabaseTypeSpec { key: "kylin", label: "Kylin", category: DatabaseCategory::Analytics, db_type: "kylin", default_port: 7070, default_user: "ADMIN", local_file: false, icon: "kylin", driver_profile: None },
+    DatabaseTypeSpec { key: "ignite", label: "Apache Ignite", category: DatabaseCategory::Analytics, db_type: "ignite", default_port: 10800, default_user: "", local_file: false, icon: "ignite", driver_profile: None },
+    DatabaseTypeSpec { key: "ignite3", label: "Apache Ignite 3", category: DatabaseCategory::Analytics, db_type: "ignite3", default_port: 10800, default_user: "", local_file: false, icon: "ignite", driver_profile: None },
     DatabaseTypeSpec { key: "bigquery", label: "BigQuery", category: DatabaseCategory::Analytics, db_type: "bigquery", default_port: 443, default_user: "", local_file: false, icon: "bigquery", driver_profile: None },
     DatabaseTypeSpec { key: "databricks", label: "Databricks SQL", category: DatabaseCategory::Analytics, db_type: "databricks", default_port: 443, default_user: "token", local_file: false, icon: "databricks", driver_profile: None },
+    DatabaseTypeSpec { key: "salesforce", label: "Salesforce", category: DatabaseCategory::Analytics, db_type: "salesforce", default_port: 443, default_user: "", local_file: false, icon: "salesforce", driver_profile: None },
     DatabaseTypeSpec { key: "tidb", label: "TiDB", category: DatabaseCategory::Domestic, db_type: "mysql", default_port: 4000, default_user: "root", local_file: false, icon: "tidb", driver_profile: Some("tidb") },
     DatabaseTypeSpec { key: "oceanbase", label: "OceanBase", category: DatabaseCategory::Domestic, db_type: "mysql", default_port: 2883, default_user: "root", local_file: false, icon: "oceanbase", driver_profile: Some("oceanbase") },
+    DatabaseTypeSpec { key: "opentenbase", label: "OpenTenBase", category: DatabaseCategory::Domestic, db_type: "postgres", default_port: 11000, default_user: "opentenbase", local_file: false, icon: "opentenbase", driver_profile: Some("opentenbase") },
+    DatabaseTypeSpec { key: "goldendb", label: "金篆 GoldenDB", category: DatabaseCategory::Domestic, db_type: "goldendb", default_port: 3306, default_user: "root", local_file: false, icon: "goldendb", driver_profile: None },
+    DatabaseTypeSpec { key: "tdsql", label: "TDSQL", category: DatabaseCategory::Domestic, db_type: "mysql", default_port: 3306, default_user: "root", local_file: false, icon: "tdsql", driver_profile: Some("tdsql") },
+    DatabaseTypeSpec { key: "polardb", label: "PolarDB (MySQL)", category: DatabaseCategory::Domestic, db_type: "mysql", default_port: 3306, default_user: "root", local_file: false, icon: "polardb", driver_profile: Some("polardb") },
+    DatabaseTypeSpec { key: "greatsql", label: "GreatSQL", category: DatabaseCategory::Domestic, db_type: "mysql", default_port: 3306, default_user: "root", local_file: false, icon: "greatsql", driver_profile: Some("greatsql") },
     DatabaseTypeSpec { key: "dm", label: "达梦 Dameng", category: DatabaseCategory::Domestic, db_type: "dameng", default_port: 5236, default_user: "SYSDBA", local_file: false, icon: "dm", driver_profile: None },
     DatabaseTypeSpec { key: "kingbase", label: "金仓 KingbaseES", category: DatabaseCategory::Domestic, db_type: "kingbase", default_port: 54321, default_user: "system", local_file: false, icon: "kingbase", driver_profile: None },
     DatabaseTypeSpec { key: "opengauss", label: "openGauss", category: DatabaseCategory::Domestic, db_type: "opengauss", default_port: 5432, default_user: "gaussdb", local_file: false, icon: "opengauss", driver_profile: None },
+    DatabaseTypeSpec { key: "gaussdb", label: "GaussDB", category: DatabaseCategory::Domestic, db_type: "gaussdb", default_port: 5432, default_user: "gaussdb", local_file: false, icon: "gaussdb", driver_profile: None },
     DatabaseTypeSpec { key: "gbase", label: "南大通用 GBase", category: DatabaseCategory::Domestic, db_type: "gbase", default_port: 5258, default_user: "gbasedbt", local_file: false, icon: "gbase", driver_profile: None },
     DatabaseTypeSpec { key: "highgo", label: "瀚高 HighGo", category: DatabaseCategory::Domestic, db_type: "highgo", default_port: 5866, default_user: "highgo", local_file: false, icon: "highgo", driver_profile: None },
-    DatabaseTypeSpec { key: "polardb", label: "PolarDB", category: DatabaseCategory::Domestic, db_type: "mysql", default_port: 3306, default_user: "root", local_file: false, icon: "polardb", driver_profile: Some("polardb") },
+    DatabaseTypeSpec { key: "kwdb", label: "KWDB", category: DatabaseCategory::Domestic, db_type: "kwdb", default_port: 26257, default_user: "root", local_file: false, icon: "kwdb", driver_profile: None },
+    DatabaseTypeSpec { key: "uxdb", label: "优炫 UXDB", category: DatabaseCategory::Domestic, db_type: "uxdb", default_port: 52025, default_user: "uxdb", local_file: false, icon: "uxdb", driver_profile: None },
+    DatabaseTypeSpec { key: "yashandb", label: "崖山 YashanDB", category: DatabaseCategory::Domestic, db_type: "yashandb", default_port: 1688, default_user: "sys", local_file: false, icon: "yashandb", driver_profile: None },
+    DatabaseTypeSpec { key: "vastbase", label: "海量 Vastbase", category: DatabaseCategory::Domestic, db_type: "vastbase", default_port: 5432, default_user: "vastbase", local_file: false, icon: "vastbase", driver_profile: None },
+    DatabaseTypeSpec { key: "transwarp-inceptor", label: "星环Inceptor", category: DatabaseCategory::Domestic, db_type: "transwarp", default_port: 10000, default_user: "", local_file: false, icon: "transwarp-inceptor", driver_profile: None },
+    DatabaseTypeSpec { key: "argo", label: "ArgoDB", category: DatabaseCategory::Domestic, db_type: "argo", default_port: 10000, default_user: "", local_file: false, icon: "argo", driver_profile: None },
+    DatabaseTypeSpec { key: "sundb", label: "科蓝 SUNDB", category: DatabaseCategory::Domestic, db_type: "sundb", default_port: 22000, default_user: "root", local_file: false, icon: "sundb", driver_profile: None },
+    DatabaseTypeSpec { key: "oscar", label: "神通 OSCAR", category: DatabaseCategory::Domestic, db_type: "oscar", default_port: 2003, default_user: "SYSDBA", local_file: false, icon: "oscar", driver_profile: None },
+    DatabaseTypeSpec { key: "xugu", label: "虚谷 XuguDB", category: DatabaseCategory::Domestic, db_type: "xugu", default_port: 5138, default_user: "", local_file: false, icon: "xugu", driver_profile: None },
     DatabaseTypeSpec { key: "sqlite", label: "SQLite", category: DatabaseCategory::Lightweight, db_type: "sqlite", default_port: 0, default_user: "", local_file: true, icon: "sqlite", driver_profile: None },
     DatabaseTypeSpec { key: "duckdb", label: "DuckDB", category: DatabaseCategory::Lightweight, db_type: "duckdb", default_port: 0, default_user: "", local_file: true, icon: "duckdb", driver_profile: None },
+    DatabaseTypeSpec { key: "access", label: "Microsoft Access", category: DatabaseCategory::Lightweight, db_type: "access", default_port: 0, default_user: "", local_file: true, icon: "access", driver_profile: None },
     DatabaseTypeSpec { key: "h2", label: "H2", category: DatabaseCategory::Lightweight, db_type: "h2", default_port: 0, default_user: "sa", local_file: true, icon: "h2", driver_profile: None },
     DatabaseTypeSpec { key: "turso", label: "Turso", category: DatabaseCategory::Lightweight, db_type: "turso", default_port: 443, default_user: "", local_file: false, icon: "turso", driver_profile: None },
     DatabaseTypeSpec { key: "rqlite", label: "RQLite", category: DatabaseCategory::Lightweight, db_type: "rqlite", default_port: 4001, default_user: "", local_file: false, icon: "rqlite", driver_profile: None },
     DatabaseTypeSpec { key: "cloudflare-d1", label: "Cloudflare D1", category: DatabaseCategory::Lightweight, db_type: "cloudflare-d1", default_port: 443, default_user: "", local_file: false, icon: "cloudflare-d1", driver_profile: None },
     DatabaseTypeSpec { key: "mongodb", label: "MongoDB", category: DatabaseCategory::Document, db_type: "mongodb", default_port: 27017, default_user: "", local_file: false, icon: "mongodb", driver_profile: None },
+    DatabaseTypeSpec { key: "dynamodb", label: "Amazon DynamoDB", category: DatabaseCategory::Document, db_type: "dynamodb", default_port: 443, default_user: "", local_file: false, icon: "dynamodb", driver_profile: None },
     DatabaseTypeSpec { key: "redis", label: "Redis", category: DatabaseCategory::Document, db_type: "redis", default_port: 6379, default_user: "", local_file: false, icon: "redis", driver_profile: None },
+    DatabaseTypeSpec { key: "valkey", label: "Valkey", category: DatabaseCategory::Document, db_type: "redis", default_port: 6379, default_user: "", local_file: false, icon: "valkey", driver_profile: Some("valkey") },
     DatabaseTypeSpec { key: "elasticsearch", label: "Elasticsearch", category: DatabaseCategory::Document, db_type: "elasticsearch", default_port: 9200, default_user: "", local_file: false, icon: "elasticsearch", driver_profile: None },
     DatabaseTypeSpec { key: "easysearch", label: "Easysearch", category: DatabaseCategory::Document, db_type: "easysearch", default_port: 9200, default_user: "", local_file: false, icon: "easysearch", driver_profile: None },
+    DatabaseTypeSpec { key: "meilisearch", label: "Meilisearch", category: DatabaseCategory::Document, db_type: "meilisearch", default_port: 7700, default_user: "", local_file: false, icon: "meilisearch", driver_profile: None },
     DatabaseTypeSpec { key: "solr", label: "Apache Solr", category: DatabaseCategory::Document, db_type: "solr", default_port: 8983, default_user: "", local_file: false, icon: "solr", driver_profile: None },
     DatabaseTypeSpec { key: "couchdb", label: "Apache CouchDB", category: DatabaseCategory::Document, db_type: "couchdb", default_port: 5984, default_user: "", local_file: false, icon: "couchdb", driver_profile: None },
     DatabaseTypeSpec { key: "cassandra", label: "Cassandra", category: DatabaseCategory::Document, db_type: "cassandra", default_port: 9042, default_user: "cassandra", local_file: false, icon: "cassandra", driver_profile: None },
+    DatabaseTypeSpec { key: "hbase", label: "Apache HBase", category: DatabaseCategory::Document, db_type: "hbase", default_port: 8080, default_user: "", local_file: false, icon: "hbase", driver_profile: None },
+    DatabaseTypeSpec { key: "manticoresearch", label: "Manticore Search", category: DatabaseCategory::Document, db_type: "manticoresearch", default_port: 9306, default_user: "root", local_file: false, icon: "manticoresearch", driver_profile: None },
     DatabaseTypeSpec { key: "neo4j", label: "Neo4j", category: DatabaseCategory::GraphAi, db_type: "neo4j", default_port: 7687, default_user: "neo4j", local_file: false, icon: "neo4j", driver_profile: None },
     DatabaseTypeSpec { key: "nebula", label: "NebulaGraph", category: DatabaseCategory::GraphAi, db_type: "nebula", default_port: 9669, default_user: "root", local_file: false, icon: "nebula", driver_profile: None },
     DatabaseTypeSpec { key: "qdrant", label: "Qdrant", category: DatabaseCategory::GraphAi, db_type: "qdrant", default_port: 6333, default_user: "", local_file: false, icon: "qdrant", driver_profile: None },
@@ -2561,10 +2647,13 @@ const DATABASE_TYPES: &[DatabaseTypeSpec] = &[
     DatabaseTypeSpec { key: "weaviate", label: "Weaviate", category: DatabaseCategory::GraphAi, db_type: "weaviate", default_port: 8080, default_user: "", local_file: false, icon: "weaviate", driver_profile: None },
     DatabaseTypeSpec { key: "chromadb", label: "ChromaDB", category: DatabaseCategory::GraphAi, db_type: "chromadb", default_port: 8000, default_user: "", local_file: false, icon: "chromadb", driver_profile: None },
     DatabaseTypeSpec { key: "influxdb", label: "InfluxDB", category: DatabaseCategory::Timeseries, db_type: "influxdb", default_port: 8086, default_user: "", local_file: false, icon: "influxdb", driver_profile: None },
+    DatabaseTypeSpec { key: "influxdb3", label: "InfluxDB 3.x", category: DatabaseCategory::Timeseries, db_type: "influxdb3", default_port: 8181, default_user: "", local_file: false, icon: "influxdb", driver_profile: None },
     DatabaseTypeSpec { key: "tdengine", label: "TDengine", category: DatabaseCategory::Timeseries, db_type: "tdengine", default_port: 6041, default_user: "root", local_file: false, icon: "tdengine", driver_profile: None },
+    DatabaseTypeSpec { key: "cnosdb", label: "CnosDB", category: DatabaseCategory::Timeseries, db_type: "cnosdb", default_port: 8902, default_user: "root", local_file: false, icon: "cnosdb", driver_profile: None },
     DatabaseTypeSpec { key: "questdb", label: "QuestDB", category: DatabaseCategory::Timeseries, db_type: "questdb", default_port: 8812, default_user: "questdb", local_file: false, icon: "questdb", driver_profile: None },
     DatabaseTypeSpec { key: "iotdb", label: "Apache IoTDB", category: DatabaseCategory::Timeseries, db_type: "iotdb", default_port: 6667, default_user: "root", local_file: false, icon: "iotdb", driver_profile: None },
     DatabaseTypeSpec { key: "victoriametrics", label: "VictoriaMetrics", category: DatabaseCategory::Timeseries, db_type: "victoriametrics", default_port: 8428, default_user: "", local_file: false, icon: "victoriametrics", driver_profile: None },
+    DatabaseTypeSpec { key: "mq", label: "Apache Pulsar", category: DatabaseCategory::MessageQueue, db_type: "mq", default_port: 8080, default_user: "", local_file: false, icon: "pulsar", driver_profile: Some("pulsar") },
     DatabaseTypeSpec { key: "kafka", label: "Apache Kafka", category: DatabaseCategory::MessageQueue, db_type: "mq", default_port: 9092, default_user: "", local_file: false, icon: "kafka", driver_profile: Some("kafka") },
     DatabaseTypeSpec { key: "rocketmq", label: "Apache RocketMQ", category: DatabaseCategory::MessageQueue, db_type: "mq", default_port: 9876, default_user: "", local_file: false, icon: "rocketmq", driver_profile: Some("rocketmq") },
     DatabaseTypeSpec { key: "rabbitmq", label: "RabbitMQ", category: DatabaseCategory::MessageQueue, db_type: "mq", default_port: 5672, default_user: "", local_file: false, icon: "rabbitmq", driver_profile: Some("rabbitmq") },
@@ -2817,6 +2906,7 @@ struct Omdb {
     production_database_picker: Option<ProductionDatabasePicker>,
     user_admin_tabs: HashMap<String, Entity<crate::views::user_admin::UserAdminView>>,
     keymap_tabs: HashMap<String, Entity<crate::views::keymap::KeymapView>>,
+    mcp_history_tabs: HashMap<String, Entity<crate::views::mcp_history::McpHistoryView>>,
     /// Group that receives the next connection created from its “新建连接”.
     new_connection_folder: Option<String>,
     text_prompt: Option<TextPromptDialog>,
@@ -3802,6 +3892,17 @@ mod export_tests {
             delete_row_sql(&connection(), "people", &keys).unwrap(),
             "DELETE FROM `people` WHERE `id` = 1"
         );
+    }
+
+    #[test]
+    fn cell_copy_formats_respect_null_and_json_types() {
+        assert_eq!(json_cell_text("NULL", "varchar"), "null");
+        assert_eq!(json_cell_text("42", "int"), "42");
+        assert_eq!(json_cell_text("{\"a\":1}", "json"), "{\"a\":1}");
+        assert_eq!(json_cell_text("hello", "varchar"), "\"hello\"");
+        assert_eq!(sql_literal("NULL", "int"), "NULL");
+        assert_eq!(sql_literal("42", "int"), "42");
+        assert_eq!(sql_literal("O'Reilly", "varchar"), "'O''Reilly'");
     }
 
     #[test]

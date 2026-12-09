@@ -191,6 +191,7 @@ impl Omdb {
             production_database_picker: None,
             user_admin_tabs: HashMap::new(),
             keymap_tabs: HashMap::new(),
+            mcp_history_tabs: HashMap::new(),
             new_connection_folder: None,
             text_prompt: None,
             confirm_dialog: None,
@@ -1647,9 +1648,25 @@ impl Omdb {
         }
         connection_form::update_common_placeholders(dialog, window, cx);
         if !(dialog.editing_config.is_some() && !type_changed) {
+            let default_host = match dialog.selected.key {
+                "dynamodb" => "dynamodb.us-east-1.amazonaws.com",
+                "bigquery" => "https://www.googleapis.com/bigquery/v2",
+                "dremio" => "jdbc:dremio:direct=127.0.0.1:31010",
+                _ => "",
+            };
+            let default_database = match dialog.selected.key {
+                "dynamodb" => "us-east-1",
+                _ => "",
+            };
+            let default_url_params = match dialog.selected.key {
+                "iotdb" => Some("sql_dialect=table"),
+                "kyuubi" => Some("auth=NONE"),
+                "argo" | "impala" => Some("auth=noSasl"),
+                _ => None,
+            };
             dialog
                 .host
-                .update(cx, |state, cx| state.set_value("", window, cx));
+                .update(cx, |state, cx| state.set_value(default_host, window, cx));
             dialog.port.update(cx, |state, cx| {
                 state.set_value(dialog.selected.default_port.to_string(), window, cx)
             });
@@ -1658,10 +1675,22 @@ impl Omdb {
             });
             dialog
                 .database
-                .update(cx, |state, cx| state.set_value("", window, cx));
+                .update(cx, |state, cx| state.set_value(default_database, window, cx));
             dialog
                 .password
                 .update(cx, |state, cx| state.set_value("", window, cx));
+            for field in &dialog.fields {
+                let value = match field.spec.key {
+                    "sql.urlParams" => default_url_params,
+                    "jdbc.driverClass" if dialog.selected.key == "dremio" => {
+                        Some("com.dremio.jdbc.Driver")
+                    }
+                    _ => None,
+                };
+                if let (Some(value), Some(input)) = (value, &field.input) {
+                    input.update(cx, |state, cx| state.set_value(value, window, cx));
+                }
+            }
         }
         dialog.host.update(cx, |state, cx| state.focus(window, cx));
         cx.notify();
@@ -1822,29 +1851,37 @@ impl Omdb {
         let system = match dialog.selected.key {
             "rocketmq" => "rocketmq",
             "rabbitmq" => "rabbitmq",
-            _ => "kafka",
+            "kafka" => "kafka",
+            _ => "pulsar",
         };
         let auth_kind = field("mq.auth");
         let username = field("mq.username");
         let password = field("mq.password");
-        let previous_password = dialog
-            .editing_config
-            .as_ref()
-            .and_then(|config| config.get("external_config"))
-            .and_then(|external| external.get("auth"))
-            .and_then(|auth| auth.get("password"))
-            .and_then(serde_json::Value::as_str)
-            .unwrap_or_default()
-            .to_string();
-        let password = if password.is_empty() && dialog.editing_config.is_some() {
-            previous_password
-        } else {
-            password
+        let previous_auth_str = |key: &str| {
+            dialog
+                .editing_config
+                .as_ref()
+                .and_then(|config| config.get("external_config"))
+                .and_then(|external| external.get("auth"))
+                .and_then(|auth| auth.get(key))
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or_default()
+                .to_string()
         };
+        let resolve_secret = |current: String, prev_key: &str| {
+            if current.is_empty() && dialog.editing_config.is_some() {
+                previous_auth_str(prev_key)
+            } else {
+                current
+            }
+        };
+        let password = resolve_secret(password, "password");
+        let token = resolve_secret(field("mq.token"), "token");
+        let api_key_value = resolve_secret(field("mq.apiKeyValue"), "value");
         let auth = match auth_kind.as_str() {
             "basic" => json!({"kind": "basic", "username": username, "password": password}),
-            "token" => json!({"kind": "token", "token": field("mq.token")}),
-            "apiKey" => json!({"kind": "apiKey", "header": field("mq.apiKeyHeader"), "value": field("mq.apiKeyValue")}),
+            "token" => json!({"kind": "token", "token": token}),
+            "apiKey" => json!({"kind": "apiKey", "header": field("mq.apiKeyHeader"), "value": api_key_value}),
             _ => json!({"kind": "none"}),
         };
         let mut extra = dialog
@@ -1980,6 +2017,14 @@ impl Omdb {
                 admin_url = field("mq.rabbitmq.adminUrl");
                 endpoint = addresses;
             }
+            "pulsar" => {
+                let url = field("mq.pulsar.adminUrl");
+                if url.trim().is_empty() {
+                    return Err(tr("请填写管理接口地址").to_string());
+                }
+                admin_url = url.trim().to_string();
+                endpoint = admin_url.clone();
+            }
             _ => {}
         }
         let (host, port) = parse_first_endpoint(&endpoint, dialog.selected.default_port);
@@ -1992,7 +2037,7 @@ impl Omdb {
         config["port"] = json!(port);
         config["username"] = json!("");
         config["save_password"] = json!(false);
-        config["ssl"] = json!(false);
+        config["ssl"] = json!(system == "pulsar" && admin_url.starts_with("https://"));
         config["external_config"] = json!({
             "systemKind": system,
             "adminUrl": admin_url,
@@ -7304,7 +7349,7 @@ impl Omdb {
                         database: tab.database.clone(),
                         table: tab.table.clone(),
                     }),
-                    TabKind::UserAdmin | TabKind::Keymap => None,
+                    TabKind::UserAdmin | TabKind::Keymap | TabKind::McpHistory => None,
                 }
             }
             CloseTarget::Query(index) => {
@@ -7404,6 +7449,7 @@ impl Omdb {
         self.table_results.remove(&closed_key);
         self.user_admin_tabs.remove(&closed_key);
         self.keymap_tabs.remove(&closed_key);
+        self.mcp_history_tabs.remove(&closed_key);
         // Closing a background table while a query is in front must not load
         // that table into the shared result fields; only forget its tab.
         if self.show_query {

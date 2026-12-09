@@ -100,6 +100,6 @@ async fn routines_in_differently_named_schemas_compare_equal() {
     let changed_names: Vec<_> =
         changed.function_diffs.iter().map(|diff| (diff.name.as_str(), diff.diff_type.as_str())).collect();
     assert_eq!(changed_names, [("p1", "modified")]);
-    applied.expect("execute Omdb-generated routine sync SQL");
+    applied.expect("execute OMDB-generated routine sync SQL");
     assert!(resynced.function_diffs.is_empty(), "synced routines must not differ: {:?}", resynced.function_diffs);
 }

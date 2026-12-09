@@ -126,7 +126,7 @@ fn setup(target: &Path, force: bool, format: OutputFormat) -> Result<String, Cli
             return Err(CliError::new(
                 "SKILL_MODIFIED",
                 format!(
-                    "The Omdb Agent Skill at {} is unmanaged or has local changes. Re-run with --force to replace Omdb-managed files.",
+                    "The Omdb Agent Skill at {} is unmanaged or has local changes. Re-run with --force to replace OMDB-managed files.",
                     target.display()
                 ),
             ));

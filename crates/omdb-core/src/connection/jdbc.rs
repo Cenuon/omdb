@@ -8,8 +8,8 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 const JDBC_PLUGIN_DOWNLOAD_URL: &str =
-    "https://github.com/t8y2/dbx/releases/latest/download/omdb-jdbc-plugin-latest.zip";
-const JDBC_PLUGIN_R2_PATH: &str = "releases/latest/omdb-jdbc-plugin-latest.zip";
+    "https://github.com/t8y2/dbx/releases/latest/download/dbx-jdbc-plugin-latest.zip";
+const JDBC_PLUGIN_R2_PATH: &str = "releases/latest/dbx-jdbc-plugin-latest.zip";
 const OFFLINE_JDBC_MANIFEST_ENTRY: &str = "jdbc/offline-manifest.json";
 const OFFLINE_JDBC_FORMAT_VERSION: u32 = 1;
 const OFFLINE_JDBC_PLUGIN_ENTRY: &str = "jdbc/plugin.zip";
@@ -498,11 +498,27 @@ fn jdbc_local_drivers_dir(plugins_root: &Path) -> PathBuf {
 fn jdbc_maven_resolver_executable(plugin_dir: &Path) -> PathBuf {
     #[cfg(windows)]
     {
-        plugin_dir.join("bin").join("omdb-maven-resolver.bat")
+        let primary = plugin_dir.join("bin").join("omdb-maven-resolver.bat");
+        if primary.exists() {
+            return primary;
+        }
+        let upstream = plugin_dir.join("bin").join("dbx-maven-resolver.bat");
+        if upstream.exists() {
+            return upstream;
+        }
+        primary
     }
     #[cfg(not(windows))]
     {
-        plugin_dir.join("bin").join("omdb-maven-resolver")
+        let primary = plugin_dir.join("bin").join("omdb-maven-resolver");
+        if primary.exists() {
+            return primary;
+        }
+        let upstream = plugin_dir.join("bin").join("dbx-maven-resolver");
+        if upstream.exists() {
+            return upstream;
+        }
+        primary
     }
 }
 

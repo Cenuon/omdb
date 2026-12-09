@@ -476,7 +476,12 @@ pub async fn execute(
         Arc::new(registered)
     });
     let token = registered.as_ref().map(|query| query.token()).unwrap_or_default();
-    let timeout = resolve_query_timeout(options.timeout_secs);
+    let timeout =
+        if batches.iter().all(|batch| statement_scope(batch, Some(DatabaseType::SqlServer)) == StatementScope::Read) {
+            resolve_query_timeout(options.timeout_secs)
+        } else {
+            None
+        };
     let agent_transport = matches!(&*conn, TxnConnection::Agent { .. });
     let run = async {
         let mut results = Vec::new();
@@ -849,7 +854,7 @@ mod tests {
         let mut ended = EndedSessions::default();
         let missing = backend_error(&ended.missing("sqlserver-txn-missing")).unwrap();
         let json = serde_json::to_value(missing).unwrap();
-        assert_eq!(json["code"], "Omdb-TXN-1005");
+        assert_eq!(json["code"], "OMDB-TXN-1005");
         assert_eq!(json["transactionOutcome"], "unknown");
         ended.record(
             "sqlserver-txn-committed",
@@ -1025,12 +1030,12 @@ for line in sys.stdin:
             .await
             .unwrap_err();
         let error = error_json(&error);
-        assert_eq!(error["code"], "Omdb-TXN-1006");
+        assert_eq!(error["code"], "OMDB-TXN-1006");
         assert_eq!(error["transactionOutcome"], "unknown");
         assert_eq!(events(&dir).iter().filter(|e| e["method"] == "rollback_manual_transaction").count(), 1);
         let (state, id, dir) = mock_session(false, true).await;
         let error = finish(&state, &id, true).await.unwrap_err();
-        assert_eq!(error_json(&error)["code"], "Omdb-TXN-1007");
+        assert_eq!(error_json(&error)["code"], "OMDB-TXN-1007");
         assert_eq!(error_json(&error)["transactionOutcome"], "unknown");
         let _ = finish(&state, &id, true).await.unwrap_err();
         assert_eq!(events(&dir).iter().filter(|e| e["method"] == "commit_manual_transaction").count(), 1);
@@ -1042,17 +1047,17 @@ for line in sys.stdin:
         let (state, id, dir) = mock_session(false, false).await;
         let error =
             execute(&state, &id, "COMMIT", "db", None, ManualTransactionExecutionOptions::default()).await.unwrap_err();
-        assert_eq!(error_json(&error)["code"], "Omdb-TXN-1008");
+        assert_eq!(error_json(&error)["code"], "OMDB-TXN-1008");
         state.transaction_sessions.write().await.get_mut(&id).unwrap().busy = true;
-        assert_eq!(error_json(&finish(&state, &id, true).await.unwrap_err())["code"], "Omdb-TXN-1003");
-        assert_eq!(error_json(&finish(&state, &id, false).await.unwrap_err())["code"], "Omdb-TXN-1003");
+        assert_eq!(error_json(&finish(&state, &id, true).await.unwrap_err())["code"], "OMDB-TXN-1003");
+        assert_eq!(error_json(&finish(&state, &id, false).await.unwrap_err())["code"], "OMDB-TXN-1003");
         assert_eq!(
             error_json(
                 &execute(&state, &id, "SELECT 1", "db", None, ManualTransactionExecutionOptions::default())
                     .await
                     .unwrap_err()
             )["code"],
-            "Omdb-TXN-1003"
+            "OMDB-TXN-1003"
         );
         assert!(events(&dir).is_empty());
         state.transaction_sessions.write().await.get_mut(&id).unwrap().busy = false;
@@ -1065,7 +1070,7 @@ for line in sys.stdin:
         let error = execute(&state, &id, "SELECT 1", "other", None, ManualTransactionExecutionOptions::default())
             .await
             .unwrap_err();
-        assert_eq!(error_json(&error)["code"], "Omdb-TXN-1004");
+        assert_eq!(error_json(&error)["code"], "OMDB-TXN-1004");
         assert!(events(&dir).iter().all(|e| e["method"] != "execute_query"));
         let (state, id, dir) = mock_session(false, false).await;
         finish(&state, &id, true).await.unwrap();
@@ -1108,12 +1113,34 @@ for line in sys.stdin:
     }
 
     #[tokio::test]
+    async fn slow_agent_write_ignores_read_deadline_and_can_commit() {
+        let (state, id, dir) = mock_session(false, false).await;
+        let start = Instant::now();
+        execute(
+            &state,
+            &id,
+            "UPDATE t SET value = 1 /* SLOW */",
+            "db",
+            None,
+            ManualTransactionExecutionOptions { timeout_secs: Some(1), ..Default::default() },
+        )
+        .await
+        .unwrap();
+        assert!(start.elapsed() >= Duration::from_secs(2));
+        finish(&state, &id, true).await.unwrap();
+        let events = events(&dir);
+        assert_eq!(events[0]["params"]["timeoutSecs"], 0);
+        assert_eq!(events[1]["method"], "commit_manual_transaction");
+        assert_eq!(events.len(), 2);
+    }
+
+    #[tokio::test]
     async fn agent_deadline_covers_all_go_batches() {
         let (state, id, dir) = mock_session(false, false).await;
         let error = execute(
             &state,
             &id,
-            "SHORT_SLOW\nGO\nSHORT_SLOW",
+            "SELECT 1 /* SHORT_SLOW */\nGO\nSELECT 2 /* SHORT_SLOW */",
             "db",
             None,
             ManualTransactionExecutionOptions { timeout_secs: Some(1), ..Default::default() },

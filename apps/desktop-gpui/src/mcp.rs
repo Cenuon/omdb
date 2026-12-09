@@ -498,22 +498,37 @@ fn safe_default_policy() -> McpGlobalPolicyState {
     })
 }
 
-fn normalize_policy(mut policy: McpGlobalPolicyState) -> McpGlobalPolicyState {
+pub(crate) fn normalize_policy(mut policy: McpGlobalPolicyState) -> McpGlobalPolicyState {
     policy.configured = true;
-    policy.allowed_group_ids.clear();
-    // High-risk confirmation is honored: the desktop asks through the
-    // in-process approval modal (see `crate::approval`).
-    policy.plugin_tools_mode = McpPluginToolsMode::Flat;
+    policy.allowed_group_ids = policy
+        .allowed_group_ids
+        .into_iter()
+        .map(|id| id.trim().to_string())
+        .filter(|id| !id.is_empty())
+        .collect();
+    policy.allowed_group_ids.sort();
+    policy.allowed_group_ids.dedup();
 
     let safe = safe_tool_names();
+    let include_meta = policy.plugin_tools_mode != McpPluginToolsMode::Flat;
     let mut allowed = match policy.allowed_tool_names {
         Some(existing) => existing
             .into_iter()
             .map(|name| name.trim().to_string())
-            .filter(|name| safe.iter().any(|safe| safe == name))
+            .filter(|name| {
+                safe.iter().any(|safe| safe == name)
+                    || (include_meta && PLUGIN_META_TOOLS.contains(&name.as_str()))
+            })
             .collect::<Vec<_>>(),
         None => safe,
     };
+    if include_meta {
+        for meta in PLUGIN_META_TOOLS {
+            if !allowed.iter().any(|name| name == meta) {
+                allowed.push((*meta).to_string());
+            }
+        }
+    }
     // Plugin tools are discovered at runtime, so the static allowlist carries
     // a wildcard for them. Per-plugin and per-tool access stays governed by
     // the plugin grants (`PluginMcpGrant`), which the MCP server enforces
@@ -526,52 +541,31 @@ fn normalize_policy(mut policy: McpGlobalPolicyState) -> McpGlobalPolicyState {
     allowed.dedup();
     policy.allowed_tool_names = Some(allowed);
 
-    let mode = if policy.read_only {
-        ExecutionMode::Read
-    } else if policy.allow_dangerous_sql {
-        ExecutionMode::Full
-    } else {
-        ExecutionMode::Write
-    };
-    let mut global_read_only = policy.read_only;
-    let mut global_dangerous = policy.allow_dangerous_sql;
-    clamp_flags(&mut global_read_only, &mut global_dangerous, mode);
-    policy.read_only = global_read_only;
-    policy.allow_dangerous_sql = global_dangerous;
-
+    if policy.read_only {
+        policy.allow_dangerous_sql = false;
+    }
     for rule in &mut policy.group_policies {
-        clamp_flags(&mut rule.read_only, &mut rule.allow_dangerous_sql, mode);
+        if rule.read_only {
+            rule.allow_dangerous_sql = false;
+        }
     }
     for rule in &mut policy.connection_policies {
-        clamp_flags(&mut rule.read_only, &mut rule.allow_dangerous_sql, mode);
-        if mode != ExecutionMode::Full {
-            rule.allow_salesforce_dml = false;
+        if rule.execution_mode_configured {
+            if rule.read_only {
+                rule.allow_dangerous_sql = false;
+                rule.allow_salesforce_dml = false;
+            }
+        } else {
+            rule.read_only = false;
+            rule.allow_dangerous_sql = false;
         }
         for database in &mut rule.database_policies {
-            clamp_flags(&mut database.read_only, &mut database.allow_dangerous_sql, mode);
+            if database.read_only {
+                database.allow_dangerous_sql = false;
+            }
         }
     }
     policy
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum ExecutionMode {
-    Read,
-    Write,
-    Full,
-}
-
-fn clamp_flags(read_only: &mut bool, allow_dangerous_sql: &mut bool, mode: ExecutionMode) {
-    match mode {
-        ExecutionMode::Read => {
-            *read_only = true;
-            *allow_dangerous_sql = false;
-        }
-        ExecutionMode::Write => {
-            *allow_dangerous_sql = false;
-        }
-        ExecutionMode::Full => {}
-    }
 }
 
 /// The serializable tool catalog for the settings UI. Descriptions and
@@ -880,18 +874,19 @@ mod tests {
     }
 
     #[test]
-    fn policy_is_capped_and_keeps_stricter_rules() {
+    fn policy_preserves_hierarchical_overrides_and_blocks_unsafe_tools() {
         let policy = McpGlobalPolicyState {
             configured: true,
             read_only: true,
-            allow_dangerous_sql: false,
+            allow_dangerous_sql: true,
             prompt_high_risk_sql: true,
             call_confirmation: Some(omdb_core::mcp_access::McpConfirmPolicy::HighRisk),
             allowed_connection_ids: Some(vec!["a".to_string()]),
-            allowed_group_ids: vec!["g".to_string()],
+            allowed_group_ids: vec![" g ".to_string(), "".to_string(), "a".to_string()],
             allowed_tool_names: Some(vec![
                 "omdb_execute_query".to_string(),
                 "omdb_open_table".to_string(),
+                "omdb_add_connection".to_string(),
             ]),
             connection_policies: vec![omdb_core::storage::McpConnectionPolicy {
                 connection_id: "a".to_string(),
@@ -901,11 +896,18 @@ mod tests {
                 execution_mode_policy_version: Some(1),
                 database_scope: omdb_core::storage::McpDatabaseScope::All,
                 allowed_databases: Vec::new(),
-                database_policies: vec![omdb_core::storage::McpDatabasePolicy {
-                    database_name: "prod".to_string(),
-                    read_only: false,
-                    allow_dangerous_sql: true,
-                }],
+                database_policies: vec![
+                    omdb_core::storage::McpDatabasePolicy {
+                        database_name: "prod".to_string(),
+                        read_only: true,
+                        allow_dangerous_sql: true,
+                    },
+                    omdb_core::storage::McpDatabasePolicy {
+                        database_name: "sandbox".to_string(),
+                        read_only: false,
+                        allow_dangerous_sql: true,
+                    },
+                ],
                 allow_salesforce_dml: true,
             }],
             group_policies: vec![omdb_core::storage::McpGroupPolicy {
@@ -919,8 +921,11 @@ mod tests {
         let normalized = normalize_policy(policy);
         assert!(normalized.read_only);
         assert!(!normalized.allow_dangerous_sql);
-        assert!(normalized.allowed_group_ids.is_empty());
-        assert_eq!(normalized.plugin_tools_mode, McpPluginToolsMode::Flat);
+        assert_eq!(
+            normalized.allowed_group_ids,
+            vec!["a".to_string(), "g".to_string()]
+        );
+        assert_eq!(normalized.plugin_tools_mode, McpPluginToolsMode::Lazy);
         assert_eq!(normalized.query_timeout_secs, Some(30));
         assert!(normalized.prompt_high_risk_sql);
         assert_eq!(
@@ -929,15 +934,24 @@ mod tests {
         );
         assert_eq!(
             normalized.allowed_tool_names,
-            Some(vec!["omdb_*__*".to_string(), "omdb_execute_query".to_string()])
+            Some(vec![
+                "omdb_*__*".to_string(),
+                "omdb_execute_query".to_string(),
+                "omdb_plugin_call".to_string(),
+                "omdb_plugin_list".to_string(),
+                "omdb_plugin_tools".to_string(),
+            ])
         );
-        assert!(normalized.connection_policies[0].read_only);
-        assert!(!normalized.connection_policies[0].allow_dangerous_sql);
-        assert!(!normalized.connection_policies[0].allow_salesforce_dml);
+        // Hierarchical overrides remain intact even when global default is Read.
+        assert!(!normalized.connection_policies[0].read_only);
+        assert!(normalized.connection_policies[0].allow_dangerous_sql);
+        assert!(normalized.connection_policies[0].allow_salesforce_dml);
         assert!(normalized.connection_policies[0].database_policies[0].read_only);
         assert!(!normalized.connection_policies[0].database_policies[0].allow_dangerous_sql);
-        assert!(normalized.group_policies[0].read_only);
-        assert!(!normalized.group_policies[0].allow_dangerous_sql);
+        assert!(!normalized.connection_policies[0].database_policies[1].read_only);
+        assert!(normalized.connection_policies[0].database_policies[1].allow_dangerous_sql);
+        assert!(!normalized.group_policies[0].read_only);
+        assert!(normalized.group_policies[0].allow_dangerous_sql);
     }
 
     #[test]

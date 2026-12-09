@@ -42,6 +42,7 @@ const UI_ZOOM_LEVELS: &[i32] = &[75, 90, 95, 100, 105, 110, 115, 120, 125, 150, 
 
 pub(crate) struct SettingsView {
     pub(super) main: WeakEntity<Omdb>,
+    main_window: gpui_kit::WindowId,
     pub(super) mcp: McpSettingsState,
     pub(super) drivers: DriverStoreState,
     /// The page to land on and the keyed-state generation that carries it.
@@ -63,6 +64,7 @@ pub(crate) struct SettingsView {
 impl SettingsView {
     fn new(
         main: WeakEntity<Omdb>,
+        main_window: gpui_kit::WindowId,
         page_ix: usize,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -109,6 +111,7 @@ impl SettingsView {
 
         let view = Self {
             main,
+            main_window,
             mcp: McpSettingsState::new(window, cx),
             drivers: DriverStoreState::new(window, cx),
             page_ix,
@@ -196,6 +199,25 @@ impl SettingsView {
         self.page_ix = page_ix;
         self.page_generation = self.page_generation.wrapping_add(1);
         cx.notify();
+    }
+
+    pub(super) fn open_mcp_history_and_close(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let main = self.main.clone();
+        let main_window = self.main_window;
+        let settings_handle = window.window_handle();
+        cx.defer(move |cx| {
+            if let Some(handle) = cx
+                .windows()
+                .into_iter()
+                .find(|handle| handle.window_id() == main_window)
+            {
+                let _ = handle.update(cx, |_, window, cx| {
+                    let _ = main.update(cx, |app, cx| app.open_mcp_history_tab(window, cx));
+                    window.activate_window();
+                });
+            }
+            let _ = settings_handle.update(cx, |_, window, _| window.remove_window());
+        });
     }
 
     fn pages(&mut self, cx: &mut Context<Self>) -> Vec<SettingPage> {
@@ -353,13 +375,15 @@ impl SettingsView {
             let menu_app = main.clone();
             let menu_view = view.clone();
             let menu_language = language.clone();
-            let control = Button::new("settings-language")
-                .outline()
-                .dropdown_caret(true)
-                .with_size(ui::tokens::CONTROL_SIZE)
-                .label(current)
-                .dropdown_menu_with_anchor(gpui_kit::Anchor::TopRight, move |menu, _, cx| {
-                    let mut menu = crate::ui::menu::app_menu(menu, cx);
+            let control = compact_select(
+                "settings-language",
+                current,
+                false,
+                Some(gpui_kit::rems(8.5)),
+                cx,
+            )
+            .dropdown_menu_with_anchor(gpui_kit::Anchor::TopRight, move |menu, _, cx| {
+                let mut menu = crate::ui::menu::compact_select_menu(menu, cx);
                     for (code, label) in SUPPORTED_LANGUAGES {
                         let app = menu_app.clone();
                         let view = menu_view.clone();
@@ -411,13 +435,15 @@ impl SettingsView {
             let current: gpui_kit::SharedString = format!("{}%", (zoom * 100.).round() as i32).into();
             let menu_app = main.clone();
             let menu_view = view.clone();
-            let control = Button::new("settings-ui-zoom")
-                .outline()
-                .dropdown_caret(true)
-                .with_size(ui::tokens::CONTROL_SIZE)
-                .label(current)
-                .dropdown_menu_with_anchor(gpui_kit::Anchor::TopRight, move |menu, _, cx| {
-                    let mut menu = crate::ui::menu::app_menu(menu, cx);
+            let control = compact_select(
+                "settings-ui-zoom",
+                current,
+                false,
+                Some(gpui_kit::rems(8.5)),
+                cx,
+            )
+            .dropdown_menu_with_anchor(gpui_kit::Anchor::TopRight, move |menu, _, cx| {
+                let mut menu = crate::ui::menu::compact_select_menu(menu, cx);
                     for percent in UI_ZOOM_LEVELS {
                         let app = menu_app.clone();
                         let view = menu_view.clone();
@@ -471,13 +497,15 @@ impl SettingsView {
             };
             let menu_app = main.clone();
             let menu_view = view.clone();
-            let control = Button::new("settings-theme-picker")
-                .outline()
-                .dropdown_caret(true)
-                .with_size(ui::tokens::CONTROL_SIZE)
-                .label(label)
-                .dropdown_menu_with_anchor(gpui_kit::Anchor::TopRight, move |menu, _, cx| {
-                    let mut menu = crate::ui::menu::app_menu(menu, cx);
+            let control = compact_select(
+                "settings-theme-picker",
+                label,
+                false,
+                Some(gpui_kit::rems(8.5)),
+                cx,
+            )
+            .dropdown_menu_with_anchor(gpui_kit::Anchor::TopRight, move |menu, _, cx| {
+                let mut menu = crate::ui::menu::compact_select_menu(menu, cx);
                     let app = menu_app.clone();
                     let view = menu_view.clone();
                     menu = menu.item(
@@ -620,6 +648,41 @@ fn version_item() -> SettingItem {
     .keywords(["version", "about", "版本", "关于"])
 }
 
+pub(crate) fn compact_select(
+    id: impl Into<SharedString>,
+    label: impl Into<SharedString>,
+    ghost: bool,
+    min_width: Option<gpui_kit::Rems>,
+    cx: &App,
+) -> Button {
+    let label: SharedString = label.into();
+    let colors = cx.theme().colors;
+    let mut btn = Button::new(id.into()).accessibility_label(label.clone()).px_2();
+    btn = if ghost {
+        btn.ghost().xsmall()
+    } else {
+        btn.outline().small()
+    };
+    if let Some(width) = min_width {
+        btn = btn.min_w(width);
+    }
+    btn.child(
+        h_flex()
+            .w_full()
+            .items_center()
+            .justify_between()
+            .gap_2()
+            .child(div().min_w_0().truncate().child(label))
+            .child(
+                div().flex_none().flex().items_center().child(
+                    Icon::new(AssetIcon::ChevronsUpDown)
+                        .with_size(px(12.))
+                        .text_color(colors.muted_foreground),
+                ),
+            ),
+    )
+}
+
 pub(super) fn row(
     title: impl Into<SharedString>,
     description: impl Into<SharedString>,
@@ -631,20 +694,21 @@ pub(super) fn row(
         .w_full()
         .justify_between()
         .items_center()
-        .gap_2()
+        .gap_3()
         .child(
             v_flex()
                 .flex_1()
-                .max_w_3_5()
+                .min_w_0()
                 .child(Label::new(title.into()).text_sm())
                 .child(
                     div()
+                        .w_full()
                         .text_xs()
                         .text_color(colors.muted_foreground)
                         .child(description.into()),
                 ),
         )
-        .child(control)
+        .child(div().flex_none().child(control))
         .into_any_element()
 }
 
@@ -814,8 +878,9 @@ pub(crate) fn open_settings(
                 } else {
                     theme::apply_to_window(theme_choice, system_is_light, window);
                 }
-                let view =
-                    cx.new(|cx| SettingsView::new(main_for_window.clone(), page_ix, window, cx));
+                let view = cx.new(|cx| {
+                    SettingsView::new(main_for_window.clone(), main_window, page_ix, window, cx)
+                });
                 view.update(cx, |view, cx| view.load_mcp_status(window, cx));
                 view.update(cx, |view, cx| view.drivers.reload(cx));
                 let handle = window.window_handle();

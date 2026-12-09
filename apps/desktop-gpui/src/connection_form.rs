@@ -437,6 +437,7 @@ fn tunnel_fields() -> Vec<ExtraFieldSpec> {
             &[
                 ("omdb_tcp", "omdb TCP"),
                 ("navicat_mysql", tr("Navicat MySQL")),
+                ("sqlyog_mysql", "SQLyog MySQL"),
             ],
             FieldTarget::Special("tunnel.http.protocol"),
         )
@@ -802,14 +803,37 @@ pub(crate) fn field_value(dialog: &NewConnectionDialog, key: &str, cx: &App) -> 
 pub(crate) fn uses_mysql_tls_options(spec: DatabaseTypeSpec) -> bool {
     matches!(
         spec.key,
-        "mysql" | "mariadb" | "tidb" | "polardb" | "dolt" | "custom_mysql" | "doris" | "starrocks"
+        "mysql"
+            | "mariadb"
+            | "tidb"
+            | "polardb"
+            | "dolt"
+            | "custom_mysql"
+            | "doris"
+            | "selectdb"
+            | "starrocks"
+            | "tdsql"
+            | "greatsql"
+            | "goldendb"
     )
 }
 
 pub(crate) fn uses_postgres_tls_options(spec: DatabaseTypeSpec) -> bool {
     matches!(
         spec.key,
-        "postgres" | "custom_postgres" | "redshift" | "cockroachdb" | "gaussdb" | "opengauss"
+        "postgres"
+            | "custom_postgres"
+            | "cloudberry"
+            | "opentenbase"
+            | "redshift"
+            | "cockroachdb"
+            | "gaussdb"
+            | "opengauss"
+            | "kingbase"
+            | "highgo"
+            | "uxdb"
+            | "vastbase"
+            | "kwdb"
     )
 }
 
@@ -1100,7 +1124,19 @@ fn schema_for_sql(spec: DatabaseTypeSpec) -> ConnectionFormSchema {
 
     if matches!(
         spec.key,
-        "mysql" | "mariadb" | "tidb" | "oceanbase" | "polardb" | "dolt" | "custom_mysql"
+        "mysql"
+            | "mariadb"
+            | "tidb"
+            | "oceanbase"
+            | "polardb"
+            | "dolt"
+            | "custom_mysql"
+            | "doris"
+            | "selectdb"
+            | "starrocks"
+            | "tdsql"
+            | "greatsql"
+            | "goldendb"
     ) {
         schema = schema.extra(
             choice(
@@ -1282,6 +1318,29 @@ fn schema_for_sql(spec: DatabaseTypeSpec) -> ConnectionFormSchema {
                     .section(tr("GaussDB 选项")),
                 );
         }
+        "dm" => {
+            schema = schema
+                .extra(
+                    choice(
+                        "dameng.driverMode",
+                        tr("驱动模式"),
+                        "builtin",
+                        &[("builtin", tr("内置")), ("custom", tr("自定义 JAR"))],
+                        FieldTarget::Special("dameng.driverMode"),
+                    )
+                    .section(tr("达梦选项")),
+                )
+                .extra(
+                    text(
+                        "dameng.driverPaths",
+                        tr("JDBC 驱动路径"),
+                        tr("每行一个 JAR 路径"),
+                        FieldTarget::Top("jdbc_driver_paths"),
+                    )
+                    .when("dameng.driverMode", "custom")
+                    .hint(tr("留空使用内置驱动；自定义驱动可填写多个 JAR。")),
+                );
+        }
         "sqlserver" => {
             schema = schema
                 .extra(
@@ -1343,14 +1402,8 @@ fn schema_for_sql(spec: DatabaseTypeSpec) -> ConnectionFormSchema {
         | "custom_postgres" | "cockroachdb" => {}
         _ => {}
     }
-    let mysql_tls = matches!(
-        spec.key,
-        "mysql" | "mariadb" | "tidb" | "polardb" | "dolt" | "custom_mysql" | "doris" | "starrocks"
-    );
-    let postgres_tls = matches!(
-        spec.key,
-        "postgres" | "custom_postgres" | "redshift" | "cockroachdb" | "gaussdb" | "opengauss"
-    );
+    let mysql_tls = uses_mysql_tls_options(spec);
+    let postgres_tls = uses_postgres_tls_options(spec);
     if mysql_tls {
         schema = schema.extras(mysql_tls_fields());
     }
@@ -1453,14 +1506,34 @@ fn schema_for_file(spec: DatabaseTypeSpec) -> ConnectionFormSchema {
                     .when("h2.profile", "custom"),
                 );
         }
+        "access" => {
+            schema = schema
+                .host(
+                    FormVisibility::Always,
+                    tr("数据库文件"),
+                    "/path/to/database.accdb",
+                )
+                .username(FormVisibility::Always, tr("用户名（可选）"), "")
+                .password(FormVisibility::Always, tr("密码（可选）"), "")
+                .save_password(FormVisibility::Always);
+        }
         _ => {}
     }
     schema
 }
 
-fn schema_for_jdbc() -> ConnectionFormSchema {
+fn schema_for_jdbc(spec: DatabaseTypeSpec) -> ConnectionFormSchema {
+    let is_dremio = spec.key == "dremio";
     ConnectionFormSchema::new()
-        .host(FormVisibility::Always, tr("JDBC URL"), "jdbc:mysql://127.0.0.1:3306/db")
+        .host(
+            FormVisibility::Always,
+            tr("JDBC URL"),
+            if is_dremio {
+                "jdbc:dremio:direct=127.0.0.1:31010"
+            } else {
+                "jdbc:mysql://127.0.0.1:3306/db"
+            },
+        )
         .port(FormVisibility::Never, tr("端口"))
         .username(FormVisibility::Always, tr("用户名"), "")
         .password(FormVisibility::Always, tr("密码"), "")
@@ -1470,7 +1543,11 @@ fn schema_for_jdbc() -> ConnectionFormSchema {
             text(
                 "jdbc.driverClass",
                 tr("JDBC 驱动类"),
-                "com.mysql.cj.jdbc.Driver",
+                if is_dremio {
+                    "com.dremio.jdbc.Driver"
+                } else {
+                    "com.mysql.cj.jdbc.Driver"
+                },
                 FieldTarget::Top("jdbc_driver_class"),
             )
             .section(tr("JDBC 驱动")),
@@ -1644,6 +1721,19 @@ fn schema_for_mq(key: &str) -> ConnectionFormSchema {
                     .section("RabbitMQ"),
                 );
         }
+        "mq" | "pulsar" => {
+            schema = schema.extra(
+                text(
+                    "mq.pulsar.adminUrl",
+                    tr("管理接口地址"),
+                    "http://127.0.0.1:8080",
+                    FieldTarget::Special("mq.pulsar.adminUrl"),
+                )
+                .leading()
+                .required()
+                .section("Apache Pulsar"),
+            );
+        }
         _ => {}
     }
 
@@ -1652,6 +1742,13 @@ fn schema_for_mq(key: &str) -> ConnectionFormSchema {
             ("none", tr("无")),
             ("basic", tr("账号密码")),
             ("kerberos", "Kerberos"),
+        ]
+    } else if key == "mq" || key == "pulsar" {
+        &[
+            ("none", tr("无")),
+            ("token", "Bearer Token"),
+            ("basic", tr("账号密码")),
+            ("apiKey", "API Key"),
         ]
     } else {
         &[("none", tr("无")), ("basic", tr("账号密码"))]
@@ -1666,6 +1763,33 @@ fn schema_for_mq(key: &str) -> ConnectionFormSchema {
                 FieldTarget::Special("mq.auth"),
             )
             .section(tr("认证")),
+        )
+        .extra(
+            secret(
+                "mq.token",
+                "Token",
+                tr("留空则保留原密码"),
+                FieldTarget::Special("mq.token"),
+            )
+            .when("mq.auth", "token"),
+        )
+        .extra(
+            text(
+                "mq.apiKeyHeader",
+                tr("API Key 请求头"),
+                "X-API-Key",
+                FieldTarget::Special("mq.apiKeyHeader"),
+            )
+            .when("mq.auth", "apiKey"),
+        )
+        .extra(
+            secret(
+                "mq.apiKeyValue",
+                tr("API Key 值"),
+                tr("留空则保留原密码"),
+                FieldTarget::Special("mq.apiKeyValue"),
+            )
+            .when("mq.auth", "apiKey"),
         )
         .extra(
             text(
@@ -2297,6 +2421,76 @@ fn schema_for_influxdb() -> ConnectionFormSchema {
         .extras(tls_file_fields())
 }
 
+fn schema_for_influxdb3() -> ConnectionFormSchema {
+    ConnectionFormSchema::new()
+        .host(FormVisibility::Always, tr("主机地址"), "127.0.0.1")
+        .port(FormVisibility::Always, tr("端口"))
+        .username(FormVisibility::Never, tr("用户名"), "")
+        .password(FormVisibility::Always, "Token", tr("可选"))
+        .database(FormVisibility::Always, tr("默认数据库"), tr("可选"))
+        .ssl(FormVisibility::Always)
+        .extra(text(
+            "influx.basePath",
+            tr("路径前缀"),
+            "/influxdb",
+            FieldTarget::External("basePath"),
+        ))
+        .extra(text(
+            "influx.urlParams",
+            tr("连接参数"),
+            "key=value",
+            FieldTarget::Top("url_params"),
+        ))
+        .extras(tls_file_fields())
+}
+
+fn schema_for_cnosdb() -> ConnectionFormSchema {
+    ConnectionFormSchema::new()
+        .host(FormVisibility::Always, tr("主机地址"), "127.0.0.1")
+        .port(FormVisibility::Always, tr("端口"))
+        .username(FormVisibility::Always, tr("用户名"), "root")
+        .password(FormVisibility::Always, tr("密码"), "")
+        .database(FormVisibility::Always, tr("默认数据库"), tr("可选"))
+        .ssl(FormVisibility::Always)
+        .extra(
+            text(
+                "cnosdb.tenant",
+                tr("租户"),
+                "cnosdb",
+                FieldTarget::External("tenant"),
+            )
+            .hint(tr("CnosDB 租户名，留空默认使用 cnosdb。")),
+        )
+        .extra(text(
+            "sql.urlParams",
+            tr("连接参数"),
+            "key=value",
+            FieldTarget::Top("url_params"),
+        ))
+        .extras(tls_file_fields())
+}
+
+fn schema_for_hbase() -> ConnectionFormSchema {
+    ConnectionFormSchema::new()
+        .host(FormVisibility::Always, tr("主机地址"), "127.0.0.1")
+        .port(FormVisibility::Always, tr("端口"))
+        .username(FormVisibility::Always, tr("用户名"), tr("可选"))
+        .password(FormVisibility::Always, tr("密码"), tr("可选"))
+        .database(FormVisibility::Never, tr("默认数据库"), "")
+        .ssl(FormVisibility::Always)
+        .extras(tls_file_fields())
+}
+
+fn schema_for_manticoresearch() -> ConnectionFormSchema {
+    ConnectionFormSchema::new()
+        .host(FormVisibility::Always, tr("主机地址"), "127.0.0.1")
+        .port(FormVisibility::Always, tr("端口"))
+        .username(FormVisibility::Always, tr("用户名"), "root")
+        .password(FormVisibility::Always, tr("密码"), tr("可选"))
+        .database(FormVisibility::Always, tr("默认数据库"), tr("可选"))
+        .ssl(FormVisibility::Never)
+}
+
 fn schema_for_victoriametrics() -> ConnectionFormSchema {
     ConnectionFormSchema::new()
         .host(FormVisibility::Always, tr("主机地址"), "127.0.0.1")
@@ -2688,7 +2882,7 @@ fn schema_for_lightweight(_spec: DatabaseTypeSpec) -> ConnectionFormSchema {
 
 fn schema_for_base(spec: DatabaseTypeSpec) -> ConnectionFormSchema {
     if spec.db_type == "jdbc" {
-        return schema_for_jdbc();
+        return schema_for_jdbc(spec);
     }
     if spec.local_file {
         return schema_for_file(spec);
@@ -2708,11 +2902,15 @@ fn schema_for_base(spec: DatabaseTypeSpec) -> ConnectionFormSchema {
         "redis" => schema_for_redis(),
         "mongodb" => schema_for_mongodb(),
         "influxdb" => schema_for_influxdb(),
+        "influxdb3" => schema_for_influxdb3(),
+        "cnosdb" => schema_for_cnosdb(),
         "victoriametrics" => schema_for_victoriametrics(),
         "turso" => schema_for_turso(),
         "cloudflare-d1" => schema_for_cloudflare_d1(),
         "salesforce" => schema_for_salesforce(),
         "dynamodb" => schema_for_dynamodb(),
+        "hbase" => schema_for_hbase(),
+        "manticoresearch" => schema_for_manticoresearch(),
         "etcd" => schema_for_etcd(),
         "zookeeper" => schema_for_zookeeper(),
         "elasticsearch" | "easysearch" | "meilisearch" | "solr" | "couchdb" => {
@@ -2727,9 +2925,12 @@ fn schema_for_base(spec: DatabaseTypeSpec) -> ConnectionFormSchema {
         "spanner" => schema_for_sql(spec),
         "mysql" | "postgres" | "sqlserver" | "oracle" | "firebird" | "db2"
         | "informix" | "dameng" | "kingbase" | "opengauss" | "gbase" | "highgo"
-        | "cassandra" | "iris" | "snowflake" | "trino" | "bigquery" | "databricks"
-        | "redshift" | "starrocks" | "tidb" | "oceanbase" | "polardb" | "mariadb"
-        | "dolt" | "cockroachdb" => schema_for_sql(spec),
+        | "cassandra" | "iris" | "snowflake" | "trino" | "prestosql" | "hive"
+        | "kyuubi" | "impala" | "spark" | "kylin" | "ignite" | "ignite3"
+        | "goldendb" | "gaussdb" | "kwdb" | "uxdb" | "yashandb" | "vastbase"
+        | "transwarp" | "argo" | "sundb" | "oscar" | "xugu" | "bigquery"
+        | "databricks" | "redshift" | "starrocks" | "tidb" | "oceanbase" | "polardb"
+        | "mariadb" | "dolt" | "cockroachdb" => schema_for_sql(spec),
         _ => schema_for_lightweight(spec),
     }
 }
@@ -3043,6 +3244,23 @@ fn special_value(config: Option<&serde_json::Value>, key: &str) -> Option<String
         "mq.rabbitmq.addresses" => extra_str("addresses"),
         "mq.rabbitmq.vhost" => extra_str("virtualHost"),
         "mq.rabbitmq.adminUrl" => external_str("adminUrl"),
+        "mq.pulsar.adminUrl" => external_str("adminUrl").or_else(|| Some("http://127.0.0.1:8080".to_string())),
+        "mq.token" => external
+            .and_then(|value| value.get("auth"))
+            .and_then(|value| value.get("token"))
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_string),
+        "mq.apiKeyHeader" => external
+            .and_then(|value| value.get("auth"))
+            .and_then(|value| value.get("header"))
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_string)
+            .or_else(|| Some("X-API-Key".to_string())),
+        "mq.apiKeyValue" => external
+            .and_then(|value| value.get("auth"))
+            .and_then(|value| value.get("value"))
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_string),
         "mq.tlsSkipVerify" => external_bool("tlsSkipVerify"),
         "mq.kafka.tlsCa" => extra_str("tlsCaCertPath"),
         "mq.kafka.tlsClientCert" => extra_str("tlsClientCertPath"),
@@ -3327,7 +3545,13 @@ fn special_value(config: Option<&serde_json::Value>, key: &str) -> Option<String
         ),
         "tunnel.http.url" => layer_str("http_tunnel", "url"),
         "tunnel.http.token" => layer_str("http_tunnel", "token"),
-        "tunnel.http.protocol" => layer_str("http_tunnel", "protocol"),
+        "tunnel.http.protocol" => layer_str("http_tunnel", "protocol").map(|protocol| {
+            if protocol == "dbx_tcp" {
+                "omdb_tcp".to_string()
+            } else {
+                protocol
+            }
+        }),
         "tunnel.http.timeout" => layer_str("http_tunnel", "connect_timeout_secs"),
         "advanced.connectScope" => {
             let global = crate::load_settings().global_connect_timeout_secs;

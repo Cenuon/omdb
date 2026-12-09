@@ -797,7 +797,7 @@ mod tests {
     fn oracle_trigger_body_strips_single_line_dictionary_source() {
         // Oracle stores a trigger written on one line with its declaration and body on the same
         // line, so the driver cannot align ALL_SOURCE with the dictionary DESCRIPTION and returns
-        // the whole statement. t8y2/dbx#9731.
+        // the whole statement. __PROT_SHORT_T8Y2_OMDB__#9731.
         let source = "trigger omdb_v1_trg_bi before insert on omdb_v1_trg for each row begin null; end;";
         assert_eq!(oracle_trigger_body(source), "begin null; end;");
 

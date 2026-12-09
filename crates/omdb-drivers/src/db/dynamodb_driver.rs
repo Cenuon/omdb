@@ -349,7 +349,7 @@ pub async fn test_connection(client: &DynamoDbClient, timeout: Duration) -> Resu
 pub async fn execute_statement(client: &DynamoDbClient, source: &str, max_rows: usize) -> Result<QueryResult, String> {
     let started = Instant::now();
     let header = source.lines().find(|line| !line.trim().is_empty()).unwrap_or_default().trim();
-    if !header.to_ascii_uppercase().starts_with("Omdb DYNAMODB") {
+    if !header.to_ascii_uppercase().starts_with("OMDB DYNAMODB") {
         // Do not expose the SDK pagination future's layout depth to public async callers.
         let execution: futures::future::BoxFuture<'_, Result<QueryResult, String>> =
             Box::pin(execute_partiql(client, source, max_rows, started));
@@ -477,10 +477,10 @@ fn parse_dynamodb_statement(source: &str) -> Result<DynamoDbStatement, String> {
         .map(str::trim)
         .ok_or_else(|| "DynamoDB statement is empty".to_string())?;
     let operation = match header.to_ascii_uppercase().as_str() {
-        "Omdb DYNAMODB SCAN" | "Omdb DYNAMODB QUERY / SCAN" => DynamoDbStatementOperation::Read,
-        "Omdb DYNAMODB INSERT ITEM" => DynamoDbStatementOperation::Insert,
-        "Omdb DYNAMODB PUT ITEM" => DynamoDbStatementOperation::Put,
-        "Omdb DYNAMODB DELETE ITEM" => DynamoDbStatementOperation::Delete,
+        "OMDB DYNAMODB SCAN" | "OMDB DYNAMODB QUERY / SCAN" => DynamoDbStatementOperation::Read,
+        "OMDB DYNAMODB INSERT ITEM" => DynamoDbStatementOperation::Insert,
+        "OMDB DYNAMODB PUT ITEM" => DynamoDbStatementOperation::Put,
+        "OMDB DYNAMODB DELETE ITEM" => DynamoDbStatementOperation::Delete,
         _ => {
             return Err(
                 "Unsupported DynamoDB statement. Use a Omdb DYNAMODB SCAN, QUERY / SCAN, INSERT ITEM, PUT ITEM, or DELETE ITEM statement."

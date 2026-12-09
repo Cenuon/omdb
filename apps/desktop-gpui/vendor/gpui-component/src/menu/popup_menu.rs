@@ -1773,6 +1773,12 @@ impl Render for PopupMenu {
             radius: MENU_RADIUS - MENU_ITEM_INSET,
         };
 
+        // omdb patch: `popover_style` paints the glass card dense enough to
+        // cover what is behind it; menus on an opaque theme keep the window's
+        // own plane, which is the surface every other menu has always used.
+        let glass = cx.theme().popover.a < 1.0;
+        let window_plane = cx.theme().background;
+
         v_flex()
             .id("popup-menu")
             .test_support()
@@ -1790,12 +1796,8 @@ impl Render for PopupMenu {
             .on_action(cx.listener(Self::dismiss))
             .on_mouse_down_out(cx.listener(Self::on_mouse_down_out))
             .popover_style(cx)
-            // omdb patch: a menu is the window's own plane and corner, not the
-            // library's near-white card — one material with the window behind
-            // it (the theme picker follows the same rule). `popover_style`
-            // still supplies the component's default shadow, and the backdrop
-            // frost on glass themes, since `background` is translucent there.
-            .bg(cx.theme().background)
+            // A menu on an opaque theme stays the window's own plane.
+            .when(!glass, |this| this.bg(window_plane))
             .rounded(MENU_RADIUS)
             .text_color(cx.theme().popover_foreground)
             .relative()

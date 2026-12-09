@@ -857,7 +857,7 @@ fn expand_permissions(role: &str, drafts: Vec<NacosPermissionDraft>) -> Result<V
                 return Err(format!("Namespace {normalized} is selected more than once"));
             }
             // Nacos Console persists the default namespace explicitly as
-            // `public:*:*`. Keep Omdb-generated rules in that canonical form
+            // `public:*:*`. Keep OMDB-generated rules in that canonical form
             // so they remain identical when viewed in the official console.
             let resource_raw = format!("{normalized}:*:*");
             permissions.push(NacosPermissionInfo {
