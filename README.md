@@ -1,117 +1,221 @@
 <div align="center">
 
-<img src="assets/logo.png" width="128" alt="Omdb 图标" />
+<img src="assets/logo.png" width="128" alt="Omdb icon" />
 
 # Omdb · Oh My Database
 
-**Rust + GPUI 原生桌面数据库客户端**
+**A native desktop database client built with Rust + GPUI**
 
-连接 → schema 树 → 表数据浏览 → SQL 查询，全部由真实后端驱动。
+Connect → schema tree → table browsing & editing → SQL editor → Redis browser → ER diagrams → schema & data sync → built-in MCP server.
 
-[简体中文](README.md) · [English](README.en.md) · [日本語](README.ja.md) · [Русский](README.ru.md) · [한국어](README.ko.md)
+[English](README.md) · [简体中文](docs/README.zh-CN.md) · [日本語](docs/README.ja.md) · [Русский](docs/README.ru.md) · [한국어](docs/README.ko.md)
 
-<a href="https://github.com/Cenuon/omdb/releases/latest"><img alt="最新版本" src="https://img.shields.io/github/v/release/Cenuon/omdb?sort=semver&display_name=tag"></a>
-<img alt="平台" src="https://img.shields.io/badge/platform-macOS%20Apple%20Silicon-lightgrey">
+<a href="https://github.com/Cenuon/omdb/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Cenuon/omdb?sort=semver&display_name=tag"></a>
+<img alt="Platform" src="https://img.shields.io/badge/platform-macOS%20Apple%20Silicon-lightgrey">
 <img alt="Rust" src="https://img.shields.io/badge/Rust-1.100.1-orange">
-<a href="LICENSE"><img alt="许可证" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
+<a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
 
-[下载安装包](https://github.com/Cenuon/omdb/releases) · [问题反馈](https://github.com/Cenuon/omdb/issues)
+[Download](https://github.com/Cenuon/omdb/releases) · [Issues](https://github.com/Cenuon/omdb/issues) · [Architecture](crates/ARCHITECTURE.md)
 
 </div>
 
 ---
 
-## 这是什么
+## Overview
 
-- **桌面端**：Rust + GPUI 原生界面，启动即用，不依赖浏览器运行时。
-- **数据库层**：`crates/omdb-core` 直接编进应用进程（`apps/desktop-gpui/src/backend.rs`），连接、schema 与查询都在进程内执行，没有本地端口，也没有子进程。`crates/omdb-web` 是可选的 Rust Web 服务，桌面端不依赖它。
-- **数据来源**：界面显示的连接、库/schema、表、列、行都是数据库层真实返回。
+- **Pure Rust + GPUI native UI**: launches directly as a GPU-accelerated desktop app with zero Electron, WebView, browser runtime, or Node.js dependencies.
+- **Self-contained in-process database core**: `crates/omdb-core` is linked directly into the desktop executable (`apps/desktop-gpui/src/backend.rs`). Connections, metadata introspection, query execution, sync jobs, and MCP tooling run in-process without opening background daemons or required listening ports. (`crates/omdb-web` remains available as an optional standalone web server.)
+- **Custom Metal rendering with glass themes**: built atop a vendored `gpui-pre` / `gpui-pre-apple` stack supporting frosted backdrop-blur glass surfaces alongside crisp opaque dark and light themes.
+- **Real backend data**: every connection, database/schema, table, column type, constraint, Redis key, and query result comes directly from live drivers.
 
-数据库类型由数据库层支持：MySQL / PostgreSQL / SQLite / Redis / MongoDB / DuckDB / SQL Server / 达梦 等。
+---
 
-## 功能一览
+## Supported Data Sources (104 Presets)
 
-- **连接管理**：新建 / 编辑 / 复制 / 删除连接，连接配置文件切换、分组、颜色标记、星标、隐藏空数据库。
-- **结构浏览**：按数据库 / schema 展开表列表，查看表结构、字段、索引、外键与触发器。
-- **数据浏览**：真实列类型与主键，列显示 / 隐藏，排序与分页，行数与查询耗时。
-- **SQL 编辑器**：语法高亮、关键字与表名补全、运行选中语句。
-- **结果导出**：CSV / JSON / Markdown / HTML / SQL INSERT / TXT / XLSX。
-- **导入向导**：把本地文件的数据导入到表。
-- **键位映射编辑器**：主窗口标签页内搜索操作、录制新快捷键、提示按键冲突、按上下文过滤；修改即时生效并写入 `keymap.json`。
-- **设置**：连接、通用、外观、MCP、驱动与关于页。
-- **MCP 服务**：本地 stdio 与 HTTP 服务两种接入方式，能力与权限在应用内管理。
-- **用户管理**：查看、编辑用户与授权。
-- **主题与语言**：多套明暗与玻璃主题；跟随系统 / 简体中文 / English / 日本語 / Русский / 한국어。
-- **更新检查**：启动时检查 GitHub Releases。
+| Category | Count | Engines & Platforms |
+| --- | :---: | --- |
+| **SQL / Relational** | 16 | MySQL, PostgreSQL, SQL Server, Oracle, MariaDB, Firebird, CockroachDB, DB2, Informix, Cloud Spanner, InterSystems IRIS, InterSystems Caché, Dolt, JDBCX, Custom (MySQL), Custom (PostgreSQL) |
+| **Analytics & OLAP** | 25 | ClickHouse, Apache Cloudberry, Databend, Doris, SelectDB, StarRocks, SAP HANA, Teradata, Vertica, Exasol, Amazon Redshift, Snowflake, Trino, PrestoSQL, Hive, Apache Kyuubi, Apache Impala, Apache Spark, Dremio, Kylin, Apache Ignite, Apache Ignite 3, BigQuery, Databricks SQL, Salesforce |
+| **Distributed & Enterprise SQL** | 22 | TiDB, OceanBase, OpenTenBase, GoldenDB, TDSQL, PolarDB (MySQL), GreatSQL, Dameng (DM), KingbaseES, openGauss, GaussDB, GBase, HighGo, KWDB, UXDB, YashanDB, Vastbase, Transwarp Inceptor, ArgoDB, SUNDB, OSCAR, XuguDB |
+| **Lightweight & Embedded** | 7 | SQLite, DuckDB, Microsoft Access, H2, Turso, RQLite, Cloudflare D1 |
+| **Document, KV, Search & Wide-Column** | 12 | MongoDB, Amazon DynamoDB, Redis, Valkey, Elasticsearch, Easysearch, Meilisearch, Apache Solr, Apache CouchDB, Cassandra, Apache HBase, Manticore Search |
+| **Graph & Vector / AI** | 6 | Neo4j, NebulaGraph, Qdrant, Milvus, Weaviate, ChromaDB |
+| **Time-Series** | 7 | InfluxDB, InfluxDB 3.x, TDengine, CnosDB, QuestDB, Apache IoTDB, VictoriaMetrics |
+| **Message Queues** | 5 | Apache Pulsar, Apache Kafka, Apache RocketMQ, RabbitMQ, MQTT |
+| **Registry & Config Centers** | 4 | etcd, Apache ZooKeeper, Nacos, Consul |
 
-## 下载安装
+---
 
-安装包是自包含的：数据库层直接编进应用进程，启动即用，不需要另外安装或启动服务，也没有监听端口。
+## Key Features
 
-- macOS Apple Silicon：`Omdb-<版本>-arm64.dmg`（推荐）或 `Omdb-<版本>-arm64-mac.zip`
-- 安装包未使用 Apple Developer ID 签名；首次打开请右键应用图标 →「打开」。
-- 连接、查询历史等数据保存在 `~/Library/Application Support/Omdb/omdb-web/`，已从旧版目录迁移。
-- 键位映射的覆盖项保存在 `~/Library/Application Support/Omdb/keymap.json`。
+### Connection Management & Security
+- **4-tab connection wizard**: data-driven schemas tailored to each engine across **Basic**, **TLS / SSL**, **Transport / SSH Tunnels**, and **Advanced** tabs, plus one-click connection testing.
+- **Sidebar organization**: nested folders/groups, color tags, starred connections, named connection profiles, hide empty databases toggle, and quick tree filtering.
+- **Production guardrails & driver management**: per-database production protection checks and a built-in Driver Store for managing external JDBC/sidecar drivers.
 
-## 从源码运行
+### Schema & Table Data Browser
+- **Multi-tab workspace**: open multiple tables, queries, database overviews, ER diagrams, Redis browsers, or sync tools concurrently, with support for detaching tabs into separate windows.
+- **Object & structure inspection**: expand databases and schemas to inspect tables, columns, primary keys, indexes, foreign keys, triggers, and generated DDL.
+- **Interactive data grid**: live `WHERE` and `ORDER BY` filter bars with autocomplete, column visibility toggles, sorting, pagination, execution timing, row counts, inline cell editing, and a side row inspector.
 
-需要 Rust 1.100+（发布构建使用 1.100.1）。应用全部由 Rust 实现，不需要 Node。
+### SQL Editor
+- **Tree-sitter SQL highlighting** with keyword, table, and column autocompletion.
+- **Statement-aware execution**: run the statement at the cursor or the current selection (`Cmd+Enter`), format SQL, and revisit saved/recent queries.
+
+### Redis & Valkey Workspace
+- **Database-aware tree**: lists logical databases (`db0..dbN`) with per-database key counts right in the sidebar.
+- **Key scanner & inspector**: incremental `SCAN` with glob pattern and type filtering (`String`, `Hash`, `List`, `Set`, `ZSet`, `Stream`, `JSON`), TTL editor, key creation/renaming/deletion, and dedicated editors per value type (including JSON pretty-formatting).
+- **Command Console**: interactive Redis command runner with history and safety confirmation prompts before destructive commands.
+
+### Interactive ER Diagram
+- **Visual schema canvas**: dotted workspace canvas with draggable table cards and orthogonal routed relationship lines covering both physical foreign keys and inferred links.
+- **Navigation & layout persistence**: zoom (`25%–200%`), pan, search/focus tables, toggle column comments and inferred edges, undo/redo card moves, and persist layouts per database.
+- **Export**: export diagrams cleanly as **SVG** or **Mermaid** ER definitions.
+
+### Schema Sync & Data Sync
+- **Schema Sync**: compare schemas across connections or databases for tables, functions, sequences, rules, and owners; filter by diff kind (`Added`, `Modified`, `Removed`), preview forward **Sync SQL** and **Rollback SQL**, and track execution in a live log pane.
+- **Data Sync**: switch between **Row-level Diff Sync** (diff details, Sync SQL preview, execution logs) and **Bulk Table Transfer** (`Append`, `Upsert`, and `Overwrite` modes with configurable batch sizes `500 / 1000 / 2000 / 5000` and live progress).
+
+### Data Import & Export
+- **Export**: CSV, JSON, Markdown, HTML, SQL `INSERT`, TXT, and Excel (`XLSX`).
+- **Import Wizard**: import CSV, TSV (`tab`), JSON, Excel (`.xlsx`, `.xls`, `.xlsm`, `.xlsb`, `.ods`), and SQL files directly into target tables.
+
+### Built-in MCP (Model Context Protocol) Server
+- **Transports**: local `stdio` (recommended) and local `HTTP` listener with bearer token generation and rotation.
+- **Hierarchical policies**: scoped permissions (`Database > Connection > Group > Global`) controlling read-only access, writes, and dangerous SQL.
+- **Human-in-the-loop approval & auditing**: high-risk SQL and tool calls block on an in-app approval dialog; every invocation is recorded in a dedicated **MCP Call History** tab with status/search filtering and configurable retention.
+
+### User Administration & Customization
+- **User & privilege management**: inspect, create, edit, duplicate users, and configure database grants.
+- **Themes & typography**: Light, Dark, Glass Light, and Glass Dark modes; 15 built-in presets (`Omdb Black/Dark/Light`, `Gruvbox Dark/Light`, `Catppuccin Mocha/Latte`, `GitHub Dark/Light`, `Tokyo Night / Day`, `Dracula / Light`, `One Dark / Light`); **VS Code** & **Zed** theme import; independent UI / Data / Query font families & sizes; UI zoom (`75%–175%`).
+- **Keymap editor & localization**: live-applied shortcut customization persisted to `keymap.json`; UI translations for English, Simplified Chinese, Japanese, Russian, and Korean (+ Follow System); startup GitHub Releases update check.
+
+---
+
+## Default Keyboard Shortcuts
+
+| Action | Default Shortcut | Context |
+| --- | --- | --- |
+| Refresh current view & tree | `Cmd+R` | Global |
+| New SQL query tab | `Cmd+Y` | Global |
+| Run query | `Cmd+Enter` | Editor (`Input`) |
+| Close current tab | `Cmd+W` | `Workspace` |
+| Open Settings | `Cmd+,` | Global |
+| Open Keymap Editor | `Cmd+K Cmd+S` | Global |
+| Open Theme Picker | `Cmd+K Cmd+T` | Global |
+| Quit Omdb | `Cmd+Q` | Global |
+
+---
+
+## Download & Install
+
+Release packages are self-contained: the database core is compiled into the app binary, requiring no separate service, runtime, or open port.
+
+- **macOS Apple Silicon**: `Omdb-<version>-arm64.dmg` (recommended) or `Omdb-<version>-arm64-mac.zip` from [GitHub Releases](https://github.com/Cenuon/omdb/releases).
+- **First launch note**: builds are ad-hoc signed rather than notarized with an Apple Developer ID; on first launch, right-click `Omdb.app` → **Open**.
+- **Local data paths**:
+  - Connections, query history, and app state: `~/Library/Application Support/Omdb/omdb-web/` (override with `OMDB_DATA_DIR`).
+  - Keymap overrides: `~/Library/Application Support/Omdb/keymap.json`.
+
+---
+
+## Building, Running & Testing from Source
+
+Requires **Rust 1.100+** (CI release builds pin **Rust 1.100.1**). The entire desktop app is pure Rust; Node.js is not needed.
 
 ```bash
-# 构建并运行桌面应用（release）
+# Build and launch the GPUI desktop app (release profile)
 make dev
 
-# 只编译桌面应用
+# Compile the desktop app only (release profile)
 make build
 
-# 生成当前 Mac 架构的 .app / .dmg / zip（产物在 dist/desktop-gpui/）
+# Package .app, .dmg, and .zip into dist/desktop-gpui/
 make package-macos
+
+# Run fast workspace checks / tests
+make cargo-check-fast
+make cargo-test-fast
 ```
 
-也可以直接 cargo：
+Or invoke Cargo directly for the desktop app:
 
 ```bash
+# Run release desktop app directly
 cd apps/desktop-gpui
 cargo run --release
+
+# Run desktop unit tests
+cargo test --manifest-path apps/desktop-gpui/Cargo.toml --bin omdb -- --skip http_service_requires_token_and_serves_safe_tools
+
+# Run headless Metal backdrop-blur & overlay pixel tests (macOS)
+cargo test --manifest-path apps/desktop-gpui/Cargo.toml --test backdrop_blur
 ```
 
-开发运行与打包后的应用都使用 `~/Library/Application Support/Omdb/omdb-web/` 保存连接与历史；需要隔离开发数据时，用 `OMDB_DATA_DIR` 指向别的目录。
+Set `OMDB_DATA_DIR=/path/to/dir` if you want to isolate development data from your regular profile. `make dev-backend` launches the optional `omdb-web` service (`127.0.0.1:4225`), which the desktop app does not require.
 
-`make dev-backend` 可以单独跑可选的 `omdb-web` Web 服务（`127.0.0.1:4225`），桌面端不使用它。
-
-## 打包与发布
+### Packaging & Release
 
 ```bash
 sh apps/desktop-gpui/scripts/package-macos.sh arm64
-# 产物：
+# Produces:
 #   dist/desktop-gpui/Omdb.app
-#   dist/desktop-gpui/Omdb-<版本>-arm64.dmg
-#   dist/desktop-gpui/Omdb-<版本>-arm64-mac.zip
+#   dist/desktop-gpui/Omdb-<version>-arm64.dmg
+#   dist/desktop-gpui/Omdb-<version>-arm64-mac.zip
 ```
 
-发布新版本：
+To cut a release:
 
-1. 修改 `apps/desktop-gpui/Cargo.toml` 的 `version`；
-2. 提交并推送后打标签：`git tag desktop-v<版本> && git push origin main desktop-v<版本>`；
-3. GitHub Actions 的 `desktop-gpui-release` 工作流会构建 arm64 的 `.dmg` / `.zip` 并自动发布 Release。
+1. Bump `version` in `apps/desktop-gpui/Cargo.toml` (and sync `apps/desktop-gpui/Cargo.lock`).
+2. Commit and tag: `git tag desktop-v<version> && git push origin main desktop-v<version>`.
+3. The [desktop-gpui-release](.github/workflows/desktop-gpui-release.yml) GitHub Actions workflow builds, signs, verifies, and publishes the macOS arm64 `.dmg` and `.zip` release assets.
 
-## 目录结构
+---
 
+## Architecture & Repository Layout
+
+```text
+desktop / web / cli / mcp
+            │
+         omdb-core
+            ├── omdb-drivers ── omdb-sql ── omdb-types
+            │       ├── omdb-types
+            │       ├── omdb-platform
+            │       └── omdb-sqlite-worker
+            ├── omdb-plugin-runtime ── omdb-types + omdb-platform
+            ├── omdb-ai-provider ── omdb-platform
+            ├── omdb-formats
+            ├── omdb-sql / omdb-types
+            └── omdb-platform
 ```
-apps/desktop-gpui/        本仓库的 Rust + GPUI 桌面端
-crates/omdb-core/         数据库核心，直接链接进桌面进程
-crates/omdb-*             驱动、SQL 方言、可选 Web 服务等 Rust crate
-plugins/connection-types/ 连接类型 YAML（编译期输入）
-plugins/dialects/         方言 YAML（编译期输入）
-plugins/mappings/         DML 映射规则（运行时输入）
-skills/omdb/              CLI 内嵌的 agent skill
-vendor/                   依赖的本地补丁
-assets/                   README 图标
-tests/fixtures/           Rust 测试夹具
+
+See [crates/ARCHITECTURE.md](crates/ARCHITECTURE.md) for detailed crate boundaries and verification rules.
+
+```text
+apps/desktop-gpui/        Native Rust + GPUI desktop client (Metal renderer, UI views, sync, ER, Redis, MCP UI)
+crates/omdb-core/         In-process database orchestration layer linked directly into the desktop binary
+crates/omdb-drivers/      Native drivers, SSH/TLS tunnels, JDBC & sidecar agent runtime (`crates/omdb-driver-*`)
+crates/omdb-sql/          SQL lexer/parser, dialect registry, risk analysis, DDL/DML & schema diff planner (`crates/omdb-sql-*`)
+crates/omdb-formats/      CSV / XLSX / text / date formatters & ZIP encoders
+crates/omdb-plugin-runtime/ Plugin manifests, signatures, Marketplace, and subprocess host bridge
+crates/omdb-ai-provider/  AI provider & CLI adapters
+crates/omdb-platform/     Process, paths, proxy, downloader, version checks & prompt gateway
+crates/omdb-types/        Connection config, database identity, query/metadata DTOs
+crates/omdb-mcp/          Model Context Protocol server crate
+crates/omdb-cli/          Command-line client
+crates/omdb-web/          Optional standalone web backend
+docs/                     Localized README translations
+plugins/                  Compile-time connection-type YAMLs, dialect YAMLs, and runtime DML mappings
+skills/omdb/              Embedded CLI agent skill
+vendor/                   Local compatibility patches (GPUI Metal stack & legacy driver fixes)
+assets/                   Application artwork
+tests/fixtures/           Rust test fixtures
 ```
 
-## 许可与致谢
+---
 
-本项目遵循 [Apache-2.0](LICENSE)。
+## License & Acknowledgements
 
-项目早期从 [t8y2/dbx](https://github.com/t8y2/dbx) 起步，感谢其作者与贡献者打下的基础；上游的 `NOTICE` 一并保留。
+Licensed under the [Apache-2.0](LICENSE) License.
+
+This project originally started from [t8y2/dbx](https://github.com/t8y2/dbx). Many thanks to its authors and contributors for building the foundation; the upstream `NOTICE` file is retained alongside this repository.
