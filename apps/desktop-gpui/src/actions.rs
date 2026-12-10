@@ -192,6 +192,11 @@ impl Omdb {
             user_admin_tabs: HashMap::new(),
             keymap_tabs: HashMap::new(),
             mcp_history_tabs: HashMap::new(),
+            schema_sync_tabs: HashMap::new(),
+            data_sync_tabs: HashMap::new(),
+            er_diagram_tabs: HashMap::new(),
+            redis_tabs: HashMap::new(),
+            redis_db_key_counts: HashMap::new(),
             new_connection_folder: None,
             text_prompt: None,
             confirm_dialog: None,
@@ -659,29 +664,53 @@ impl Omdb {
         });
     }
 
-    pub(crate) fn toggle_connection(&mut self, id: &str, cx: &mut Context<Self>) {
+    pub(crate) fn toggle_connection(
+        &mut self,
+        id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.open_connections.remove(id) {
             cx.notify();
             return;
         }
         self.open_connections.insert(id.to_string());
+        let is_redis = self.is_redis_connection(id);
         if self.databases.contains_key(id) {
+            if is_redis {
+                self.open_redis_tab_if_none(id, window, cx);
+            }
             cx.notify();
             return;
         }
         let fetch_id = id.to_string();
         let apply_id = fetch_id.clone();
-        let task = crate::api::spawn(cx, move || fetch_databases(&fetch_id));
-        crate::api::after(cx, task, move |this, cx, result| {
-            match result {
-                Ok(list) => {
-                    this.databases.insert(apply_id, list);
-                    this.error = None;
+        let task = crate::api::spawn(cx, move || fetch_databases_with_counts(&fetch_id));
+        cx.spawn_in(window, async move |weak, cx| {
+            let result = task.await;
+            let _ = weak.update_in(cx, |this, window, cx| {
+                match result {
+                    Ok((list, counts)) => {
+                        if this.is_redis_connection(&apply_id) {
+                            this.activate_redis_after_load(&apply_id, list, counts, window, cx);
+                        } else {
+                            this.databases.insert(apply_id, list);
+                            this.refresh_empty_database_status(cx);
+                        }
+                        this.error = None;
+                    }
+                    Err(message) => {
+                        this.error = Some(message.clone());
+                        this.show_notice(
+                            &trf("打开连接失败: {message}", &[("message", message)]),
+                            cx,
+                        );
+                    }
                 }
-                Err(message) => this.error = Some(message),
-            }
-            cx.notify();
-        });
+                cx.notify();
+            });
+        })
+        .detach();
         cx.notify();
     }
 
@@ -4269,7 +4298,16 @@ impl Omdb {
             self.hide_props_now(cx);
             return;
         }
-        if tab.kind == TabKind::UserAdmin {
+        if matches!(
+            tab.kind,
+            TabKind::UserAdmin
+                | TabKind::Keymap
+                | TabKind::McpHistory
+                | TabKind::SchemaSync
+                | TabKind::DataSync
+                | TabKind::ErDiagram
+                | TabKind::Redis
+        ) {
             self.grid = None;
             self.columns.clear();
             self.rows.clear();
@@ -6988,7 +7026,16 @@ impl Omdb {
             self.load_active(window, cx);
             return;
         }
-        if tab.kind == TabKind::UserAdmin {
+        if matches!(
+            tab.kind,
+            TabKind::UserAdmin
+                | TabKind::Keymap
+                | TabKind::McpHistory
+                | TabKind::SchemaSync
+                | TabKind::DataSync
+                | TabKind::ErDiagram
+                | TabKind::Redis
+        ) {
             self.loading = false;
             self.hide_props_now(cx);
             cx.notify();
@@ -7349,7 +7396,13 @@ impl Omdb {
                         database: tab.database.clone(),
                         table: tab.table.clone(),
                     }),
-                    TabKind::UserAdmin | TabKind::Keymap | TabKind::McpHistory => None,
+                    TabKind::UserAdmin
+                    | TabKind::Keymap
+                    | TabKind::McpHistory
+                    | TabKind::SchemaSync
+                    | TabKind::DataSync
+                    | TabKind::ErDiagram
+                    | TabKind::Redis => None,
                 }
             }
             CloseTarget::Query(index) => {
@@ -7450,6 +7503,10 @@ impl Omdb {
         self.user_admin_tabs.remove(&closed_key);
         self.keymap_tabs.remove(&closed_key);
         self.mcp_history_tabs.remove(&closed_key);
+        self.schema_sync_tabs.remove(&closed_key);
+        self.data_sync_tabs.remove(&closed_key);
+        self.er_diagram_tabs.remove(&closed_key);
+        self.redis_tabs.remove(&closed_key);
         // Closing a background table while a query is in front must not load
         // that table into the shared result fields; only forget its tab.
         if self.show_query {

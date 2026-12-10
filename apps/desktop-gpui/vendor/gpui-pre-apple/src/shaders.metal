@@ -76,14 +76,12 @@ bool is_opaque_rectangle(Quad quad) {
          !has_border(quad.border_widths);
 }
 
-vertex QuadFragmentInput quad_vertex(
-    uint vertex_id [[vertex_id]], uint quad_id [[instance_id]],
-    constant Quad *quads [[buffer(QuadInputIndex_Quads)]],
-    constant Size_DevicePixels *viewport_size
-    [[buffer(GlobalInputIndex_ViewportSize)]],
-    constant float *depth_scale [[buffer(GlobalInputIndex_DepthScale)]]) {
+static QuadFragmentInput quad_vertex_impl(
+    uint vertex_id, uint quad_id, constant Quad *quads,
+    constant Size_DevicePixels *viewport_size, constant float *depth_scale,
+    bool cull_opaque) {
   Quad quad = quads[quad_id];
-  if (is_opaque_rectangle(quad)) {
+  if (cull_opaque && is_opaque_rectangle(quad)) {
     QuadFragmentInput culled = {};
     culled.position = CULLED_POSITION;
     return culled;
@@ -104,6 +102,28 @@ vertex QuadFragmentInput quad_vertex(
       device_position,
       border_color,
       background};
+}
+
+vertex QuadFragmentInput quad_vertex(
+    uint vertex_id [[vertex_id]], uint quad_id [[instance_id]],
+    constant Quad *quads [[buffer(QuadInputIndex_Quads)]],
+    constant Size_DevicePixels *viewport_size
+    [[buffer(GlobalInputIndex_ViewportSize)]],
+    constant float *depth_scale [[buffer(GlobalInputIndex_DepthScale)]]) {
+  return quad_vertex_impl(vertex_id, quad_id, quads, viewport_size, depth_scale,
+                          true);
+}
+
+// omdb patch: used on frames with `backdrop_blurs` where the opaque pre-pass is
+// skipped so opaque quads render in strict batch order around blurs.
+vertex QuadFragmentInput quad_vertex_all(
+    uint vertex_id [[vertex_id]], uint quad_id [[instance_id]],
+    constant Quad *quads [[buffer(QuadInputIndex_Quads)]],
+    constant Size_DevicePixels *viewport_size
+    [[buffer(GlobalInputIndex_ViewportSize)]],
+    constant float *depth_scale [[buffer(GlobalInputIndex_DepthScale)]]) {
+  return quad_vertex_impl(vertex_id, quad_id, quads, viewport_size, depth_scale,
+                          false);
 }
 
 fragment float4 quad_fragment(QuadFragmentInput input [[stage_in]],

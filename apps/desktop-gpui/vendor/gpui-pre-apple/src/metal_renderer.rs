@@ -141,6 +141,7 @@ pub struct MetalRenderer {
     path_tiles_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     shadows_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     quads_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+    quads_all_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     opaque_quads_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     underlines_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     monochrome_sprites_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
@@ -374,6 +375,15 @@ impl MetalRenderer {
             MTLPixelFormat::BGRA8Unorm,
             true,
         )?;
+        let quads_all_pipeline_state = build_pipeline_state(
+            &device,
+            &library,
+            "quads_all",
+            "quad_vertex_all",
+            "quad_fragment",
+            MTLPixelFormat::BGRA8Unorm,
+            true,
+        )?;
         let opaque_quads_pipeline_state = build_pipeline_state(
             &device,
             &library,
@@ -475,6 +485,7 @@ impl MetalRenderer {
             path_tiles_pipeline_state,
             shadows_pipeline_state,
             quads_pipeline_state,
+            quads_all_pipeline_state,
             opaque_quads_pipeline_state,
             underlines_pipeline_state,
             monochrome_sprites_pipeline_state,
@@ -844,7 +855,10 @@ impl MetalRenderer {
             );
         }
 
-        self.draw_opaque_quads(scene.quads.len(), instance_bindings, &command_encoder);
+        let use_opaque_prepass = scene.backdrop_blurs.is_empty();
+        if use_opaque_prepass {
+            self.draw_opaque_quads(scene.quads.len(), instance_bindings, &command_encoder);
+        }
         command_encoder.setDepthStencilState(Some(&self.depth_test_state));
 
         let mut quad_cursor: u32 = 0;
@@ -908,7 +922,12 @@ impl MetalRenderer {
                 }
                 PrimitiveBatch::Quads(range) => {
                     quad_cursor += range.len() as u32;
-                    self.draw_quads(range, instance_bindings, &command_encoder)
+                    self.draw_quads(
+                        range,
+                        instance_bindings,
+                        &command_encoder,
+                        use_opaque_prepass,
+                    )
                 }
                 PrimitiveBatch::Paths(range) => {
                     let tiles_start = path_tile_cursor;
@@ -1429,12 +1448,17 @@ impl MetalRenderer {
         quads: Range<usize>,
         instance_bindings: &InstanceBindings,
         command_encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
+        use_opaque_prepass: bool,
     ) {
         if quads.is_empty() {
             return;
         }
 
-        command_encoder.setRenderPipelineState(&self.quads_pipeline_state);
+        command_encoder.setRenderPipelineState(if use_opaque_prepass {
+            &self.quads_pipeline_state
+        } else {
+            &self.quads_all_pipeline_state
+        });
         // SAFETY: The scene's quad range matches the uploaded shader layouts and slots.
         // Metal retains the buffers, and writer.finish publishes their writes.
         unsafe {
@@ -1869,6 +1893,7 @@ fn build_pipeline_state_no_blend(
     let color_attachment = unsafe { descriptor.colorAttachments().objectAtIndexedSubscript(0) };
     color_attachment.setPixelFormat(pixel_format);
     color_attachment.setBlendingEnabled(false);
+    descriptor.setDepthAttachmentPixelFormat(MTLPixelFormat::Depth32Float);
 
     device
         .newRenderPipelineStateWithDescriptor_error(&descriptor)

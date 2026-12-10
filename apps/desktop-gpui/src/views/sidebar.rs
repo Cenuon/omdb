@@ -1,7 +1,9 @@
 use super::common::*;
 use gpui_kit::component::FocusableExt as _;
 use super::connection_menu::{connection_context_menu, ConnectionMenuState};
-use super::database_menu::{database_context_menu, folder_context_menu, table_context_menu};
+use super::database_menu::{
+    database_context_menu, folder_context_menu, redis_database_context_menu, table_context_menu,
+};
 use crate::*;
 
 const TREE_INDENT_STEP: f32 = 16.;
@@ -104,9 +106,9 @@ impl Omdb {
         };
         let app = cx.entity().downgrade();
         row.on_click(
-            cx.listener(move |this, event: &gpui_kit::ClickEvent, _, cx| {
+            cx.listener(move |this, event: &gpui_kit::ClickEvent, window, cx| {
                 if event.click_count() >= 2 || event.mouse_position().is_none() {
-                    this.toggle_connection(&id, cx);
+                    this.toggle_connection(&id, window, cx);
                 } else {
                     this.selected = Some(TreeSelection::Connection(id.clone()));
                     cx.notify();
@@ -142,6 +144,11 @@ impl Omdb {
         let selected_bg = selected.then(crate::theme::tree_selection);
         let open_key = format!("{connection_id}|{database}");
         let open_now = self.open_databases.contains(&open_key);
+        let is_redis = self.is_redis_connection(connection_id);
+        let redis_count = is_redis
+            .then(|| self.redis_db_key_counts.get(&open_key).copied().flatten())
+            .flatten();
+        let data_family = crate::fonts::active(cx).data_family.clone();
         let menu_app = cx.entity().downgrade();
         let menu_conn = conn_id.clone();
         let menu_db = db_name.clone();
@@ -157,12 +164,17 @@ impl Omdb {
             colors,
             tint,
             selected_bg,
-            cx.listener(move |this, event: &gpui_kit::ClickEvent, _, cx| {
+            cx.listener(move |this, event: &gpui_kit::ClickEvent, window, cx| {
                 if event.click_count() >= 2 || event.mouse_position().is_none() {
-                    let was_open = this.open_databases.contains(&open_key);
-                    this.toggle_database(&conn_id, &db_name, cx);
-                    if !was_open && this.open_databases.contains(&open_key) {
-                        this.open_database_objects(&conn_id, &db_name, cx);
+                    if is_redis {
+                        let db_idx = crate::redis_backend::parse_redis_db_index(&db_name);
+                        this.open_redis_tab(&conn_id, db_idx, false, window, cx);
+                    } else {
+                        let was_open = this.open_databases.contains(&open_key);
+                        this.toggle_database(&conn_id, &db_name, cx);
+                        if !was_open && this.open_databases.contains(&open_key) {
+                            this.open_database_objects(&conn_id, &db_name, cx);
+                        }
                     }
                 } else {
                     this.selected = Some(TreeSelection::Database(conn_id.clone(), db_name.clone()));
@@ -170,15 +182,35 @@ impl Omdb {
                 }
             }),
         )
-        .context_menu(move |menu, window, cx| {
-            database_context_menu(
-                menu,
-                window,
-                cx,
-                menu_app.clone(),
-                menu_conn.clone(),
-                menu_db.clone(),
+        .when_some(redis_count, |this, count| {
+            this.child(
+                div()
+                    .flex_none()
+                    .text_xs()
+                    .font_family(data_family.clone())
+                    .text_color(colors.muted_foreground)
+                    .child(count.to_string()),
             )
+        })
+        .context_menu(move |menu, window, cx| {
+            if is_redis {
+                redis_database_context_menu(
+                    menu,
+                    cx,
+                    menu_app.clone(),
+                    menu_conn.clone(),
+                    menu_db.clone(),
+                )
+            } else {
+                database_context_menu(
+                    menu,
+                    window,
+                    cx,
+                    menu_app.clone(),
+                    menu_conn.clone(),
+                    menu_db.clone(),
+                )
+            }
         })
     }
 
@@ -294,6 +326,7 @@ impl Omdb {
         let mut children = Vec::new();
         let mut child_entries = Vec::new();
 
+        let is_redis = connection.db_type.eq_ignore_ascii_case("redis");
         for database in self
             .databases
             .get(&connection.id)
@@ -308,13 +341,17 @@ impl Omdb {
                 continue;
             }
             let db_match = text_matches(filter, &database);
-            let tables = self.tables.get(&key).cloned().unwrap_or_default();
+            let tables = if is_redis {
+                Vec::new()
+            } else {
+                self.tables.get(&key).cloned().unwrap_or_default()
+            };
             let any_table_match = tables.iter().any(|table| text_matches(filter, table));
             if searching && !conn_match && !db_match && !any_table_match {
                 continue;
             }
 
-            let db_open = self.open_databases.contains(&key) || searching;
+            let db_open = !is_redis && (self.open_databases.contains(&key) || searching);
             children.push(
                 self.database_row(&connection.id, &database, depth, child_tint, cx)
                     .into_any_element(),

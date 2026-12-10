@@ -472,7 +472,23 @@ impl Omdb {
             else {
                 return dialog;
             };
-            dialog.title(title).w(px(420.)).child(body).footer(footer)
+            let ok_app = app.clone();
+            let cancel_app = app.clone();
+            dialog
+                .title(title)
+                .w(px(420.))
+                .on_ok(move |_, window, cx| {
+                    let _ = ok_app.update(cx, |this, cx| this.submit_text_prompt(window, cx));
+                    false
+                })
+                .on_cancel(move |_, _, cx| {
+                    let _ = cancel_app.update(cx, |this, _| {
+                        this.text_prompt = None;
+                    });
+                    true
+                })
+                .child(body)
+                .footer(footer)
         });
     }
 
@@ -486,6 +502,7 @@ impl Omdb {
         let input = dialog.input.clone();
         let error = dialog.error.clone();
         let ok = cx.entity().downgrade();
+        let cancel_app = cx.entity().downgrade();
         let body = v_flex()
             .gap(px(8.))
             .child(
@@ -515,7 +532,12 @@ impl Omdb {
                     .ghost()
                     .small()
                     .label(tr("取消"))
-                    .on_click(move |_, window, cx| window.close_dialog(cx)),
+                    .on_click(move |_, window, cx| {
+                        let _ = cancel_app.update(cx, |this, _| {
+                            this.text_prompt = None;
+                        });
+                        window.close_dialog(cx);
+                    }),
             )
             .child(
                 Button::new("text-prompt-ok")
@@ -590,7 +612,7 @@ impl Omdb {
                     .small()
                     .label(label)
                     .on_click(move |_, window, cx| {
-                        let _ = ok.update(cx, |this, cx| this.submit_confirm_dialog(cx));
+                        let _ = ok.update(cx, |this, cx| this.submit_confirm_dialog(window, cx));
                         window.close_dialog(cx);
                     }),
             )

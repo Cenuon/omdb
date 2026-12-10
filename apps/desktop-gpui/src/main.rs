@@ -53,11 +53,14 @@ mod approval;
 mod backend;
 mod connection_form;
 mod connections;
+mod er_model;
 mod fonts;
 mod grid;
 mod keymap;
 mod mcp;
+mod redis_backend;
 mod sql_completion;
+mod sync_backend;
 mod theme;
 mod ui;
 mod views;
@@ -826,6 +829,22 @@ fn parse_database_names(value: &serde_json::Value) -> Vec<String> {
         .unwrap_or_default()
 }
 
+fn parse_databases_with_counts(value: &serde_json::Value) -> (Vec<String>, Vec<(String, Option<u64>)>) {
+    let mut names = Vec::new();
+    let mut counts = Vec::new();
+    if let Some(items) = value.as_array() {
+        for item in items {
+            let Some(name) = item.get("name").and_then(|name| name.as_str()) else {
+                continue;
+            };
+            let keys = item.get("keys").and_then(|value| value.as_u64());
+            names.push(name.to_string());
+            counts.push((name.to_string(), keys));
+        }
+    }
+    (names, counts)
+}
+
 fn fetch_databases(connection_id: &str) -> Result<Vec<String>, String> {
     let value = retry_transient(|| {
         get_json(&format!(
@@ -834,6 +853,18 @@ fn fetch_databases(connection_id: &str) -> Result<Vec<String>, String> {
         ))
     })?;
     Ok(parse_database_names(&value))
+}
+
+fn fetch_databases_with_counts(
+    connection_id: &str,
+) -> Result<(Vec<String>, Vec<(String, Option<u64>)>), String> {
+    let value = retry_transient(|| {
+        get_json(&format!(
+            "{API}/api/schema/databases?connection_id={}",
+            encode(connection_id)
+        ))
+    })?;
+    Ok(parse_databases_with_counts(&value))
 }
 
 /// Lists databases for a connection that has not been saved yet, by probing
@@ -2227,6 +2258,7 @@ enum ConfirmAction {
     DeleteFolder(String),
     DeleteDatabase(String, String),
     DeleteTable(String, String, String),
+    FlushRedisDb(String, u32),
 }
 
 struct ConfirmDialog {
@@ -2243,6 +2275,10 @@ enum TabKind {
     UserAdmin,
     Keymap,
     McpHistory,
+    SchemaSync,
+    DataSync,
+    ErDiagram,
+    Redis,
 }
 
 /// What a newly opened shell window should show once its connection list has
@@ -2907,6 +2943,11 @@ struct Omdb {
     user_admin_tabs: HashMap<String, Entity<crate::views::user_admin::UserAdminView>>,
     keymap_tabs: HashMap<String, Entity<crate::views::keymap::KeymapView>>,
     mcp_history_tabs: HashMap<String, Entity<crate::views::mcp_history::McpHistoryView>>,
+    schema_sync_tabs: HashMap<String, Entity<crate::views::schema_sync::SchemaSyncView>>,
+    data_sync_tabs: HashMap<String, Entity<crate::views::data_sync::DataSyncView>>,
+    er_diagram_tabs: HashMap<String, Entity<crate::views::er_diagram::ErDiagramView>>,
+    redis_tabs: HashMap<String, Entity<crate::views::redis_browser::RedisBrowserView>>,
+    redis_db_key_counts: HashMap<String, Option<u64>>,
     /// Group that receives the next connection created from its “新建连接”.
     new_connection_folder: Option<String>,
     text_prompt: Option<TextPromptDialog>,
@@ -2982,6 +3023,12 @@ pub(crate) struct PendingTheme {
 }
 
 impl Omdb {
+    pub(crate) fn is_redis_connection(&self, connection_id: &str) -> bool {
+        self.connections
+            .iter()
+            .any(|connection| connection.id == connection_id && connection.db_type.eq_ignore_ascii_case("redis"))
+    }
+
     /// Modal asking the person to allow one high-risk MCP call. The MCP server
     /// is blocked on this answer inside the process, so the modal always wins
     /// focus and never dismisses without an explicit choice.
@@ -3218,12 +3265,21 @@ impl Omdb {
                     .child(div().min_w_0().truncate().child(title)),
             )
             .child(body)
-            .when(self.grid.is_some(), |this| {
+            .when(self.shows_table_statusbar(), |this| {
                 this.child(self.reference_statusbar(cx))
             })
             .when(!self.pending_approvals.is_empty(), |this| {
                 this.child(self.approval_overlay(cx))
             })
+    }
+
+    fn shows_table_statusbar(&self) -> bool {
+        self.grid.is_some()
+            && (self.show_query
+                || self
+                    .active
+                    .and_then(|idx| self.tabs.get(idx))
+                    .is_some_and(|tab| tab.kind == TabKind::Table))
     }
 
     fn detached_title(&self) -> String {
@@ -3308,7 +3364,7 @@ impl Render for Omdb {
                                 // No table, no table controls: the bar belongs to
                                 // the grid, and on the empty state it is a row of
                                 // buttons that do nothing.
-                                .when(self.grid.is_some(), |this| {
+                                .when(self.shows_table_statusbar(), |this| {
                                     this.child(self.reference_statusbar(cx))
                                 })
                                 .into_any_element(),
@@ -3324,7 +3380,7 @@ impl Render for Omdb {
                 .text_color(colors.foreground)
                 .child(self.tab_bar(cx))
                 .child(self.content_card(cx))
-                .when(self.grid.is_some(), |this| {
+                .when(self.shows_table_statusbar(), |this| {
                     this.child(self.reference_statusbar(cx))
                 })
                 .into_any_element()
@@ -3961,5 +4017,167 @@ mod export_tests {
         let bytes = std::fs::read(&path).unwrap();
         assert_eq!(&bytes[..2], b"PK");
         std::fs::remove_file(path).ok();
+    }
+
+    #[gpui::test]
+    fn sidebar_new_folder_menu_opens_dialog_and_creates_group(cx: &mut gpui::TestAppContext) {
+        use gpui_kit::component::WindowExt as _;
+
+        let dir = std::env::temp_dir().join(format!("omdb-gpui-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::env::set_var("OMDB_DATA_DIR", &dir);
+
+        cx.update(|cx| {
+            cx.text_system()
+                .add_fonts(
+                    guic_gpui_assets::BUNDLED_FONTS
+                        .iter()
+                        .map(|font| Cow::Borrowed(*font))
+                        .collect(),
+                )
+                .expect("bundled fonts must load");
+            gpui_kit::init(cx);
+            keymap::install(cx);
+            theme::apply(theme::ThemeChoice::GlassLight, true, cx);
+        });
+        let initial_settings = load_settings();
+        save_settings(
+            &initial_settings.language,
+            theme::ThemeChoice::GlassLight,
+            None,
+            &initial_settings.fonts(),
+            initial_settings.grid_show_types,
+            initial_settings.show_comments,
+            initial_settings.grid_zoom,
+        );
+
+        let opened = cx.update(|cx| open_shell_window(cx, None, false));
+        assert!(opened, "open_shell_window should succeed");
+        cx.run_until_parked();
+
+        let win_handle = cx.windows()[0];
+        let mut cx = gpui::VisualTestContext::from_window(win_handle, cx);
+        cx.simulate_resize(gpui_kit::size(px(1200.), px(780.)));
+        cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+        });
+        cx.run_until_parked();
+
+        let app: Entity<Omdb> = cx
+            .update(|window, cx| {
+                window
+                    .root::<gpui_kit::component::Root>()
+                    .flatten()
+                    .and_then(|r| r.read(cx).view().clone().downcast::<Omdb>().ok())
+            })
+            .expect("main window Root should wrap Omdb entity");
+
+        // Populate 30 connections so sidebar-tree overflows and scrolls cleanly.
+        app.update(&mut cx, |this, cx| {
+            this.connections = (0..30)
+                .map(|i| Connection {
+                    id: format!("conn-{i}"),
+                    name: format!("Connection {i}"),
+                    db_type: "mysql".to_string(),
+                    driver_profile: None,
+                    default_schema: None,
+                    config: json!({}),
+                })
+                .collect();
+            cx.notify();
+        });
+        cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+        });
+        cx.run_until_parked();
+
+        // Scroll sidebar down to the bottom empty space below rows.
+        let (scroll_bounds, max_y) = app.update(&mut cx, |this, cx| {
+            let max_y = this.tree_scroll.max_offset().y;
+            let bounds = this.tree_scroll.bounds();
+            this.tree_scroll.set_offset(gpui_kit::point(px(0.), -max_y));
+            cx.notify();
+            (bounds, max_y)
+        });
+        eprintln!("SCROLL INFO: bounds={scroll_bounds:?}, max_y={max_y:?}");
+        assert!(max_y > px(0.), "expected sidebar-tree to overflow and scroll");
+        cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+        });
+        cx.run_until_parked();
+
+        // Right-click on the bottom empty padding space of sidebar-tree.
+        let press = gpui_kit::point(px(120.), scroll_bounds.bottom() - px(40.));
+        cx.simulate_mouse_down(press, MouseButton::Right, Default::default());
+        cx.simulate_mouse_up(press, MouseButton::Right, Default::default());
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+        });
+
+        // Menu snaps to `viewport.height - 8px` (772px) at the bottom; "新建组" is ~58px above menu bottom.
+        let target_click = gpui_kit::point(press.x + px(40.), px(714.));
+        eprintln!("CLICKING 新建组 AT: {target_click:?}");
+
+        // Realistic split events: move -> draw -> down -> draw -> up -> advance_clock -> draw
+        cx.simulate_mouse_move(target_click, None, Default::default());
+        cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+        });
+        cx.run_until_parked();
+
+        cx.simulate_mouse_down(target_click, MouseButton::Left, Default::default());
+        cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+        });
+        cx.run_until_parked();
+
+        cx.simulate_mouse_up(target_click, MouseButton::Left, Default::default());
+        cx.run_until_parked();
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(300));
+        cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+        });
+        cx.run_until_parked();
+
+        let has_prompt = cx.read_entity(&app, |this, _| this.text_prompt.is_some());
+        let has_dialog = cx.update(|window, cx| window.has_active_dialog(cx));
+        let dialog_bounds = cx.debug_bounds("dialog-0");
+        let layer_bounds = cx.debug_bounds("dialog-layer");
+        eprintln!(
+            "AFTER CLICK: has_prompt={has_prompt}, has_dialog={has_dialog}, dialog_bounds={dialog_bounds:?}, layer_bounds={layer_bounds:?}"
+        );
+        assert!(has_prompt, "expected text_prompt to be Some after clicking 新建组");
+        assert!(has_dialog, "expected active dialog after clicking 新建组");
+        assert!(layer_bounds.is_some(), "expected dialog-layer to paint");
+        assert!(dialog_bounds.is_some(), "expected dialog-0 surface to paint");
+
+        // Test Enter submission after typing a folder name.
+        cx.simulate_input("测试分组");
+        cx.run_until_parked();
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(300));
+        cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+        });
+        cx.run_until_parked();
+        let folders_after_enter: Vec<String> =
+            cx.read_entity(&app, |this, _| this.folders.iter().map(|f| f.name.clone()).collect());
+        let dialog_after_enter = cx.update(|window, cx| window.has_active_dialog(cx));
+        let prompt_after_enter = cx.read_entity(&app, |this, _| this.text_prompt.is_some());
+        eprintln!(
+            "AFTER ENTER: folders={folders_after_enter:?}, dialog_after_enter={dialog_after_enter}, prompt_after_enter={prompt_after_enter}"
+        );
+        assert!(
+            folders_after_enter.iter().any(|name| name == "测试分组"),
+            "expected Enter in TextPromptDialog to create folder '测试分组', got {folders_after_enter:?}"
+        );
+        assert!(!dialog_after_enter, "expected dialog to close after Enter submission");
+        assert!(!prompt_after_enter, "expected text_prompt to clear after submission");
+
+        std::fs::remove_dir_all(&dir).ok();
     }
 }

@@ -213,8 +213,8 @@ fn settings_menu(
             }),
     );
 
-    let theme = app;
-    menu.item(
+    let theme = app.clone();
+    menu = menu.item(
         PopupMenuItem::element(move |_, _| chord_row(tr("主题"), &["cmd-k", "cmd-t"]))
             .on_click(move |_, window, cx| {
                 let Some(main) = theme.upgrade() else {
@@ -222,7 +222,33 @@ fn settings_menu(
                 };
                 main.update(cx, |this, cx| this.open_theme_picker(window, cx));
             }),
-    )
+    );
+
+    menu = menu.separator();
+
+    let schema_sync = app.clone();
+    menu = menu.item(PopupMenuItem::new(tr("结构同步")).on_click(move |_, window, cx| {
+        let Some(main) = schema_sync.upgrade() else {
+            return;
+        };
+        main.update(cx, |this, cx| this.open_schema_sync_tab(window, cx));
+    }));
+
+    let data_sync = app.clone();
+    menu = menu.item(PopupMenuItem::new(tr("数据同步")).on_click(move |_, window, cx| {
+        let Some(main) = data_sync.upgrade() else {
+            return;
+        };
+        main.update(cx, |this, cx| this.open_data_sync_tab(window, cx));
+    }));
+
+    let er_diagram = app;
+    menu.item(PopupMenuItem::new(tr("关系图 (ER)")).on_click(move |_, window, cx| {
+        let Some(main) = er_diagram.upgrade() else {
+            return;
+        };
+        main.update(cx, |this, cx| this.open_active_er_diagram_tab(window, cx));
+    }))
 }
 
 fn open_settings_at(

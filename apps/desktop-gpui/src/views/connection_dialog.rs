@@ -6,8 +6,6 @@ use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::form::Field;
 use gpui_kit::component::label::Label;
 use gpui_kit::component::sidebar::{SidebarItem as _, SidebarMenu, SidebarMenuItem};
-use gpui_kit::component::switch::Switch;
-use gpui_kit::component::FocusableExt as _;
 use gpui_kit::component::tab::{Tab as FormTab, TabBar};
 use gpui_kit::component::Disableable;
 
@@ -1514,12 +1512,11 @@ fn connection_production_card(
         let weak = weak.clone();
         let key = production.spec.key;
         let checked = enabled;
-        Switch::new(format!("connection-advanced-{}-switch", production.spec.key))
-            .checked(checked)
-            .with_size(gpui_kit::component::Size::Small)
-            .color(gpui_kit::Hsla::from(crate::theme::active().accent))
-            .focus_ring(false)
-            .accessibility_label(production.spec.label)
+        crate::ui::controls::accent_switch(
+            format!("connection-advanced-{}-switch", production.spec.key),
+            production.spec.label,
+            checked,
+        )
             .on_click(move |checked, _, cx| {
                 let checked = *checked;
                 let _ = weak.update(cx, |this, cx| {
@@ -1706,11 +1703,11 @@ fn nacos_advanced_panel(
         });
 
     let tls_weak = weak.clone();
-    let tls_skip = Switch::new("nacos-tls-skip-verify")
-        .checked(dialog.nacos_tls_skip_verify)
-        .with_size(gpui_kit::component::Size::Small)
-        .color(gpui_kit::Hsla::from(crate::theme::active().accent))
-        .focus_ring(false)
+    let tls_skip = crate::ui::controls::accent_switch(
+        "nacos-tls-skip-verify",
+        tr("跳过证书校验"),
+        dialog.nacos_tls_skip_verify,
+    )
         .on_click(move |checked, _, cx| {
             let checked = *checked;
             let _ = tls_weak.update(cx, |this, cx| {
@@ -1775,11 +1772,11 @@ fn nacos_advanced_panel(
     }
     if dialog.nacos_implementation == "rnacos" {
         let history_weak = weak.clone();
-        let history = Switch::new("nacos-history-enabled")
-            .checked(dialog.nacos_history_enabled)
-            .with_size(gpui_kit::component::Size::Small)
-            .color(gpui_kit::Hsla::from(crate::theme::active().accent))
-            .focus_ring(false)
+        let history = crate::ui::controls::accent_switch(
+            "nacos-history-enabled",
+            tr("保留配置历史"),
+            dialog.nacos_history_enabled,
+        )
             .on_click(move |checked, _, cx| {
                 let checked = *checked;
                 let _ = history_weak.update(cx, |this, cx| {
@@ -2041,12 +2038,7 @@ fn connection_tls_switch_row(
     colors: gpui_kit::component::ThemeColor,
     _cx: &App,
 ) -> gpui_kit::AnyElement {
-    let switch = Switch::new("connection-tls-enabled")
-        .checked(checked)
-        .with_size(gpui_kit::component::Size::Small)
-        .color(gpui_kit::Hsla::from(crate::theme::active().accent))
-        .focus_ring(false)
-        .accessibility_label(label)
+    let switch = crate::ui::controls::accent_switch("connection-tls-enabled", label, checked)
         .on_click(move |checked, _, cx| {
             let checked = *checked;
             let _ = weak.update(cx, |this, cx| {
@@ -2097,12 +2089,11 @@ fn connection_tls_row(
         connection_form::ExtraKind::Checkbox => {
             let checked = connection_form::field_value(dialog, key, cx).as_deref() == Some("true");
             let weak = weak.clone();
-            let switch = Switch::new(format!("connection-tls-{key}-switch"))
-                .checked(checked)
-                .with_size(gpui_kit::component::Size::Small)
-                .color(gpui_kit::Hsla::from(crate::theme::active().accent))
-                .focus_ring(false)
-                .accessibility_label(spec.label)
+            let switch = crate::ui::controls::accent_switch(
+                format!("connection-tls-{key}-switch"),
+                spec.label,
+                checked,
+            )
                 .on_click(move |checked, window, cx| {
                     let checked = *checked;
                     let _ = weak.update(cx, |this, cx| {
@@ -2327,12 +2318,11 @@ fn connection_advanced_row(
                     })
                     .into_any_element()
             } else {
-                Switch::new(format!("connection-advanced-{}-switch", spec.key))
-                    .checked(checked)
-                    .with_size(gpui_kit::component::Size::Small)
-                    .color(gpui_kit::Hsla::from(crate::theme::active().accent))
-                    .focus_ring(false)
-                    .accessibility_label(spec.label)
+                crate::ui::controls::accent_switch(
+                    format!("connection-advanced-{}-switch", spec.key),
+                    spec.label,
+                    checked,
+                )
                     .on_click(move |checked, _, cx| {
                         let checked = *checked;
                         let _ = weak.update(cx, |this, cx| {

@@ -5,9 +5,7 @@ use gpui_kit::component::alert::Alert;
 use gpui_kit::component::form::Field;
 use gpui_kit::component::label::Label;
 use gpui_kit::component::menu::{ContextMenuExt, PopupMenu, PopupMenuItem};
-use gpui_kit::component::switch::Switch;
 use gpui_kit::component::Disableable;
-use gpui_kit::component::FocusableExt as _;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::scroll::{Scrollbar, ScrollbarStyles, ScrollbarThumbStyle};
 use gpui_kit::component::spinner::Spinner;
@@ -2143,11 +2141,11 @@ impl UserAdminView {
                             .gap_2()
                             .items_center()
                             .child(
-                                Switch::new("user-admin-grant-option")
-                                    .checked(checked)
-                                    .with_size(gpui_kit::component::Size::Small)
-                                    .color(gpui_kit::Hsla::from(crate::theme::active().accent))
-                                    .focus_ring(false)
+                                crate::ui::controls::accent_switch(
+                                    "user-admin-grant-option",
+                                    "WITH GRANT OPTION",
+                                    checked,
+                                )
                                     .on_click(move |checked, _, cx| {
                                         let checked = *checked;
                                         let _ = weak.update(cx, |this, cx| {
@@ -2222,7 +2220,7 @@ impl UserAdminView {
                     .label(label)
                     .selected(active)
                     .border_color(if active { colors.accent } else { colors.border })
-                    .bg(if active { colors.secondary } else { colors.background })
+                    .when(active, |this| this.bg(crate::theme::row_selection()))
                     .on_click(move |_, _, cx| {
                         let _ = weak.update(cx, |this, cx| {
                             this.grant_scope = scope;
@@ -2269,7 +2267,7 @@ impl UserAdminView {
                     .rounded(px(ui::tokens::CONTROL_RADIUS))
                     .border_1()
                     .border_color(colors.border)
-                    .bg(colors.secondary)
+                    .bg(crate::theme::editor_plane())
                     .p_3()
                     .child(
                         Label::new(preview.statements.join(";\n"))

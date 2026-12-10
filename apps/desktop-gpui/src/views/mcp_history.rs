@@ -327,6 +327,7 @@ impl Render for McpHistoryView {
             .px_3()
             .gap_4()
             .items_center()
+            .bg(crate::theme::raised())
             .border_b_1()
             .border_color(colors.border)
             .text_xs()
@@ -494,7 +495,7 @@ impl Render for McpHistoryView {
                             .py_2()
                             .border_b_1()
                             .border_color(colors.border.opacity(0.6))
-                            .bg(colors.sidebar)
+                            .bg(crate::theme::raised())
                             .child(
                                 div()
                                     .text_xs()
@@ -552,6 +553,7 @@ impl Render for McpHistoryView {
         let mut root = v_flex()
             .size_full()
             .min_h_0()
+            .bg(crate::theme::grid_surface(cx))
             .text_color(colors.foreground)
             .child(toolbar);
 

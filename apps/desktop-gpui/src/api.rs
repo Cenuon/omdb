@@ -17,6 +17,11 @@ where
     T: Send + 'static,
     F: FnOnce() -> T + Send + 'static,
 {
+    #[cfg(test)]
+    {
+        cx.background_executor().spawn(async move { work() })
+    }
+    #[cfg(not(test))]
     cx.background_executor()
         .spawn(async move { blocking::unblock(work).await })
 }

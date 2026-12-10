@@ -425,10 +425,33 @@ async fn route_get(
         "/api/connection/list" => list_connections(&state).await,
         "/api/schema/databases" => {
             let connection_id = param(params, "connection_id")?;
-            let result = omdb_core::schema::list_databases_core(&state, connection_id)
-                .await
-                .map_err(|error| error.to_string())?;
-            json_value(result)
+            let is_redis = {
+                let configs = state.configs.read().await;
+                configs.get(connection_id).is_some_and(|config| {
+                    config.db_type == omdb_core::models::connection::DatabaseType::Redis
+                })
+            };
+            if is_redis {
+                let result = omdb_core::query::redis_ops::redis_list_databases_core(&state, connection_id)
+                    .await
+                    .map_err(|error| error.to_string())?;
+                let rows: Vec<Value> = result
+                    .into_iter()
+                    .map(|info| {
+                        json!({
+                            "name": format!("db{}", info.db),
+                            "db": info.db,
+                            "keys": info.keys,
+                        })
+                    })
+                    .collect();
+                Ok(Value::Array(rows))
+            } else {
+                let result = omdb_core::schema::list_databases_core(&state, connection_id)
+                    .await
+                    .map_err(|error| error.to_string())?;
+                json_value(result)
+            }
         }
         "/api/schema/schemas" => {
             let connection_id = param(params, "connection_id")?;

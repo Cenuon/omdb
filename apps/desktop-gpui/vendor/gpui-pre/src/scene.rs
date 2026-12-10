@@ -307,7 +307,7 @@ impl Scene {
         blur.order = self.primitive_bounds.insert(
             clipped_bounds,
             PrimitiveKind::Shadow,
-            PrimitiveKind::NativeView,
+            PrimitiveKind::Shadow,
         );
         self.backdrop_blurs.push(blur);
         self.paint_operations
@@ -354,6 +354,7 @@ impl Scene {
         self.surfaces.sort_by_key(|surface| surface.order);
         self.native_views
             .sort_by_key(|native_view| native_view.order);
+        self.backdrop_blurs.sort_by_key(|blur| blur.order);
         self.keep_first_painted_native_views();
 
         // Sorting moved the sprites, so animations learn where theirs ended up.
@@ -392,7 +393,6 @@ impl Scene {
         }
         self.native_views
             .retain(|native_view| first_painted.contains(&(native_view.id, native_view.hitbox_id)));
-        self.backdrop_blurs.sort_by_key(|blur| blur.order);
     }
 
     #[cfg_attr(

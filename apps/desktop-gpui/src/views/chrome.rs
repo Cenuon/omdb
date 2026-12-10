@@ -56,6 +56,43 @@ impl Omdb {
                                     })
                                     .into_any_element()
                             }
+                            TabKind::SchemaSync => {
+                                crate::ui::icons::lucide(icondata_lu::LuArrowDownUp, 16.)
+                                    .text_color(if is_active {
+                                        colors.blue
+                                    } else {
+                                        colors.muted_foreground
+                                    })
+                                    .into_any_element()
+                            }
+                            TabKind::DataSync => {
+                                crate::ui::icons::lucide(icondata_lu::LuArrowLeftRight, 16.)
+                                    .text_color(if is_active {
+                                        colors.blue
+                                    } else {
+                                        colors.muted_foreground
+                                    })
+                                    .into_any_element()
+                            }
+                            TabKind::ErDiagram => Icon::new(AssetIcon::Workflow)
+                                .with_size(px(16.))
+                                .text_color(if is_active {
+                                    colors.blue
+                                } else {
+                                    colors.muted_foreground
+                                })
+                                .into_any_element(),
+                            TabKind::Redis => crate::ui::icons::engine("redis", 16., is_active)
+                                .unwrap_or_else(|| {
+                                    Icon::new(AssetIcon::Database)
+                                        .with_size(px(16.))
+                                        .text_color(if is_active {
+                                            colors.blue
+                                        } else {
+                                            colors.muted_foreground
+                                        })
+                                })
+                                .into_any_element(),
                             TabKind::UserAdmin => Icon::new(AssetIcon::UserGroup)
                                 .with_size(px(16.))
                                 .text_color(if is_active {
@@ -158,6 +195,18 @@ impl Omdb {
         let is_mcp_history_tab = tab
             .as_ref()
             .is_some_and(|tab| tab.kind == TabKind::McpHistory);
+        let is_schema_sync_tab = tab
+            .as_ref()
+            .is_some_and(|tab| tab.kind == TabKind::SchemaSync);
+        let is_data_sync_tab = tab
+            .as_ref()
+            .is_some_and(|tab| tab.kind == TabKind::DataSync);
+        let is_er_diagram_tab = tab
+            .as_ref()
+            .is_some_and(|tab| tab.kind == TabKind::ErDiagram);
+        let is_redis_tab = tab
+            .as_ref()
+            .is_some_and(|tab| tab.kind == TabKind::Redis);
 
         v_flex()
             .flex_1()
@@ -198,6 +247,10 @@ impl Omdb {
                     && !is_user_admin_tab
                     && !is_keymap_tab
                     && !is_mcp_history_tab
+                    && !is_schema_sync_tab
+                    && !is_data_sync_tab
+                    && !is_er_diagram_tab
+                    && !is_redis_tab
                     && tab.is_some(),
                 |this| this.child(self.table_filter_bar(cx)),
             )
@@ -217,6 +270,26 @@ impl Omdb {
             } else if is_mcp_history_tab {
                 match &tab {
                     Some(tab) => self.mcp_history_pane(tab, cx),
+                    None => div().into_any_element(),
+                }
+            } else if is_schema_sync_tab {
+                match &tab {
+                    Some(tab) => self.schema_sync_pane(tab, cx),
+                    None => div().into_any_element(),
+                }
+            } else if is_data_sync_tab {
+                match &tab {
+                    Some(tab) => self.data_sync_pane(tab, cx),
+                    None => div().into_any_element(),
+                }
+            } else if is_er_diagram_tab {
+                match &tab {
+                    Some(tab) => self.er_diagram_pane(tab, cx),
+                    None => div().into_any_element(),
+                }
+            } else if is_redis_tab {
+                match &tab {
+                    Some(tab) => self.redis_pane(tab, cx),
                     None => div().into_any_element(),
                 }
             } else if is_database_tab {

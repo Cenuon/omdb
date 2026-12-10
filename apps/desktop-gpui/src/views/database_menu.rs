@@ -148,6 +148,16 @@ pub(crate) fn database_context_menu(
     let conn = connection_id.clone();
     let db = database.clone();
     menu = menu.item(
+        PopupMenuItem::new(tr("关系图 (ER)")).on_click(move |_, window, cx| {
+            let _ = weak.update(cx, |this, cx| {
+                this.open_er_diagram_tab(&conn, &db, None, window, cx)
+            });
+        }),
+    );
+    let weak = app.clone();
+    let conn = connection_id.clone();
+    let db = database.clone();
+    menu = menu.item(
         PopupMenuItem::new(tr("数据字典…")).on_click(move |_, window, cx| {
             let _ = weak.update(cx, |this, cx| {
                 this.open_data_dictionary(&conn, &db, window, cx)
@@ -155,10 +165,12 @@ pub(crate) fn database_context_menu(
         }),
     );
     let weak = app.clone();
+    let conn = connection_id.clone();
+    let db = database.clone();
     menu = menu.item(
-        PopupMenuItem::new(tr("逆向数据库到模型…")).on_click(move |_, _, cx| {
+        PopupMenuItem::new(tr("逆向数据库到模型…")).on_click(move |_, window, cx| {
             let _ = weak.update(cx, |this, cx| {
-                this.show_notice(tr("当前版本暂不支持逆向建模"), cx)
+                this.open_er_diagram_tab(&conn, &db, None, window, cx)
             });
         }),
     );
@@ -191,6 +203,53 @@ pub(crate) fn database_context_menu(
                 let _ = weak.update(cx, |this, cx| this.refresh_database(&conn, &db, cx));
             }),
     )
+}
+
+pub(crate) fn redis_database_context_menu(
+    menu: PopupMenu,
+    cx: &mut Context<PopupMenu>,
+    app: gpui_kit::WeakEntity<Omdb>,
+    connection_id: String,
+    database: String,
+) -> PopupMenu {
+    let mut menu = app_menu(menu, cx);
+    let db_idx = crate::redis_backend::parse_redis_db_index(&database);
+
+    let weak = app.clone();
+    let conn = connection_id.clone();
+    menu = menu.item(PopupMenuItem::new(tr("打开键浏览器")).on_click(move |_, window, cx| {
+        let _ = weak.update(cx, |this, cx| {
+            this.open_redis_tab(&conn, db_idx, false, window, cx)
+        });
+    }));
+
+    let weak = app.clone();
+    let conn = connection_id.clone();
+    menu = menu.item(PopupMenuItem::new(tr("命令控制台")).on_click(move |_, window, cx| {
+        let _ = weak.update(cx, |this, cx| {
+            this.open_redis_tab(&conn, db_idx, true, window, cx)
+        });
+    }));
+    menu = menu.separator();
+
+    let weak = app.clone();
+    let conn = connection_id.clone();
+    menu = menu.item(
+        PopupMenuItem::new(tr("刷新"))
+            .action(Box::new(RefreshConnections))
+            .on_click(move |_, _, cx| {
+                let _ = weak.update(cx, |this, cx| this.refresh_redis_connection(&conn, cx));
+            }),
+    );
+    menu = menu.separator();
+
+    let weak = app.clone();
+    let conn = connection_id.clone();
+    menu.item(PopupMenuItem::new(tr("清空当前库…")).on_click(move |_, window, cx| {
+        let _ = weak.update(cx, |this, cx| {
+            this.confirm_flush_redis_db(&conn, db_idx, window, cx)
+        });
+    }))
 }
 pub(crate) fn table_context_menu(
     menu: PopupMenu,
@@ -333,9 +392,12 @@ pub(crate) fn table_context_menu(
     menu = menu.separator();
 
     let weak = app.clone();
-    menu = menu.item(PopupMenuItem::new(tr("导入向导…")).on_click(move |_, _, cx| {
+    let conn = connection_id.clone();
+    let db = database.clone();
+    let name = table.clone();
+    menu = menu.item(PopupMenuItem::new(tr("导入向导…")).on_click(move |_, window, cx| {
         let _ = weak.update(cx, |this, cx| {
-            this.show_notice(tr("当前版本暂不支持导入向导"), cx)
+            this.open_import_wizard_for_table(&conn, &db, &name, window, cx)
         });
     }));
 
@@ -361,18 +423,6 @@ pub(crate) fn table_context_menu(
             });
         }),
     );
-    let weak = app.clone();
-    menu = menu.item(PopupMenuItem::new(tr("数据生成…")).on_click(move |_, _, cx| {
-        let _ = weak.update(cx, |this, cx| {
-            this.show_notice(tr("当前版本暂不支持数据生成"), cx)
-        });
-    }));
-    let weak = app.clone();
-    menu = menu.item(PopupMenuItem::new(tr("数据脱敏…")).on_click(move |_, _, cx| {
-        let _ = weak.update(cx, |this, cx| {
-            this.show_notice(tr("当前版本暂不支持数据脱敏"), cx)
-        });
-    }));
     menu = menu.separator();
 
     let dump_app = app.clone();
@@ -424,33 +474,23 @@ pub(crate) fn table_context_menu(
     });
 
     let weak = app.clone();
+    let conn = connection_id.clone();
+    let db = database.clone();
+    let name = table.clone();
     menu = menu.item(
-        PopupMenuItem::new(tr("逆向表到模型…")).on_click(move |_, _, cx| {
+        PopupMenuItem::new(tr("逆向表到模型…")).on_click(move |_, window, cx| {
             let _ = weak.update(cx, |this, cx| {
-                this.show_notice(tr("当前版本暂不支持逆向建模"), cx)
-            });
-        }),
-    );
-    let weak = app.clone();
-    menu = menu.item(
-        PopupMenuItem::new(tr("创建 BI 工作区…")).on_click(move |_, _, cx| {
-            let _ = weak.update(cx, |this, cx| {
-                this.show_notice(tr("当前版本暂不支持 BI 工作区"), cx)
+                this.open_er_diagram_tab(&conn, &db, Some(&name), window, cx)
             });
         }),
     );
     menu = menu.separator();
-
-    menu = menu.submenu(tr("管理组"), window, cx, move |menu, _, cx| {
-        app_menu(menu, cx).item(PopupMenuItem::new(tr("表分组暂不支持")).disabled(true))
-    });
 
     let weak = app.clone();
     let name = table.clone();
     menu = menu.item(PopupMenuItem::new(tr("复制")).on_click(move |_, _, cx| {
         let _ = weak.update(cx, |this, cx| this.copy_table_name(&name, cx));
     }));
-    menu = menu.item(PopupMenuItem::new(tr("粘贴")).disabled(true));
 
     let weak = app.clone();
     let conn = connection_id.clone();

@@ -62,11 +62,28 @@ pub(crate) fn connection_context_menu(
     let color = state.connection.color().map(str::to_string);
     let mut menu = app_menu(menu, cx).max_w(px(320.));
 
+    let is_redis = state.connection.db_type.eq_ignore_ascii_case("redis");
     let weak = app.clone();
     let id = connection_id.clone();
-    menu = menu.item(PopupMenuItem::new(tr("打开连接")).on_click(move |_, _, cx| {
-        let _ = weak.update(cx, |this, cx| this.open_connection(&id, cx));
+    menu = menu.item(PopupMenuItem::new(tr("打开连接")).on_click(move |_, window, cx| {
+        let _ = weak.update(cx, |this, cx| this.open_connection(&id, window, cx));
     }));
+    if is_redis {
+        let weak = app.clone();
+        let id = connection_id.clone();
+        menu = menu.item(PopupMenuItem::new(tr("打开键浏览器")).on_click(move |_, window, cx| {
+            let _ = weak.update(cx, |this, cx| {
+                this.open_redis_tab(&id, 0, false, window, cx)
+            });
+        }));
+        let weak = app.clone();
+        let id = connection_id.clone();
+        menu = menu.item(PopupMenuItem::new(tr("命令控制台")).on_click(move |_, window, cx| {
+            let _ = weak.update(cx, |this, cx| {
+                this.open_redis_tab(&id, 0, true, window, cx)
+            });
+        }));
+    }
     menu = menu.separator();
 
     let profile_app = app.clone();

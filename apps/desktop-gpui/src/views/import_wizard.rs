@@ -252,11 +252,6 @@ fn display_value(value: &serde_json::Value) -> String {
 
 impl Omdb {
     pub(crate) fn open_import_wizard(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let main_window = window.window_handle().window_id();
-        self.open_import_window(main_window, cx);
-    }
-
-    fn open_import_window(&mut self, main_window: gpui_kit::WindowId, cx: &mut Context<Self>) {
         let Some(tab) = self.active.and_then(|index| self.tabs.get(index)).cloned() else {
             self.show_notice(tr("先打开一张表"), cx);
             return;
@@ -265,6 +260,67 @@ impl Omdb {
             self.show_notice(tr("先打开一张表"), cx);
             return;
         }
+        let main_window = window.window_handle().window_id();
+        let target = ImportTarget {
+            connection_id: tab.connection_id,
+            database: tab.database,
+            schema: tab.schema,
+            table: tab.table,
+            columns: self.columns.clone(),
+        };
+        self.open_import_window(main_window, target, false, cx);
+    }
+
+    pub(crate) fn open_import_wizard_for_table(
+        &mut self,
+        connection_id: &str,
+        database: &str,
+        table: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(connection) = self
+            .connections
+            .iter()
+            .find(|c| c.id == connection_id)
+            .cloned()
+        else {
+            return;
+        };
+        let schema = self.database_schema(&connection, database);
+        let active_matches = self
+            .active
+            .and_then(|index| self.tabs.get(index))
+            .is_some_and(|tab| {
+                tab.kind == TabKind::Table
+                    && tab.connection_id == connection_id
+                    && tab.database == database
+                    && tab.table == table
+            });
+        let columns = if active_matches && !self.columns.is_empty() {
+            self.columns.clone()
+        } else {
+            Vec::new()
+        };
+        let need_fetch = columns.is_empty();
+        let target = ImportTarget {
+            connection_id: connection_id.to_string(),
+            database: database.to_string(),
+            schema,
+            table: table.to_string(),
+            columns,
+        };
+        let main_window = window.window_handle().window_id();
+        self.open_import_window(main_window, target, need_fetch, cx);
+    }
+
+    fn open_import_window(
+        &mut self,
+        main_window: gpui_kit::WindowId,
+        target: ImportTarget,
+        fetch_columns: bool,
+        cx: &mut Context<Self>,
+    ) {
         if let Some(handle) = self.import_window {
             if handle
                 .update(cx, |_, window, _| window.activate_window())
@@ -274,15 +330,9 @@ impl Omdb {
             }
         }
         self.import_wizard = None;
-        let target = ImportTarget {
-            connection_id: tab.connection_id.clone(),
-            database: tab.database.clone(),
-            schema: tab.schema.clone(),
-            table: tab.table.clone(),
-            columns: self.columns.clone(),
-        };
         let main = cx.entity();
         let main_for_window = main.clone();
+        let target_for_fetch = target.clone();
         let glass = theme::active().is_glass;
         cx.defer(move |cx| {
             gpui_kit::open_window(
@@ -317,6 +367,28 @@ impl Omdb {
                     main_for_window.update(cx, |main, cx| {
                         main.import_wizard = Some(ImportWizard::new(window, cx, target));
                     });
+                    if fetch_columns {
+                        let main_cols = main_for_window.clone();
+                        let conn_c = target_for_fetch.connection_id.clone();
+                        let db_c = target_for_fetch.database.clone();
+                        let sch_c = target_for_fetch.schema.clone();
+                        let tbl_c = target_for_fetch.table.clone();
+                        let task = cx.background_executor().spawn(async move {
+                            crate::sync_backend::list_column_names(conn_c, db_c, sch_c, tbl_c)
+                        });
+                        cx.spawn(async move |cx| {
+                            if let Ok(cols) = task.await {
+                                let _ = main_cols.update(cx, |this, cx| {
+                                    if let Some(wizard) = this.import_wizard.as_mut() {
+                                        wizard.target.columns = cols;
+                                        this.rebuild_import_mappings();
+                                        cx.notify();
+                                    }
+                                });
+                            }
+                        })
+                        .detach();
+                    }
                     let view = cx.new(|cx| ImportWindow::new(main_for_window.clone(), window, cx));
                     let handle = window.window_handle();
                     let _ = view.update(cx, |this, _| this.window_handle = Some(handle));
@@ -439,7 +511,9 @@ impl Omdb {
     }
 
     fn import_file_body(&self, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
-        let wizard = self.import_wizard.as_ref().unwrap();
+        let Some(wizard) = self.import_wizard.as_ref() else {
+            return div().into_any_element();
+        };
         let colors = cx.theme().colors;
         let weak = cx.entity().downgrade();
         let choose = {
@@ -539,7 +613,9 @@ impl Omdb {
     }
 
     fn import_options_body(&self, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
-        let wizard = self.import_wizard.as_ref().unwrap();
+        let Some(wizard) = self.import_wizard.as_ref() else {
+            return div().into_any_element();
+        };
         let colors = cx.theme().colors;
         let weak = cx.entity().downgrade();
         let label = |text: &'static str| {
@@ -733,7 +809,9 @@ impl Omdb {
     }
 
     fn import_map_body(&self, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
-        let wizard = self.import_wizard.as_ref().unwrap();
+        let Some(wizard) = self.import_wizard.as_ref() else {
+            return div().into_any_element();
+        };
         let colors = cx.theme().colors;
         let weak = cx.entity().downgrade();
         let target_columns: Vec<String> = wizard.target.columns.clone();
@@ -1027,7 +1105,9 @@ impl Omdb {
     }
 
     fn import_confirm_body(&self, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
-        let wizard = self.import_wizard.as_ref().unwrap();
+        let Some(wizard) = self.import_wizard.as_ref() else {
+            return div().into_any_element();
+        };
         let colors = cx.theme().colors;
         let weak = cx.entity().downgrade();
         let file_name = wizard
@@ -1132,7 +1212,9 @@ impl Omdb {
     }
 
     fn import_execute_body(&self, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
-        let wizard = self.import_wizard.as_ref().unwrap();
+        let Some(wizard) = self.import_wizard.as_ref() else {
+            return div().into_any_element();
+        };
         let colors = cx.theme().colors;
         if wizard.busy {
             return v_flex()
@@ -1199,7 +1281,9 @@ impl Omdb {
     }
 
     fn import_footer(&self, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
-        let wizard = self.import_wizard.as_ref().unwrap();
+        let Some(wizard) = self.import_wizard.as_ref() else {
+            return div().into_any_element();
+        };
         let weak = cx.entity().downgrade();
         let mut footer = DialogFooter::new();
 

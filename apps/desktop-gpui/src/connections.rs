@@ -76,7 +76,56 @@ impl Omdb {
         .detach();
     }
 
-    pub(crate) fn open_connection(&mut self, id: &str, cx: &mut Context<Self>) {
+    pub(crate) fn open_redis_tab_if_none(
+        &mut self,
+        connection_id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let already_open = self
+            .tabs
+            .iter()
+            .any(|tab| tab.kind == TabKind::Redis && tab.connection_id == connection_id);
+        if already_open {
+            return;
+        }
+        let db = self
+            .databases
+            .get(connection_id)
+            .and_then(|dbs| {
+                dbs.iter().find_map(|name| {
+                    let count = self
+                        .redis_db_key_counts
+                        .get(&format!("{connection_id}|{name}"))
+                        .copied()
+                        .flatten();
+                    count
+                        .filter(|&c| c > 0)
+                        .map(|_| crate::redis_backend::parse_redis_db_index(name))
+                })
+            })
+            .unwrap_or(0);
+        self.open_redis_tab(connection_id, db, false, window, cx);
+    }
+
+    pub(crate) fn activate_redis_after_load(
+        &mut self,
+        connection_id: &str,
+        databases: Vec<String>,
+        counts: Vec<(String, Option<u64>)>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.apply_redis_databases(connection_id, databases, counts, cx);
+        self.open_redis_tab_if_none(connection_id, window, cx);
+    }
+
+    pub(crate) fn open_connection(
+        &mut self,
+        id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.open_connections.insert(id.to_string());
         if let Some(name) = self
             .connections
@@ -86,28 +135,44 @@ impl Omdb {
         {
             self.show_notice(&trf("已打开 {name}", &[("name", name.to_string())]), cx);
         }
+        let is_redis = self.is_redis_connection(id);
         if self.databases.contains_key(id) {
-            self.refresh_empty_database_status(cx);
+            if is_redis {
+                self.open_redis_tab_if_none(id, window, cx);
+            } else {
+                self.refresh_empty_database_status(cx);
+            }
             cx.notify();
             return;
         }
         let fetch_id = id.to_string();
         let apply_id = fetch_id.clone();
-        let task = crate::api::spawn(cx, move || fetch_databases(&fetch_id));
-        crate::api::after(cx, task, move |this, cx, result| {
-            match result {
-                Ok(list) => {
-                    this.databases.insert(apply_id, list);
-                    this.error = None;
+        let task = crate::api::spawn(cx, move || fetch_databases_with_counts(&fetch_id));
+        cx.spawn_in(window, async move |weak, cx| {
+            let result = task.await;
+            let _ = weak.update_in(cx, |this, window, cx| {
+                match result {
+                    Ok((list, counts)) => {
+                        if this.is_redis_connection(&apply_id) {
+                            this.activate_redis_after_load(&apply_id, list, counts, window, cx);
+                        } else {
+                            this.databases.insert(apply_id, list);
+                            this.refresh_empty_database_status(cx);
+                        }
+                        this.error = None;
+                    }
+                    Err(message) => {
+                        this.error = Some(message.clone());
+                        this.show_notice(
+                            &trf("打开连接失败: {message}", &[("message", message.to_string())]),
+                            cx,
+                        );
+                    }
                 }
-                Err(message) => {
-                    this.error = Some(message.clone());
-                    this.show_notice(&trf("打开连接失败: {message}", &[("message", message.to_string())]), cx);
-                }
-            }
-            this.refresh_empty_database_status(cx);
-            cx.notify();
-        });
+                cx.notify();
+            });
+        })
+        .detach();
         cx.notify();
     }
 
@@ -291,7 +356,11 @@ impl Omdb {
         cx.notify();
     }
 
-    pub(crate) fn submit_confirm_dialog(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn submit_confirm_dialog(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(dialog) = self.confirm_dialog.as_ref() else {
             return;
         };
@@ -304,6 +373,9 @@ impl Omdb {
             }
             ConfirmAction::DeleteTable(connection_id, database, table) => {
                 self.drop_table(&connection_id, &database, &table, cx)
+            }
+            ConfirmAction::FlushRedisDb(connection_id, db) => {
+                self.flush_redis_db(&connection_id, db, window, cx)
             }
         }
     }
@@ -396,7 +468,6 @@ impl Omdb {
         cx: &mut Context<Self>,
     ) {
         let input = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder));
-        input.update(cx, |input, cx| input.focus(window, cx));
         self.text_prompt = Some(TextPromptDialog {
             title: title.to_string(),
             subtitle: subtitle.to_string(),
@@ -705,6 +776,7 @@ impl Omdb {
                 );
             }
         }
+        self.text_prompt = None;
         window.close_dialog(cx);
         cx.notify();
     }
@@ -969,6 +1041,7 @@ impl Omdb {
                 .connections
                 .iter()
                 .find(|connection| &connection.id == connection_id)
+                .filter(|connection| !connection.db_type.eq_ignore_ascii_case("redis"))
                 .cloned()
             else {
                 continue;

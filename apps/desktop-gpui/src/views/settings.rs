@@ -648,40 +648,7 @@ fn version_item() -> SettingItem {
     .keywords(["version", "about", "版本", "关于"])
 }
 
-pub(crate) fn compact_select(
-    id: impl Into<SharedString>,
-    label: impl Into<SharedString>,
-    ghost: bool,
-    min_width: Option<gpui_kit::Rems>,
-    cx: &App,
-) -> Button {
-    let label: SharedString = label.into();
-    let colors = cx.theme().colors;
-    let mut btn = Button::new(id.into()).accessibility_label(label.clone()).px_2();
-    btn = if ghost {
-        btn.ghost().xsmall()
-    } else {
-        btn.outline().small()
-    };
-    if let Some(width) = min_width {
-        btn = btn.min_w(width);
-    }
-    btn.child(
-        h_flex()
-            .w_full()
-            .items_center()
-            .justify_between()
-            .gap_2()
-            .child(div().min_w_0().truncate().child(label))
-            .child(
-                div().flex_none().flex().items_center().child(
-                    Icon::new(AssetIcon::ChevronsUpDown)
-                        .with_size(px(12.))
-                        .text_color(colors.muted_foreground),
-                ),
-            ),
-    )
-}
+pub(crate) use crate::ui::controls::compact_select;
 
 pub(super) fn row(
     title: impl Into<SharedString>,

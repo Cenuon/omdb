@@ -12,7 +12,6 @@ use gpui_kit::component::form::Field;
 use gpui_kit::component::label::Label;
 use gpui_kit::component::setting::{SettingGroup, SettingItem, SettingPage};
 use gpui_kit::component::spinner::Spinner;
-use gpui_kit::component::switch::Switch;
 use gpui_kit::component::{Disableable, WindowExt as _};
 use gpui_kit::WeakEntity;
 use omdb_core::mcp_access::{McpConfirmPolicy, McpPluginToolsMode};
@@ -24,6 +23,7 @@ use omdb_core::storage::{
 use super::common::connection_icon;
 use super::settings::{compact_select, row, SettingsView};
 use crate::mcp::{McpHttpStatus, McpStatusPayload};
+use crate::ui::controls::{accent_switch, integrated_search_header};
 use crate::*;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1105,84 +1105,6 @@ fn compact_dropdown_button(
     compact_select(id, label, ghost, None, cx)
 }
 
-fn mcp_switch(
-    id: impl Into<SharedString>,
-    label: impl Into<SharedString>,
-    checked: bool,
-) -> Switch {
-    Switch::new(id.into())
-        .accessibility_label(label.into())
-        .checked(checked)
-        .with_size(gpui_kit::component::Size::Small)
-        .color(gpui_kit::Hsla::from(crate::theme::active().accent))
-}
-
-fn integrated_search_header(
-    clear_id: &'static str,
-    input: &Entity<InputState>,
-    trailing: Option<gpui_kit::AnyElement>,
-    view: WeakEntity<SettingsView>,
-    colors: gpui_kit::component::ThemeColor,
-    cx: &App,
-) -> gpui_kit::Div {
-    let has_text = !input.read(cx).value().is_empty();
-    let clear_input = input.clone();
-    h_flex()
-        .w_full()
-        .h_8()
-        .items_center()
-        .gap_2()
-        .px_2p5()
-        .border_b_1()
-        .border_color(colors.border)
-        .child(
-            div().flex_none().flex().items_center().child(
-                Icon::new(AssetIcon::Search)
-                    .with_size(px(13.))
-                    .text_color(colors.muted_foreground),
-            ),
-        )
-        .child(
-            div().flex_1().min_w_0().child(
-                Input::new(input)
-                    .appearance(false)
-                    .bordered(false)
-                    .small()
-                    .text_xs()
-                    .cleanable(false),
-            ),
-        )
-        .when(has_text, |this| {
-            let weak = view.clone();
-            this.child(
-                Button::new(clear_id)
-                    .ghost()
-                    .xsmall()
-                    .icon(
-                        Icon::new(AssetIcon::X)
-                            .with_size(px(12.))
-                            .text_color(colors.muted_foreground),
-                    )
-                    .on_click(move |_, window, cx| {
-                        clear_input.update(cx, |state, cx| {
-                            state.set_value("", window, cx);
-                        });
-                        let _ = weak.update(cx, |_, cx| cx.notify());
-                    }),
-            )
-        })
-        .when_some(trailing, |this, trailing| {
-            this.child(
-                div()
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .gap_1p5()
-                    .child(trailing),
-            )
-        })
-}
-
 impl SettingsView {
     pub(super) fn load_mcp_status(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.mcp.loading {
@@ -1701,10 +1623,10 @@ fn mcp_client_config_item(view: WeakEntity<SettingsView>) -> SettingItem {
                         .w_full()
                         .max_h(px(240.))
                         .overflow_y_scroll()
-                        .rounded(px(6.))
+                        .rounded(px(ui::tokens::CONTROL_RADIUS))
                         .border_1()
                         .border_color(colors.border)
-                        .bg(colors.sidebar)
+                        .bg(crate::theme::editor_plane())
                         .p_3()
                         .font_family(mono)
                         .text_xs()
@@ -1763,7 +1685,7 @@ fn mcp_http_service_item(view: WeakEntity<SettingsView>) -> SettingItem {
         });
 
         let enable_weak = weak.clone();
-        let enable_switch = mcp_switch("mcp-http-enabled", "Enable HTTP service", mcp.enabled)
+        let enable_switch = accent_switch("mcp-http-enabled", "Enable HTTP service", mcp.enabled)
             .disabled(mcp.loading || mcp.saving)
             .on_change(move |checked, window, cx| {
                 let on = *checked;
@@ -1825,7 +1747,7 @@ fn mcp_http_service_item(view: WeakEntity<SettingsView>) -> SettingItem {
 
         if show_listener {
             let remote_weak = weak.clone();
-            let remote_switch = mcp_switch("mcp-http-remote", "Allow remote access", mcp.allow_remote)
+            let remote_switch = accent_switch("mcp-http-remote", "Allow remote access", mcp.allow_remote)
                 .disabled(mcp.saving)
                 .on_change(move |checked, window, cx| {
                     let on = *checked;
@@ -2133,7 +2055,7 @@ fn mcp_global_policy_item(view: WeakEntity<SettingsView>) -> SettingItem {
             });
 
         let confirm_weak = weak.clone();
-        let confirm_switch = mcp_switch("mcp-confirm-high-risk", "Confirm high risk operations", mcp.confirm_high_risk)
+        let confirm_switch = accent_switch("mcp-confirm-high-risk", "Confirm high risk operations", mcp.confirm_high_risk)
             .on_change(move |checked, _, cx| {
                 let on = *checked;
                 let _ = confirm_weak.update(cx, |view, cx| {
@@ -2447,7 +2369,7 @@ fn mcp_access_tree_item(view: WeakEntity<SettingsView>) -> SettingItem {
                 .gap_2()
                 .px_2()
                 .py_1p5()
-                .bg(colors.sidebar)
+                .bg(crate::theme::raised())
                 .child(
                     Button::new(SharedString::from(format!(
                         "mcp-tree-group-expand-{}",
@@ -2562,9 +2484,10 @@ fn mcp_access_tree_item(view: WeakEntity<SettingsView>) -> SettingItem {
             ));
         }
 
+        let clear_access_weak = weak.clone();
         let mut card = v_flex()
             .w_full()
-            .rounded(px(6.))
+            .rounded(px(ui::tokens::CONTROL_RADIUS))
             .border_1()
             .border_color(colors.border)
             .overflow_hidden()
@@ -2588,7 +2511,9 @@ fn mcp_access_tree_item(view: WeakEntity<SettingsView>) -> SettingItem {
                         })
                         .into_any_element(),
                 ),
-                weak.clone(),
+                move |_, cx| {
+                    let _ = clear_access_weak.update(cx, |_, cx| cx.notify());
+                },
                 colors,
                 cx,
             ));
@@ -2844,7 +2769,7 @@ fn render_access_connection_row(
         .py_2p5()
         .border_t_1()
         .border_color(colors.border)
-        .bg(colors.sidebar)
+        .bg(crate::theme::raised())
         .child(row(
             tr("数据库范围"),
             tr("限制该连接允许 MCP 访问的数据库列表。"),
@@ -3000,7 +2925,7 @@ fn render_access_connection_row(
         let effective_read_only = effective == McpAccessMode::Read;
         let weak_dml = weak.clone();
         let dml_id = conn.id.clone();
-        let switch = mcp_switch(
+        let switch = accent_switch(
             format!("mcp-tree-salesforce-dml-{}", conn.id),
             "Allow Salesforce DML",
             dml && !effective_read_only,
@@ -3086,7 +3011,7 @@ fn mcp_tools_item(view: WeakEntity<SettingsView>) -> SettingItem {
         };
 
         let weak_all = weak.clone();
-        let master_switch = mcp_switch("mcp-tools-all", "Toggle all built-in tools", all_checked)
+        let master_switch = accent_switch("mcp-tools-all", "Toggle all built-in tools", all_checked)
             .on_change(move |checked, _, cx| {
                 let all = *checked;
                 let _ = weak_all.update(cx, |view, cx| {
@@ -3111,9 +3036,10 @@ fn mcp_tools_item(view: WeakEntity<SettingsView>) -> SettingItem {
                 .into_any_element()
         });
 
+        let clear_tool_weak = weak.clone();
         let mut list = v_flex()
             .w_full()
-            .rounded(px(6.))
+            .rounded(px(ui::tokens::CONTROL_RADIUS))
             .border_1()
             .border_color(colors.border)
             .overflow_hidden()
@@ -3121,7 +3047,9 @@ fn mcp_tools_item(view: WeakEntity<SettingsView>) -> SettingItem {
                 "mcp-tool-search-clear",
                 &mcp.tool_search,
                 trailing_count,
-                weak.clone(),
+                move |_, cx| {
+                    let _ = clear_tool_weak.update(cx, |_, cx| cx.notify());
+                },
                 colors,
                 cx,
             ));
@@ -3203,7 +3131,7 @@ fn mcp_tools_item(view: WeakEntity<SettingsView>) -> SettingItem {
                             .child(format!("{enabled_count}/{}", node.tools.len())),
                     )
                     .child(
-                        mcp_switch(format!("mcp-toolset-{}", node.id), "Toggle toolset", all_on)
+                        accent_switch(format!("mcp-toolset-{}", node.id), "Toggle toolset", all_on)
                             .on_change(move |checked, _, cx| {
                                 let on = *checked;
                                 let _ = weak_set.update(cx, |view, cx| {
@@ -3231,7 +3159,7 @@ fn mcp_tools_item(view: WeakEntity<SettingsView>) -> SettingItem {
                         .py_2()
                         .border_t_1()
                         .border_color(colors.border)
-                        .bg(colors.sidebar);
+                        .bg(crate::theme::raised());
                     for tool in &node.tools {
                         let checked = mcp.tool_allowed(&tool.name);
                         let weak_tool = weak.clone();
@@ -3275,7 +3203,7 @@ fn mcp_tools_item(view: WeakEntity<SettingsView>) -> SettingItem {
                                         }),
                                 )
                                 .child(
-                                    mcp_switch(format!("mcp-tool-{}", tool.name), "Toggle tool", checked)
+                                    accent_switch(format!("mcp-tool-{}", tool.name), "Toggle tool", checked)
                                         .on_change(move |checked, _, cx| {
                                         let on = *checked;
                                         let _ = weak_tool.update(cx, |view, cx| {
