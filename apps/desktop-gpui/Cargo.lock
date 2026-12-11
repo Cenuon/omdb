@@ -7429,7 +7429,7 @@ dependencies = [
 
 [[package]]
 name = "omdb"
-version = "0.1.12"
+version = "0.1.13"
 dependencies = [
  "anyhow",
  "blocking",

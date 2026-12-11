@@ -38,7 +38,7 @@ pub(crate) fn connection_color(key: &str) -> Hsla {
         "redis" => gpui_kit::rgb(0xD82C20),
         "valkey" => gpui_kit::rgb(0x4D22B3),
         "sqlite" => gpui_kit::rgb(0x0F80CC),
-        "sqlserver" => gpui_kit::rgb(0xCC2927),
+        "sqlserver" => gpui_kit::rgb(0x006ADD),
         "oracle" => gpui_kit::rgb(0xC74634),
         "mongodb" => gpui_kit::rgb(0x47A248),
         "dynamodb" => gpui_kit::rgb(0x4053D6),
@@ -314,20 +314,21 @@ impl Omdb {
         cx: &mut Context<Self>,
     ) -> gpui_kit::component::button::Button {
         let colors = cx.theme().colors;
+        let label = if self.sidebar_open {
+            tr("折叠侧栏")
+        } else {
+            tr("展开侧栏")
+        };
         ui::button::icon_button(
             "sidebar-toggle",
             Self::sidebar_glyph(self.sidebar_open, colors.muted_foreground).into_any_element(),
             colors,
-            cx.listener(|this, _, _, cx| {
-                this.sidebar_open = !this.sidebar_open;
-                cx.notify();
+            cx.listener(|this, _, window, cx| {
+                this.toggle_sidebar(window, cx);
             }),
         )
-        .omdb_tooltip(if self.sidebar_open {
-            tr("折叠侧栏")
-        } else {
-            tr("展开侧栏")
-        })
+        .tooltip_with_action(label, &ToggleSidebar, None)
+        .accessibility_label(label)
     }
 
     /// The white content card, inset from the shell by a small gap.

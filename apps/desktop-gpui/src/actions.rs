@@ -165,6 +165,11 @@ impl Omdb {
             pending_approvals: Vec::new(),
             filter: String::new(),
             sidebar_open: true,
+            sidebar_mounted: true,
+            sidebar_anim_epoch: 0,
+            sidebar_width: ui::tokens::SIDEBAR_DEFAULT_WIDTH,
+            sidebar_focus_handle: cx.focus_handle(),
+            shell_bounds: Rc::new(Cell::new(Default::default())),
             notice: None,
             notice_id: 0,
             tools_open: false,
@@ -271,6 +276,7 @@ impl Omdb {
         .detach();
         this.startup(cx);
         this.check_for_update(cx);
+        window.focus(&this.focus_handle, cx);
         this
     }
 
@@ -3122,7 +3128,7 @@ impl Omdb {
 
         // The pane has to be on screen, and the row has to be marked, or the
         // reveal scrolls to a table the user cannot pick out of the tree.
-        self.sidebar_open = true;
+        self.set_sidebar_open(true, window, cx);
         self.selected = Some(TreeSelection::Table(
             tab.connection_id.clone(),
             tab.database.clone(),
@@ -4448,6 +4454,53 @@ impl Omdb {
             });
         })
         .detach();
+    }
+
+    pub(crate) fn toggle_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let next = !self.sidebar_open;
+        self.set_sidebar_open(next, window, cx);
+    }
+
+    pub(crate) fn set_sidebar_open(
+        &mut self,
+        open: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.sidebar_open == open {
+            if open && !self.sidebar_mounted {
+                self.sidebar_mounted = true;
+                cx.notify();
+            }
+            return;
+        }
+        self.sidebar_open = open;
+        self.sidebar_anim_epoch = self.sidebar_anim_epoch.wrapping_add(1);
+        if open {
+            self.sidebar_mounted = true;
+        } else {
+            if self.sidebar_focus_handle.contains_focused(window, cx) {
+                window.focus(&self.focus_handle, cx);
+            }
+            if cx.reduce_motion() {
+                self.sidebar_mounted = false;
+            } else {
+                let epoch = self.sidebar_anim_epoch;
+                cx.spawn(async move |weak, cx| {
+                    cx.background_executor()
+                        .timer(Duration::from_millis(500))
+                        .await;
+                    let _ = weak.update(cx, |this, cx| {
+                        if !this.sidebar_open && this.sidebar_anim_epoch == epoch {
+                            this.sidebar_mounted = false;
+                            cx.notify();
+                        }
+                    });
+                })
+                .detach();
+            }
+        }
+        cx.notify();
     }
 
     pub(crate) fn toggle_props(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -7701,7 +7754,7 @@ impl Omdb {
             self.filter.clear();
             self.search_open = false;
         }
-        self.sidebar_open = true;
+        self.set_sidebar_open(true, window, cx);
         self.selected = Some(TreeSelection::Database(
             connection_id.to_string(),
             database.to_string(),

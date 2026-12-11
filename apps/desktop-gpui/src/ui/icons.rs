@@ -46,6 +46,10 @@ pub(crate) fn engine(engine: &str, size: f32, is_open: bool) -> Option<Icon> {
         "redis" | "valkey" | "keydb" | "dragonfly" => {
             (include_bytes!("../../assets/icons/redis.svg"), 0xE04430)
         }
+        "sqlserver" | "sqlserver-legacy" | "mssql" => (
+            include_bytes!("../../assets/icons/sqlserver.svg"),
+            0x006ADD,
+        ),
         _ => return None,
     };
     let tint: Hsla = if is_open {

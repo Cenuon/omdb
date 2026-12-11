@@ -33,9 +33,9 @@ use gpui_kit::component::{
     h_flex, v_flex, ActiveTheme, Icon, IconName, Sizable, TitleBar,
 };
 use gpui_kit::assets::IconName as AssetIcon;
-use gpui_kit::base::{resizable_panel, ElementExt};
+use gpui_kit::base::{resizable_panel, ElementExt, InteractiveElementExt as _};
 use gpui_kit::prelude::*;
-use gpui_kit::Focusable;
+use gpui_kit::{AnimationExt as _, Focusable};
 use gpui_kit::{
     deferred, div, px, App, Context, Entity, FocusHandle, FontFeatures, FontWeight, Hsla,
     InteractiveElement, IntoElement, MouseButton, ParentElement, Render, ScrollHandle,
@@ -44,7 +44,7 @@ use gpui_kit::{
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-gpui_kit::actions!(omdb, [RefreshConnections, CloseTab, Quit, NewQuery, RunQuery, OpenSettings, OpenKeymap, OpenThemeSettings, ConfirmTab, ConfirmEnter, SuggestUp, SuggestDown, UserAdminEdit, UserAdminCreate, UserAdminDuplicate]);
+gpui_kit::actions!(omdb, [RefreshConnections, CloseTab, Quit, NewQuery, RunQuery, OpenSettings, OpenKeymap, OpenThemeSettings, ConfirmTab, ConfirmEnter, SuggestUp, SuggestDown, UserAdminEdit, UserAdminCreate, UserAdminDuplicate, ToggleSidebar]);
 
 #[macro_use]
 mod actions;
@@ -530,6 +530,15 @@ impl Render for UserAdminDividerDrag {
 struct QueryDividerDrag;
 
 impl Render for QueryDividerDrag {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+    }
+}
+
+#[derive(Clone)]
+struct SidebarDividerDrag;
+
+impl Render for SidebarDividerDrag {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         div()
     }
@@ -2895,6 +2904,11 @@ struct Omdb {
     pending_approvals: Vec<approval::PendingApproval>,
     filter: String,
     sidebar_open: bool,
+    sidebar_mounted: bool,
+    sidebar_anim_epoch: u64,
+    sidebar_width: f32,
+    sidebar_focus_handle: FocusHandle,
+    shell_bounds: Rc<Cell<gpui_kit::Bounds<gpui_kit::Pixels>>>,
     notice: Option<String>,
     notice_id: u64,
     tools_open: bool,
@@ -3335,56 +3349,110 @@ impl Render for Omdb {
             return self.detached_window(cx).into_any_element();
         }
         let colors = cx.theme().colors;
-        let shell: gpui_kit::AnyElement = if self.sidebar_open {
-            h_flex()
-                // The titlebar sits above the shell. `size_full` here would
-                // repeat the full window height below it and push the status
-                // bar past the bottom edge, so the shell takes what is left.
-                .flex_1()
-                .min_h_0()
-                .w_full()
-                .bg(colors.sidebar)
-                .text_color(colors.foreground)
-                .child(
-                    gpui_kit::component::h_resizable("shell")
-                        .child(
-                            resizable_panel()
-                                .size(px(ui::tokens::SIDEBAR_DEFAULT_WIDTH))
-                                .size_range(px(ui::tokens::SIDEBAR_MIN_WIDTH)..px(ui::tokens::SIDEBAR_MAX_WIDTH))
-                                .fixed()
-                                .child(self.sidebar(cx)),
-                        )
-                        .child(
-                            v_flex()
-                                .flex_1()
-                                .h_full()
-                                .min_w_0()
-                                .child(self.tab_bar(cx))
-                                .child(self.content_card(cx))
-                                // No table, no table controls: the bar belongs to
-                                // the grid, and on the empty state it is a row of
-                                // buttons that do nothing.
-                                .when(self.shows_table_statusbar(), |this| {
-                                    this.child(self.reference_statusbar(cx))
-                                })
-                                .into_any_element(),
-                        ),
+        let target_width = self.sidebar_width.clamp(
+            ui::tokens::SIDEBAR_MIN_WIDTH,
+            ui::tokens::SIDEBAR_MAX_WIDTH,
+        );
+        let sidebar_pane = div()
+            .id("shell-sidebar-clip")
+            .debug_selector(|| "shell-sidebar-clip".to_string())
+            .relative()
+            .flex()
+            .justify_end()
+            .h_full()
+            .min_h_0()
+            .flex_none()
+            .overflow_hidden()
+            .when(self.sidebar_mounted, |this| {
+                let divider: gpui_kit::AnyElement = if self.sidebar_open {
+                    gpui_kit::component::resize_handle::<SidebarDividerDrag, SidebarDividerDrag>(
+                        "sidebar-resize-handle",
+                        gpui_kit::Axis::Horizontal,
+                    )
+                    .inside(gpui_kit::component::resizable::HandleEdge::Trailing)
+                    .on_drag(SidebarDividerDrag, |drag, _, _, cx| {
+                        cx.stop_propagation();
+                        cx.new(|_| drag.clone())
+                    })
+                    .on_double_click(cx.listener(|this, _, _, cx| {
+                        this.sidebar_width = ui::tokens::SIDEBAR_DEFAULT_WIDTH;
+                        cx.notify();
+                    }))
+                    .into_any_element()
+                } else {
+                    div()
+                        .absolute()
+                        .top_0()
+                        .right_0()
+                        .h_full()
+                        .w(px(1.))
+                        .bg(colors.border)
+                        .into_any_element()
+                };
+                this.child(
+                    div()
+                        .relative()
+                        .w(px(target_width))
+                        .h_full()
+                        .flex_none()
+                        .track_focus(&self.sidebar_focus_handle)
+                        .child(self.sidebar(cx))
+                        .child(divider),
                 )
-                .into_any_element()
-        } else {
-            v_flex()
-                .flex_1()
-                .min_h_0()
-                .w_full()
-                .bg(colors.sidebar)
-                .text_color(colors.foreground)
-                .child(self.tab_bar(cx))
-                .child(self.content_card(cx))
-                .when(self.shows_table_statusbar(), |this| {
-                    this.child(self.reference_statusbar(cx))
-                })
-                .into_any_element()
-        };
+            })
+            .with_spring(
+                "shell-sidebar-panel",
+                gpui_kit::SpringAnimation::new(gpui_kit::SpringConfig::new(260., 30., 1.))
+                    .to(if self.sidebar_open { 1. } else { 0. })
+                    .with_epsilon(0.001),
+                move |this, value| {
+                    let progress = value.clamp(0., 1.);
+                    this.w(px(target_width * progress)).opacity(progress)
+                },
+            );
+        let shell_bounds = self.shell_bounds.clone();
+        let shell = h_flex()
+            .id("shell")
+            // The titlebar sits above the shell. `size_full` here would
+            // repeat the full window height below it and push the status
+            // bar past the bottom edge, so the shell takes what is left.
+            .flex_1()
+            .min_h_0()
+            .w_full()
+            .bg(colors.sidebar)
+            .text_color(colors.foreground)
+            .on_drag_move(cx.listener(
+                |this, e: &gpui_kit::DragMoveEvent<SidebarDividerDrag>, _, cx| {
+                    if !this.sidebar_open {
+                        return;
+                    }
+                    let origin_x = this.shell_bounds.get().origin.x;
+                    let width = f32::from(e.event.position.x - origin_x).clamp(
+                        ui::tokens::SIDEBAR_MIN_WIDTH,
+                        ui::tokens::SIDEBAR_MAX_WIDTH,
+                    );
+                    if (this.sidebar_width - width).abs() > 0.5 {
+                        this.sidebar_width = width;
+                        cx.notify();
+                    }
+                },
+            ))
+            .child(sidebar_pane)
+            .child(
+                v_flex()
+                    .flex_1()
+                    .h_full()
+                    .min_w_0()
+                    .child(self.tab_bar(cx))
+                    .child(self.content_card(cx))
+                    // No table, no table controls: the bar belongs to
+                    // the grid, and on the empty state it is a row of
+                    // buttons that do nothing.
+                    .when(self.shows_table_statusbar(), |this| {
+                        this.child(self.reference_statusbar(cx))
+                    }),
+            )
+            .on_prepaint(move |value, _, _| shell_bounds.set(value));
 
         div()
             .relative()
@@ -3411,6 +3479,9 @@ impl Render for Omdb {
                     this.close_active_tab(window, cx);
                 }),
             )
+            .on_action(cx.listener(|this, _: &ToggleSidebar, window, cx| {
+                this.toggle_sidebar(window, cx);
+            }))
             .on_action(cx.listener(|this, _: &UserAdminEdit, window, cx| {
                 if let Some(view) = this.active_user_admin_view() {
                     view.update(cx, |view, cx| view.begin_edit(window, cx));
@@ -4177,6 +4248,161 @@ mod export_tests {
         );
         assert!(!dialog_after_enter, "expected dialog to close after Enter submission");
         assert!(!prompt_after_enter, "expected text_prompt to clear after submission");
+
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[gpui::test]
+    fn sidebar_toggle_cmd_b_animates_and_preserves_focus(cx: &mut gpui::TestAppContext) {
+        let dir = std::env::temp_dir().join(format!("omdb-gpui-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::env::set_var("OMDB_DATA_DIR", &dir);
+
+        cx.update(|cx| {
+            cx.text_system()
+                .add_fonts(
+                    guic_gpui_assets::BUNDLED_FONTS
+                        .iter()
+                        .map(|font| Cow::Borrowed(*font))
+                        .collect(),
+                )
+                .expect("bundled fonts must load");
+            gpui_kit::init(cx);
+            keymap::install(cx);
+            theme::apply(theme::ThemeChoice::GlassLight, true, cx);
+        });
+        let initial_settings = load_settings();
+        save_settings(
+            &initial_settings.language,
+            theme::ThemeChoice::GlassLight,
+            None,
+            &initial_settings.fonts(),
+            initial_settings.grid_show_types,
+            initial_settings.show_comments,
+            initial_settings.grid_zoom,
+        );
+
+        let opened = cx.update(|cx| open_shell_window(cx, None, false));
+        assert!(opened, "open_shell_window should succeed");
+        cx.run_until_parked();
+
+        let win_handle = cx.windows()[0];
+        let mut cx = gpui::VisualTestContext::from_window(win_handle, cx);
+        cx.simulate_resize(gpui_kit::size(px(1200.), px(780.)));
+        let draw = |cx: &mut gpui::VisualTestContext| {
+            cx.update(|window, cx| {
+                window.draw(cx).clear(cx);
+            });
+            cx.run_until_parked();
+        };
+        draw(&mut cx);
+
+        let app: Entity<Omdb> = cx
+            .update(|window, cx| {
+                window
+                    .root::<gpui_kit::component::Root>()
+                    .flatten()
+                    .and_then(|r| r.read(cx).view().clone().downcast::<Omdb>().ok())
+            })
+            .expect("main window Root should wrap Omdb entity");
+
+        let default_width = px(ui::tokens::SIDEBAR_DEFAULT_WIDTH);
+        assert!(cx.read_entity(&app, |this, _| this.sidebar_open));
+        assert!(cx.read_entity(&app, |this, _| this.sidebar_mounted));
+        let initial_bounds = cx
+            .debug_bounds("shell-sidebar-clip")
+            .expect("initial sidebar clip bounds");
+        assert!((initial_bounds.size.width - default_width).abs() < px(0.5));
+
+        // 1. Collapse via Cmd+B and verify mid-flight animation width, then settle + unmount.
+        cx.simulate_keystrokes("cmd-b");
+        draw(&mut cx);
+        assert!(!cx.read_entity(&app, |this, _| this.sidebar_open));
+        assert!(cx.read_entity(&app, |this, _| this.sidebar_mounted));
+
+        cx.executor().advance_clock(Duration::from_millis(60));
+        draw(&mut cx);
+        let mid_close = cx
+            .debug_bounds("shell-sidebar-clip")
+            .expect("mid-close sidebar clip bounds");
+        assert!(
+            mid_close.size.width > px(0.) && mid_close.size.width < default_width,
+            "expected mid-close width strictly between 0 and {default_width:?}, got {:?}",
+            mid_close.size.width
+        );
+
+        cx.executor().advance_clock(Duration::from_millis(600));
+        draw(&mut cx);
+        let settled_close = cx
+            .debug_bounds("shell-sidebar-clip")
+            .expect("settled close sidebar clip bounds");
+        assert!(settled_close.size.width <= px(0.5));
+        assert!(!cx.read_entity(&app, |this, _| this.sidebar_mounted));
+
+        // 2. Expand via Cmd+B and verify mid-flight animation width, then settle.
+        cx.simulate_keystrokes("cmd-b");
+        draw(&mut cx);
+        assert!(cx.read_entity(&app, |this, _| this.sidebar_open));
+        assert!(cx.read_entity(&app, |this, _| this.sidebar_mounted));
+
+        cx.executor().advance_clock(Duration::from_millis(60));
+        draw(&mut cx);
+        let mid_open = cx
+            .debug_bounds("shell-sidebar-clip")
+            .expect("mid-open sidebar clip bounds");
+        assert!(
+            mid_open.size.width > px(0.) && mid_open.size.width < default_width,
+            "expected mid-open width strictly between 0 and {default_width:?}, got {:?}",
+            mid_open.size.width
+        );
+
+        cx.executor().advance_clock(Duration::from_millis(600));
+        draw(&mut cx);
+        let settled_open = cx
+            .debug_bounds("shell-sidebar-clip")
+            .expect("settled open sidebar clip bounds");
+        assert!((settled_open.size.width - default_width).abs() < px(0.5));
+
+        // 3. Focusing inside sidebar search before collapsing returns focus to workspace so Cmd+B still works.
+        cx.update(|window, cx| {
+            let search = app.read(cx).search.clone();
+            search.update(cx, |state, cx| state.focus(window, cx));
+        });
+        draw(&mut cx);
+
+        cx.simulate_keystrokes("cmd-b");
+        draw(&mut cx);
+        cx.executor().advance_clock(Duration::from_millis(600));
+        draw(&mut cx);
+        assert!(!cx.read_entity(&app, |this, _| this.sidebar_open));
+        assert!(!cx.read_entity(&app, |this, _| this.sidebar_mounted));
+
+        cx.simulate_keystrokes("cmd-b");
+        draw(&mut cx);
+        cx.executor().advance_clock(Duration::from_millis(600));
+        draw(&mut cx);
+        assert!(cx.read_entity(&app, |this, _| this.sidebar_open));
+        assert!(cx.read_entity(&app, |this, _| this.sidebar_mounted));
+
+        // 4. Reduced motion snaps immediately on collapse and expand.
+        cx.update(|_, cx| cx.set_reduce_motion(true));
+        cx.simulate_keystrokes("cmd-b");
+        draw(&mut cx);
+        assert!(!cx.read_entity(&app, |this, _| this.sidebar_open));
+        assert!(!cx.read_entity(&app, |this, _| this.sidebar_mounted));
+        let reduced_closed = cx
+            .debug_bounds("shell-sidebar-clip")
+            .expect("reduced-motion close bounds");
+        assert!(reduced_closed.size.width <= px(0.5));
+
+        cx.simulate_keystrokes("cmd-b");
+        draw(&mut cx);
+        assert!(cx.read_entity(&app, |this, _| this.sidebar_open));
+        assert!(cx.read_entity(&app, |this, _| this.sidebar_mounted));
+        let reduced_open = cx
+            .debug_bounds("shell-sidebar-clip")
+            .expect("reduced-motion open bounds");
+        assert!((reduced_open.size.width - default_width).abs() < px(0.5));
 
         std::fs::remove_dir_all(&dir).ok();
     }

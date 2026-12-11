@@ -95,6 +95,10 @@ fn user_admin_duplicate() -> Box<dyn gpui_kit::Action> {
     Box::new(crate::UserAdminDuplicate)
 }
 
+fn toggle_sidebar() -> Box<dyn gpui_kit::Action> {
+    Box::new(crate::ToggleSidebar)
+}
+
 /// Every binding the editor offers, in the order the window registers them.
 pub(crate) const BINDINGS: &[BindingSpec] = &[
     BindingSpec {
@@ -224,6 +228,14 @@ pub(crate) const BINDINGS: &[BindingSpec] = &[
         default_keys: "shift-cmd-d",
         default_context: None,
         action: user_admin_duplicate,
+    },
+    BindingSpec {
+        id: "omdb: toggle_sidebar",
+        name: "切换侧栏",
+        description: "展开或折叠左侧栏。",
+        default_keys: "cmd-b",
+        default_context: None,
+        action: toggle_sidebar,
     },
 ];
 

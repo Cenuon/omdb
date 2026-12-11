@@ -217,15 +217,6 @@ impl Omdb {
     fn folder_row(&self, folder: &SidebarFolder, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = cx.theme().colors;
         let open = self.open_folders.contains(&folder.id);
-        let count = folder
-            .connections
-            .iter()
-            .filter(|id| {
-                self.connections
-                    .iter()
-                    .any(|connection| &connection.id == *id)
-            })
-            .count();
         let id = folder.id.clone();
         let selected = self.selected.as_ref() == Some(&TreeSelection::Folder(folder.id.clone()));
         let menu_app = cx.entity().downgrade();
@@ -280,12 +271,6 @@ impl Omdb {
             )
             .child(div().min_w_0().truncate().child(folder.name.clone()))
             .child(div().flex_1())
-            .child(
-                div()
-                    .text_xs()
-                    .text_color(colors.muted_foreground)
-                    .child(count.to_string()),
-            )
             .on_click(
                 cx.listener(move |this, event: &gpui_kit::ClickEvent, _, cx| {
                     if event.click_count() >= 2 || event.mouse_position().is_none() {
