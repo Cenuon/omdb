@@ -560,12 +560,7 @@ impl Omdb {
             self.show_notice(&trf("无法创建主题目录：{error}", &[("error", error.to_string())]), cx);
             return;
         }
-        #[cfg(target_os = "macos")]
-        let _ = std::process::Command::new("open").arg(&directory).spawn();
-        #[cfg(not(target_os = "macos"))]
-        let _ = std::process::Command::new("xdg-open")
-            .arg(&directory)
-            .spawn();
+        let _ = crate::ui::platform::open_external(&directory);
         self.show_notice(
             tr("把 VS Code / Zed 的主题 .json 放进这个文件夹，重新打开菜单即可选用"),
             cx,
@@ -2735,11 +2730,7 @@ impl Omdb {
         }
         cx.notify();
         let opener: omdb_core::salesforce_oauth::SfBrowserOpener = std::sync::Arc::new(|url| {
-            std::process::Command::new("open")
-                .arg(url)
-                .spawn()
-                .map(|_| ())
-                .map_err(|error| error.to_string())
+            crate::ui::platform::open_external(url).map_err(|error| error.to_string())
         });
         cx.spawn_in(window, async move |weak, cx| {
             let result = cx

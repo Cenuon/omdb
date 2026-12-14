@@ -5,6 +5,7 @@ pub mod button;
 pub mod controls;
 pub mod icons;
 pub mod menu;
+pub mod platform;
 pub mod sql_editor;
 pub mod strings;
 pub mod tokens;

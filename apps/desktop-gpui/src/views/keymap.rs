@@ -489,7 +489,7 @@ impl KeymapView {
             }
             let _ = std::fs::write(&path, "{\n  \"bindings\": []\n}\n");
         }
-        let _ = std::process::Command::new("open").arg(path).spawn();
+        let _ = crate::ui::platform::open_external(path);
     }
 }
 

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Omdb
+GenericName=Database Client
+Comment=Oh My Database
+Exec=Omdb
+Icon=omdb
+Terminal=false
+Categories=Development;Database;
+Keywords=database;sql;mysql;postgresql;redis;
+StartupNotify=true

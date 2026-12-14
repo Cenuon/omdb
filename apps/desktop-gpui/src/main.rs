@@ -1,4 +1,7 @@
 #![recursion_limit = "512"]
+// Release builds on Windows are GUI applications: without this the linker
+// leaves the console subsystem in place and a terminal window trails the app.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 //! omdb (Oh My Database) desktop, Rust + GPUI, styled with GPUI Kit.
 //! Runs `omdb-core` inside this process; the same storage and connection
