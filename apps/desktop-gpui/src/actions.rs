@@ -4268,6 +4268,15 @@ impl Omdb {
     pub(crate) fn clear_table_filters(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.table_page = 1;
         self.table_has_more = false;
+        // `set_value` emits no Change event, so the mirrored strings must be
+        // cleared here too. Otherwise the previous tab's filter text is saved
+        // into this tab's state and comes back when the tab is restored.
+        self.where_value.clear();
+        self.order_value.clear();
+        self.where_open = false;
+        self.order_open = false;
+        self.where_selected = 0;
+        self.order_selected = 0;
         self.table_where
             .update(cx, |state, cx| state.set_value("", window, cx));
         self.table_order
