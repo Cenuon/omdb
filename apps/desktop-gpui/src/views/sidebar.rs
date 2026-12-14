@@ -75,12 +75,7 @@ impl Omdb {
                     .driver_profile
                     .clone()
                     .unwrap_or_else(|| connection.db_type.clone());
-                match crate::ui::icons::engine(&engine, 16., is_open) {
-                    Some(icon) => icon,
-                    None => Icon::new(AssetIcon::Box)
-                        .with_size(px(16.))
-                        .text_color(colors.muted_foreground),
-                }
+                connection_icon(&engine, is_open, colors.muted_foreground)
             })
             .child(div().min_w_0().truncate().child(connection.name.clone()));
         if starred {

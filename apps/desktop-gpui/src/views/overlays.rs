@@ -252,11 +252,11 @@ impl Omdb {
                 .driver_profile
                 .clone()
                 .unwrap_or_else(|| connection.db_type.clone());
-            let icon = crate::ui::icons::engine(&engine, 16., true).unwrap_or_else(|| {
-                Icon::new(AssetIcon::Database)
-                    .with_size(px(16.))
-                    .text_color(colors.muted_foreground)
-            });
+            let icon = crate::views::common::connection_icon(
+                &engine,
+                true,
+                colors.muted_foreground,
+            );
             let color = connection.color().and_then(connection_color_value);
             let host = connection
                 .config
