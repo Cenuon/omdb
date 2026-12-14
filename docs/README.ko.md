@@ -30,6 +30,23 @@
 
 ---
 
+## 스크린샷
+
+동일한 데모 테이블을 6가지 테마로 표시한 화면입니다. 스크린샷은 로컬 샘플 데이터베이스를 사용하며, 모든 데이터는 가상의 데이터입니다.
+
+<p align="center">
+  <a href="../assets/screenshots/theme-01.png"><img src="../assets/screenshots/theme-01.png" width="49%" alt="Omdb 데이터 테이블 (라이트 테마)" /></a>
+  <a href="../assets/screenshots/theme-02.png"><img src="../assets/screenshots/theme-02.png" width="49%" alt="Omdb 데이터 테이블 (다크 글래스 테마)" /></a>
+  <br />
+  <a href="../assets/screenshots/theme-03.png"><img src="../assets/screenshots/theme-03.png" width="49%" alt="Omdb 데이터 테이블 (다크 테마)" /></a>
+  <a href="../assets/screenshots/theme-04.png"><img src="../assets/screenshots/theme-04.png" width="49%" alt="Omdb 데이터 테이블 (블랙 테마)" /></a>
+  <br />
+  <a href="../assets/screenshots/theme-05.png"><img src="../assets/screenshots/theme-05.png" width="49%" alt="Omdb 데이터 테이블 (라이트 글래스 테마)" /></a>
+  <a href="../assets/screenshots/theme-06.png"><img src="../assets/screenshots/theme-06.png" width="49%" alt="Omdb 데이터 테이블 (쿨 라이트 테마)" /></a>
+</p>
+
+---
+
 ## 지원 데이터 소스 (104개 프리셋)
 
 | 분류 | 개수 | 지원 엔진 및 플랫폼 |

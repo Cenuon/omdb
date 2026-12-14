@@ -30,6 +30,23 @@
 
 ---
 
+## スクリーンショット
+
+同じデモテーブルを 6 つのテーマで表示したものです。スクリーンショットはローカルのサンプルデータベースを使用しており、データはすべて架空のものです。
+
+<p align="center">
+  <a href="../assets/screenshots/theme-01.png"><img src="../assets/screenshots/theme-01.png" width="49%" alt="Omdb データテーブル（ライトテーマ）" /></a>
+  <a href="../assets/screenshots/theme-02.png"><img src="../assets/screenshots/theme-02.png" width="49%" alt="Omdb データテーブル（ダークグラステーマ）" /></a>
+  <br />
+  <a href="../assets/screenshots/theme-03.png"><img src="../assets/screenshots/theme-03.png" width="49%" alt="Omdb データテーブル（ダークテーマ）" /></a>
+  <a href="../assets/screenshots/theme-04.png"><img src="../assets/screenshots/theme-04.png" width="49%" alt="Omdb データテーブル（ブラックテーマ）" /></a>
+  <br />
+  <a href="../assets/screenshots/theme-05.png"><img src="../assets/screenshots/theme-05.png" width="49%" alt="Omdb データテーブル（ライトグラステーマ）" /></a>
+  <a href="../assets/screenshots/theme-06.png"><img src="../assets/screenshots/theme-06.png" width="49%" alt="Omdb データテーブル（クールライトテーマ）" /></a>
+</p>
+
+---
+
 ## 対応データソース（104 種類のプリセット）
 
 | カテゴリ | 数 | 対応エンジン・プラットフォーム |

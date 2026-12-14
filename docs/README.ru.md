@@ -30,6 +30,23 @@
 
 ---
 
+## Скриншоты
+
+Одна и та же демонстрационная таблица в шести темах. На скриншотах используется локальная тестовая база данных, все данные вымышлены.
+
+<p align="center">
+  <a href="../assets/screenshots/theme-01.png"><img src="../assets/screenshots/theme-01.png" width="49%" alt="Таблица данных Omdb в светлой теме" /></a>
+  <a href="../assets/screenshots/theme-02.png"><img src="../assets/screenshots/theme-02.png" width="49%" alt="Таблица данных Omdb в тёмной стеклянной теме" /></a>
+  <br />
+  <a href="../assets/screenshots/theme-03.png"><img src="../assets/screenshots/theme-03.png" width="49%" alt="Таблица данных Omdb в тёмной теме" /></a>
+  <a href="../assets/screenshots/theme-04.png"><img src="../assets/screenshots/theme-04.png" width="49%" alt="Таблица данных Omdb в чёрной теме" /></a>
+  <br />
+  <a href="../assets/screenshots/theme-05.png"><img src="../assets/screenshots/theme-05.png" width="49%" alt="Таблица данных Omdb в светлой стеклянной теме" /></a>
+  <a href="../assets/screenshots/theme-06.png"><img src="../assets/screenshots/theme-06.png" width="49%" alt="Таблица данных Omdb в холодной светлой теме" /></a>
+</p>
+
+---
+
 ## Поддерживаемые источники данных (104 пресета)
 
 | Категория | Кол-во | Движки и платформы |

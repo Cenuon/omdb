@@ -30,6 +30,23 @@ Connect → schema tree → table browsing & editing → SQL editor → Redis br
 
 ---
 
+## Screenshots
+
+The same demo table in six themes. All screenshots use a local sample database with fictional data.
+
+<p align="center">
+  <a href="assets/screenshots/theme-01.png"><img src="assets/screenshots/theme-01.png" width="49%" alt="Omdb data table in a light theme" /></a>
+  <a href="assets/screenshots/theme-02.png"><img src="assets/screenshots/theme-02.png" width="49%" alt="Omdb data table in a dark glass theme" /></a>
+  <br />
+  <a href="assets/screenshots/theme-03.png"><img src="assets/screenshots/theme-03.png" width="49%" alt="Omdb data table in a dark theme" /></a>
+  <a href="assets/screenshots/theme-04.png"><img src="assets/screenshots/theme-04.png" width="49%" alt="Omdb data table in a black theme" /></a>
+  <br />
+  <a href="assets/screenshots/theme-05.png"><img src="assets/screenshots/theme-05.png" width="49%" alt="Omdb data table in a light glass theme" /></a>
+  <a href="assets/screenshots/theme-06.png"><img src="assets/screenshots/theme-06.png" width="49%" alt="Omdb data table in a cool light theme" /></a>
+</p>
+
+---
+
 ## Supported Data Sources (104 Presets)
 
 | Category | Count | Engines & Platforms |

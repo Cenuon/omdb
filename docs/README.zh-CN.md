@@ -30,6 +30,23 @@
 
 ---
 
+## 界面截图
+
+同一张演示数据表在六种主题下的效果。截图使用本地示例数据库，数据均为虚构。
+
+<p align="center">
+  <a href="../assets/screenshots/theme-01.png"><img src="../assets/screenshots/theme-01.png" width="49%" alt="Omdb 数据表（浅色主题）" /></a>
+  <a href="../assets/screenshots/theme-02.png"><img src="../assets/screenshots/theme-02.png" width="49%" alt="Omdb 数据表（深色玻璃主题）" /></a>
+  <br />
+  <a href="../assets/screenshots/theme-03.png"><img src="../assets/screenshots/theme-03.png" width="49%" alt="Omdb 数据表（深色主题）" /></a>
+  <a href="../assets/screenshots/theme-04.png"><img src="../assets/screenshots/theme-04.png" width="49%" alt="Omdb 数据表（黑色主题）" /></a>
+  <br />
+  <a href="../assets/screenshots/theme-05.png"><img src="../assets/screenshots/theme-05.png" width="49%" alt="Omdb 数据表（浅色玻璃主题）" /></a>
+  <a href="../assets/screenshots/theme-06.png"><img src="../assets/screenshots/theme-06.png" width="49%" alt="Omdb 数据表（冷色浅色主题）" /></a>
+</p>
+
+---
+
 ## 支持的数据源（104 种预设）
 
 | 分类 | 数量 | 支持的数据库与组件 |
