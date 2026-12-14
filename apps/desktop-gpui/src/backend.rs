@@ -353,11 +353,7 @@ pub(crate) fn run_mcp_stdio() -> Result<(), String> {
 }
 
 pub(crate) fn data_dir() -> PathBuf {
-    if let Some(dir) = std::env::var_os("OMDB_DATA_DIR") {
-        return PathBuf::from(dir);
-    }
-    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
-    home.join("Library/Application Support/Omdb/omdb-web")
+    crate::paths::data_dir()
 }
 
 // ------------------------------------------------------------------ requests

@@ -39,6 +39,7 @@ gpui = { package = "gpui-pre", version = "0.3.16" }
 gpui-kit = { version = "0.13.0", features = ["tree-sitter", "tree-sitter-sql"] }
 chrono = "0.4"
 jiff = "1.0"
+dirs = "6"
 guic-gpui-assets = "0.6.2"
 icondata_lu = "0.1.0"
 icondata_si = "0.1.0"

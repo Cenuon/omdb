@@ -11,7 +11,7 @@
 [English](../README.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [Русский](README.ru.md) · [한국어](README.ko.md)
 
 <a href="https://github.com/Cenuon/omdb/releases/latest"><img alt="최신 릴리스" src="https://img.shields.io/github/v/release/Cenuon/omdb?sort=semver&display_name=tag"></a>
-<img alt="플랫폼" src="https://img.shields.io/badge/platform-macOS%20Apple%20Silicon-lightgrey">
+<img alt="플랫폼" src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey">
 <img alt="Rust" src="https://img.shields.io/badge/Rust-1.100.1-orange">
 <a href="../LICENSE"><img alt="라이선스" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
 
@@ -128,11 +128,24 @@
 
 설치 패키지는 자체 포함형으로, 데이터베이스 코어가 앱 바이너리에 내장되어 있어 별도 서비스나 대기 포트가 필요 없습니다.
 
-- **macOS Apple Silicon**: [GitHub Releases](https://github.com/Cenuon/omdb/releases)에서 `Omdb-<version>-arm64.dmg`(권장) 또는 `Omdb-<version>-arm64-mac.zip` 다운로드.
-- **첫 실행 안내**: Apple Developer ID 공증이 아닌 로컬 서명이므로 처음 실행할 때 `Omdb.app`을 우클릭 → **열기**를 선택하세요.
-- **로컬 데이터 경로**:
-  - 연결, 쿼리 기록, 앱 상태: `~/Library/Application Support/Omdb/omdb-web/` (`OMDB_DATA_DIR`로 재정의 가능).
-  - 키맵 재정의: `~/Library/Application Support/Omdb/keymap.json`.
+- **macOS Apple Silicon**: `Omdb-<version>-arm64.dmg`(권장) 또는 `Omdb-<version>-arm64-mac.zip`.
+- **macOS Intel**: `Omdb-<version>.dmg` 또는 `Omdb-<version>-mac.zip`.
+- **Windows x64**: `Omdb-<version>-windows-x64.zip`을 압축 해제하고 `Omdb.exe`를 실행하세요.
+- **Linux x64**: Debian/Ubuntu는 `Omdb-<version>-linux-x64.deb`, 포터블 버전은 `Omdb-<version>-linux-x64.tar.gz`입니다.
+- 모든 패키지는 [GitHub Releases](https://github.com/Cenuon/omdb/releases)에서 제공되며, 버전별 변경 사항은 [변경 로그](../CHANGELOG.md)에 정리되어 있습니다.
+
+**첫 실행 안내**
+
+- macOS는 Apple Developer ID 공증이 아닌 로컬 서명이므로 처음 실행할 때 `Omdb.app`을 우클릭 → **열기**를 선택하세요.
+- Windows 패키지는 서명되지 않아 SmartScreen 확인이 나타날 수 있습니다: **추가 정보** → **실행**.
+- Linux tar.gz는 압축을 풀고 폴더에서 `./Omdb`를 실행하세요.
+
+**로컬 데이터 경로**
+
+- macOS: `~/Library/Application Support/Omdb/omdb-web/`
+- Windows: `%APPDATA%\Omdb\omdb-web\`
+- Linux: `${XDG_DATA_HOME:-~/.local/share}/Omdb/omdb-web/`
+- 연결, 쿼리 기록, 앱 상태가 이 디렉터리에 저장됩니다. 키맵은 옆의 `Omdb/keymap.json`에 있고, 내보내기는 기본적으로 시스템 다운로드 폴더를 사용합니다. `OMDB_DATA_DIR`로 데이터 디렉터리를 재정의할 수 있습니다.
 
 ---
 
@@ -174,13 +187,20 @@ cargo test --manifest-path apps/desktop-gpui/Cargo.toml --test backdrop_blur
 
 ```bash
 sh apps/desktop-gpui/scripts/package-macos.sh arm64
+
+# Windows: 포터블 zip 생성(Windows에서 실행)
+pwsh -File apps/desktop-gpui/scripts/package-windows.ps1
+
+# Linux: tar.gz 및 .deb 생성(Linux에서 실행)
+sh apps/desktop-gpui/scripts/package-linux.sh
 ```
 
 릴리스 게시 절차:
 
-1. `apps/desktop-gpui/Cargo.toml`의 `version`을 올리고 `apps/desktop-gpui/Cargo.lock`을 동기화합니다.
-2. 커밋 및 태그 푸시: `git tag desktop-v<version> && git push origin main desktop-v<version>`.
-3. GitHub Actions [desktop-gpui-release](../.github/workflows/desktop-gpui-release.yml) 워크플로가 macOS arm64 `.dmg`와 `.zip`을 빌드 및 게시합니다.
+1. [CHANGELOG.md](../CHANGELOG.md)에 `## [<version>]` 섹션을 추가합니다. 워크플로가 이를 릴리스 노트로 사용합니다.
+2. `apps/desktop-gpui/Cargo.toml`의 `version`을 올리고 `apps/desktop-gpui/Cargo.lock`을 동기화합니다.
+3. 커밋 및 태그 푸시: `git tag -a desktop-v<version> -m "Omdb <version>" && git push origin main desktop-v<version>`.
+4. GitHub Actions [desktop-gpui-release](../.github/workflows/desktop-gpui-release.yml) 워크플로가 macOS arm64/Intel `.dmg`/`.zip`, Windows x64 zip, Linux x64 `.tar.gz`/`.deb`를 빌드하고 변경 로그를 릴리스 노트로 게시합니다. 수동 `workflow_dispatch`는 빌드만 수행하고 게시하지 않습니다.
 
 ---
 

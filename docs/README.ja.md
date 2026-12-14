@@ -11,7 +11,7 @@
 [English](../README.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [Русский](README.ru.md) · [한국어](README.ko.md)
 
 <a href="https://github.com/Cenuon/omdb/releases/latest"><img alt="最新リリース" src="https://img.shields.io/github/v/release/Cenuon/omdb?sort=semver&display_name=tag"></a>
-<img alt="プラットフォーム" src="https://img.shields.io/badge/platform-macOS%20Apple%20Silicon-lightgrey">
+<img alt="プラットフォーム" src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey">
 <img alt="Rust" src="https://img.shields.io/badge/Rust-1.100.1-orange">
 <a href="../LICENSE"><img alt="ライセンス" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
 
@@ -128,11 +128,24 @@
 
 リリースバイナリは自己完結型であり、データベースコアがアプリ本体に組み込まれているため追加サービスや待機ポートは不要です。
 
-- **macOS Apple Silicon**：[GitHub Releases](https://github.com/Cenuon/omdb/releases) から `Omdb-<version>-arm64.dmg`（推奨）または `Omdb-<version>-arm64-mac.zip` をダウンロードしてください。
-- **初回起動時の注意**：Apple Developer ID による公証ではなくローカル署名のため、初回は `Omdb.app` を右クリック → **開く** で起動してください。
-- **データ保存先**：
-  - 接続設定・クエリ履歴：`~/Library/Application Support/Omdb/omdb-web/`（`OMDB_DATA_DIR` で上書き可能）。
-  - キーマップ設定：`~/Library/Application Support/Omdb/keymap.json`。
+- **macOS Apple Silicon**：`Omdb-<version>-arm64.dmg`（推奨）または `Omdb-<version>-arm64-mac.zip`。
+- **macOS Intel**：`Omdb-<version>.dmg` または `Omdb-<version>-mac.zip`。
+- **Windows x64**：`Omdb-<version>-windows-x64.zip` を展開し、`Omdb.exe` を実行します。
+- **Linux x64**：Debian/Ubuntu は `Omdb-<version>-linux-x64.deb`、ポータブル版は `Omdb-<version>-linux-x64.tar.gz` です。
+- すべてのパッケージは [GitHub Releases](https://github.com/Cenuon/omdb/releases) で公開され、各バージョンの変更点は[変更履歴](../CHANGELOG.md)に記載しています。
+
+**初回起動時の注意**
+
+- macOS は Apple Developer ID による公証ではなくローカル署名のため、初回は `Omdb.app` を右クリック → **開く** で起動してください。
+- Windows は未署名のため、SmartScreen が確認を求める場合があります：**詳細情報** → **実行**。
+- Linux の tar.gz は展開し、フォルダー内で `./Omdb` を実行します。
+
+**データ保存先**
+
+- macOS：`~/Library/Application Support/Omdb/omdb-web/`
+- Windows：`%APPDATA%\Omdb\omdb-web\`
+- Linux：`${XDG_DATA_HOME:-~/.local/share}/Omdb/omdb-web/`
+- 接続設定・クエリ履歴・アプリ状態はこのディレクトリに保存されます。キーマップは隣の `Omdb/keymap.json`、エクスポートはシステムのダウンロードフォルダーが既定です。`OMDB_DATA_DIR` でデータディレクトリを上書きできます。
 
 ---
 
@@ -174,13 +187,20 @@ cargo test --manifest-path apps/desktop-gpui/Cargo.toml --test backdrop_blur
 
 ```bash
 sh apps/desktop-gpui/scripts/package-macos.sh arm64
+
+# Windows：ポータブル zip を生成（Windows 上で実行）
+pwsh -File apps/desktop-gpui/scripts/package-windows.ps1
+
+# Linux：tar.gz と .deb を生成（Linux 上で実行）
+sh apps/desktop-gpui/scripts/package-linux.sh
 ```
 
 リリースの公開手順：
 
-1. `apps/desktop-gpui/Cargo.toml` の `version` を更新し、`apps/desktop-gpui/Cargo.lock` を同期。
-2. コミットしてタグを作成・プッシュ：`git tag desktop-v<version> && git push origin main desktop-v<version>`。
-3. GitHub Actions の [desktop-gpui-release](../.github/workflows/desktop-gpui-release.yml) が macOS arm64 向け `.dmg` / `.zip` を自動公開します。
+1. [CHANGELOG.md](../CHANGELOG.md) に `## [<version>]` セクションを追加します。ワークフローがこれをリリースノートとして使用します。
+2. `apps/desktop-gpui/Cargo.toml` の `version` を更新し、`apps/desktop-gpui/Cargo.lock` を同期。
+3. コミットしてタグを作成・プッシュ：`git tag -a desktop-v<version> -m "Omdb <version>" && git push origin main desktop-v<version>`。
+4. GitHub Actions の [desktop-gpui-release](../.github/workflows/desktop-gpui-release.yml) が macOS arm64/Intel の `.dmg` / `.zip`、Windows x64 zip、Linux x64 `.tar.gz` / `.deb` をビルドし、変更履歴をリリースノートとして公開します。手動の `workflow_dispatch` はビルドのみ行い、公開しません。
 
 ---
 

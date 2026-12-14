@@ -11,7 +11,7 @@
 [English](../README.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [Русский](README.ru.md) · [한국어](README.ko.md)
 
 <a href="https://github.com/Cenuon/omdb/releases/latest"><img alt="Последний релиз" src="https://img.shields.io/github/v/release/Cenuon/omdb?sort=semver&display_name=tag"></a>
-<img alt="Платформа" src="https://img.shields.io/badge/platform-macOS%20Apple%20Silicon-lightgrey">
+<img alt="Платформа" src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey">
 <img alt="Rust" src="https://img.shields.io/badge/Rust-1.100.1-orange">
 <a href="../LICENSE"><img alt="Лицензия" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
 
@@ -128,11 +128,24 @@
 
 Пакеты полностью самодостаточны: ядро базы данных встроено в бинарный файл, поэтому не требуются отдельные сервисы или открытые порты.
 
-- **macOS Apple Silicon**: скачайте `Omdb-<version>-arm64.dmg` (рекомендуется) или `Omdb-<version>-arm64-mac.zip` со страницы [GitHub Releases](https://github.com/Cenuon/omdb/releases).
-- **Первый запуск**: сборка подписана локально (без Apple Developer ID notarization), поэтому при первом запуске нажмите правой кнопкой по `Omdb.app` → **Открыть**.
-- **Пути хранения данных**:
-  - Подключения, история запросов и состояние: `~/Library/Application Support/Omdb/omdb-web/` (переопределяется переменной `OMDB_DATA_DIR`).
-  - Пользовательские клавиши: `~/Library/Application Support/Omdb/keymap.json`.
+- **macOS Apple Silicon**: `Omdb-<version>-arm64.dmg` (рекомендуется) или `Omdb-<version>-arm64-mac.zip`.
+- **macOS Intel**: `Omdb-<version>.dmg` или `Omdb-<version>-mac.zip`.
+- **Windows x64**: `Omdb-<version>-windows-x64.zip` — распакуйте и запустите `Omdb.exe`.
+- **Linux x64**: для Debian/Ubuntu — `Omdb-<version>-linux-x64.deb`, переносная версия — `Omdb-<version>-linux-x64.tar.gz`.
+- Все пакеты публикуются на [GitHub Releases](https://github.com/Cenuon/omdb/releases); изменения каждой версии описаны в [CHANGELOG](../CHANGELOG.md).
+
+**Первый запуск**
+
+- Сборки macOS подписаны локально (без Apple Developer ID notarization), поэтому при первом запуске нажмите правой кнопкой по `Omdb.app` → **Открыть**.
+- Сборки Windows не подписаны, поэтому SmartScreen может запросить подтверждение: **Подробнее** → **Выполнить в любом случае**.
+- Архив Linux распакуйте и запустите `./Omdb` из папки.
+
+**Пути хранения данных**
+
+- macOS: `~/Library/Application Support/Omdb/omdb-web/`
+- Windows: `%APPDATA%\Omdb\omdb-web\`
+- Linux: `${XDG_DATA_HOME:-~/.local/share}/Omdb/omdb-web/`
+- Подключения, история запросов и состояние приложения хранятся в этом каталоге. Пользовательские клавиши — в соседнем `Omdb/keymap.json`, экспорт по умолчанию идёт в системную папку загрузок. Каталог данных можно переопределить переменной `OMDB_DATA_DIR`.
 
 ---
 
@@ -174,13 +187,20 @@ cargo test --manifest-path apps/desktop-gpui/Cargo.toml --test backdrop_blur
 
 ```bash
 sh apps/desktop-gpui/scripts/package-macos.sh arm64
+
+# Windows: портативный zip (запускать на Windows)
+pwsh -File apps/desktop-gpui/scripts/package-windows.ps1
+
+# Linux: tar.gz и .deb (запускать на Linux)
+sh apps/desktop-gpui/scripts/package-linux.sh
 ```
 
 Публикация релиза:
 
-1. Обновите `version` в `apps/desktop-gpui/Cargo.toml` и синхронизируйте `apps/desktop-gpui/Cargo.lock`.
-2. Закоммитьте и отправьте тег: `git tag desktop-v<version> && git push origin main desktop-v<version>`.
-3. Workflow [desktop-gpui-release](../.github/workflows/desktop-gpui-release.yml) соберёт, подпишет и опубликует `.dmg` и `.zip` для macOS arm64.
+1. Добавьте раздел `## [<version>]` в [CHANGELOG.md](../CHANGELOG.md) — workflow использует его как описание релиза.
+2. Обновите `version` в `apps/desktop-gpui/Cargo.toml` и синхронизируйте `apps/desktop-gpui/Cargo.lock`.
+3. Закоммитьте и отправьте тег: `git tag -a desktop-v<version> -m "Omdb <version>" && git push origin main desktop-v<version>`.
+4. Workflow [desktop-gpui-release](../.github/workflows/desktop-gpui-release.yml) соберёт `.dmg`/`.zip` для macOS arm64/Intel, zip для Windows x64 и `.tar.gz`/`.deb` для Linux x64, а затем опубликует их с описанием из CHANGELOG. Ручной запуск `workflow_dispatch` только собирает пакеты, но не публикует релиз.
 
 ---
 

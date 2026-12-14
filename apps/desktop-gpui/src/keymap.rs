@@ -264,8 +264,7 @@ struct KeymapFile {
 }
 
 fn path() -> Option<PathBuf> {
-    let home = std::env::var_os("HOME")?;
-    Some(PathBuf::from(home).join("Library/Application Support/Omdb/keymap.json"))
+    crate::paths::keymap_file()
 }
 
 /// The path the editor's "edit as JSON" action opens. Also the file to edit by

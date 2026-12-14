@@ -11,7 +11,7 @@ Connect → schema tree → table browsing & editing → SQL editor → Redis br
 [English](README.md) · [简体中文](docs/README.zh-CN.md) · [日本語](docs/README.ja.md) · [Русский](docs/README.ru.md) · [한국어](docs/README.ko.md)
 
 <a href="https://github.com/Cenuon/omdb/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Cenuon/omdb?sort=semver&display_name=tag"></a>
-<img alt="Platform" src="https://img.shields.io/badge/platform-macOS%20Apple%20Silicon-lightgrey">
+<img alt="Platform" src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey">
 <img alt="Rust" src="https://img.shields.io/badge/Rust-1.100.1-orange">
 <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
 
@@ -128,11 +128,24 @@ The same demo table in six themes. All screenshots use a local sample database w
 
 Release packages are self-contained: the database core is compiled into the app binary, requiring no separate service, runtime, or open port.
 
-- **macOS Apple Silicon**: `Omdb-<version>-arm64.dmg` (recommended) or `Omdb-<version>-arm64-mac.zip` from [GitHub Releases](https://github.com/Cenuon/omdb/releases).
-- **First launch note**: builds are ad-hoc signed rather than notarized with an Apple Developer ID; on first launch, right-click `Omdb.app` → **Open**.
-- **Local data paths**:
-  - Connections, query history, and app state: `~/Library/Application Support/Omdb/omdb-web/` (override with `OMDB_DATA_DIR`).
-  - Keymap overrides: `~/Library/Application Support/Omdb/keymap.json`.
+- **macOS Apple Silicon**: `Omdb-<version>-arm64.dmg` (recommended) or `Omdb-<version>-arm64-mac.zip`.
+- **macOS Intel**: `Omdb-<version>.dmg` or `Omdb-<version>-mac.zip`.
+- **Windows x64**: `Omdb-<version>-windows-x64.zip`; extract it and run `Omdb.exe`.
+- **Linux x64**: `Omdb-<version>-linux-x64.deb` for Debian/Ubuntu, or the portable `Omdb-<version>-linux-x64.tar.gz`.
+- All packages are published on [GitHub Releases](https://github.com/Cenuon/omdb/releases), with every release's changes in the [changelog](CHANGELOG.md).
+
+**First launch notes**
+
+- macOS builds are ad-hoc signed rather than notarized with an Apple Developer ID; on first launch, right-click `Omdb.app` → **Open**.
+- Windows builds are unsigned, so SmartScreen may ask you to confirm the first launch: **More info** → **Run anyway**.
+- For the Linux tarball, extract it and run `./Omdb` from the extracted folder.
+
+**Local data paths**
+
+- macOS: `~/Library/Application Support/Omdb/omdb-web/`
+- Windows: `%APPDATA%\Omdb\omdb-web\`
+- Linux: `${XDG_DATA_HOME:-~/.local/share}/Omdb/omdb-web/`
+- Connections, query history, and app state live in that directory. Keymap overrides are in `Omdb/keymap.json` beside it, and exports default to the system download folder. Set `OMDB_DATA_DIR` to override the data directory.
 
 ---
 
@@ -149,6 +162,12 @@ make build
 
 # Package .app, .dmg, and .zip into dist/desktop-gpui/
 make package-macos
+
+# Windows: package a portable zip (run on Windows)
+pwsh -File apps/desktop-gpui/scripts/package-windows.ps1
+
+# Linux: package a tar.gz and .deb (run on Linux)
+sh apps/desktop-gpui/scripts/package-linux.sh
 
 # Run fast workspace checks / tests
 make cargo-check-fast
@@ -183,9 +202,10 @@ sh apps/desktop-gpui/scripts/package-macos.sh arm64
 
 To cut a release:
 
-1. Bump `version` in `apps/desktop-gpui/Cargo.toml` (and sync `apps/desktop-gpui/Cargo.lock`).
-2. Commit and tag: `git tag desktop-v<version> && git push origin main desktop-v<version>`.
-3. The [desktop-gpui-release](.github/workflows/desktop-gpui-release.yml) GitHub Actions workflow builds, signs, verifies, and publishes the macOS arm64 `.dmg` and `.zip` release assets.
+1. Add a `## [<version>]` section to [CHANGELOG.md](CHANGELOG.md); the workflow uses it as the release body.
+2. Bump `version` in `apps/desktop-gpui/Cargo.toml` (and sync `apps/desktop-gpui/Cargo.lock`).
+3. Commit and tag: `git tag -a desktop-v<version> -m "Omdb <version>" && git push origin main desktop-v<version>`.
+4. The [desktop-gpui-release](.github/workflows/desktop-gpui-release.yml) workflow builds macOS arm64 and Intel `.dmg`/`.zip`, a Windows x64 zip, and Linux x64 `.tar.gz`/`.deb`, then publishes them with the changelog section as release notes. A manual `workflow_dispatch` run builds all platforms without publishing.
 
 ---
 

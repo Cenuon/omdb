@@ -11,7 +11,7 @@
 [English](../README.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [Русский](README.ru.md) · [한국어](README.ko.md)
 
 <a href="https://github.com/Cenuon/omdb/releases/latest"><img alt="最新版本" src="https://img.shields.io/github/v/release/Cenuon/omdb?sort=semver&display_name=tag"></a>
-<img alt="平台" src="https://img.shields.io/badge/platform-macOS%20Apple%20Silicon-lightgrey">
+<img alt="平台" src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey">
 <img alt="Rust" src="https://img.shields.io/badge/Rust-1.100.1-orange">
 <a href="../LICENSE"><img alt="许可证" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
 
@@ -128,11 +128,24 @@
 
 安装包完全自包含：数据库核心直接编入应用进程，无需安装额外数据库服务或开启后台端口。
 
-- **macOS Apple Silicon**：从 [GitHub Releases](https://github.com/Cenuon/omdb/releases) 下载 `Omdb-<版本>-arm64.dmg`（推荐）或 `Omdb-<版本>-arm64-mac.zip`。
-- **首次打开说明**：发行包采用本地 Ad-hoc 签名（未使用 Apple Developer ID 公证），首次运行请右键点击 `Omdb.app` → **打开**。
-- **本地数据目录**：
-  - 连接配置、查询历史与状态：`~/Library/Application Support/Omdb/omdb-web/`（可通过 `OMDB_DATA_DIR` 环境变量覆盖）。
-  - 自定义键位映射：`~/Library/Application Support/Omdb/keymap.json`。
+- **macOS Apple Silicon**：`Omdb-<版本>-arm64.dmg`（推荐）或 `Omdb-<版本>-arm64-mac.zip`。
+- **macOS Intel**：`Omdb-<版本>.dmg` 或 `Omdb-<版本>-mac.zip`。
+- **Windows x64**：`Omdb-<版本>-windows-x64.zip`，解压后运行 `Omdb.exe`。
+- **Linux x64**：Debian/Ubuntu 使用 `Omdb-<版本>-linux-x64.deb`，免安装版为 `Omdb-<版本>-linux-x64.tar.gz`。
+- 所有安装包均发布在 [GitHub Releases](https://github.com/Cenuon/omdb/releases)，每个版本的改动见[更新日志](../CHANGELOG.md)。
+
+**首次启动说明**
+
+- macOS 发行包采用本地 Ad-hoc 签名（未使用 Apple Developer ID 公证），首次运行请右键点击 `Omdb.app` → **打开**。
+- Windows 发行包未签名，SmartScreen 可能要求确认：点击**更多信息** → **仍要运行**。
+- Linux 免安装版解压后，在目录中运行 `./Omdb`。
+
+**本地数据目录**
+
+- macOS：`~/Library/Application Support/Omdb/omdb-web/`
+- Windows：`%APPDATA%\Omdb\omdb-web\`
+- Linux：`${XDG_DATA_HOME:-~/.local/share}/Omdb/omdb-web/`
+- 连接配置、查询历史与应用状态保存在该目录；键位映射在相邻的 `Omdb/keymap.json`，导出文件默认写入系统下载目录。可通过 `OMDB_DATA_DIR` 环境变量覆盖数据目录。
 
 ---
 
@@ -179,13 +192,20 @@ sh apps/desktop-gpui/scripts/package-macos.sh arm64
 #   dist/desktop-gpui/Omdb.app
 #   dist/desktop-gpui/Omdb-<版本>-arm64.dmg
 #   dist/desktop-gpui/Omdb-<版本>-arm64-mac.zip
+
+# Windows：生成免安装 zip（在 Windows 上运行）
+pwsh -File apps/desktop-gpui/scripts/package-windows.ps1
+
+# Linux：生成 tar.gz 与 .deb（在 Linux 上运行）
+sh apps/desktop-gpui/scripts/package-linux.sh
 ```
 
 发版流程：
 
-1. 更新 `apps/desktop-gpui/Cargo.toml` 中的 `version`（并同步 `apps/desktop-gpui/Cargo.lock`）。
-2. 提交并打标推送：`git tag desktop-v<版本> && git push origin main desktop-v<版本>`。
-3. GitHub Actions 的 [desktop-gpui-release](../.github/workflows/desktop-gpui-release.yml) 工作流将自动编译、签名、校验并发布 macOS arm64 `.dmg` 与 `.zip` 安装包。
+1. 在 [CHANGELOG.md](../CHANGELOG.md) 中添加 `## [<版本>]` 小节；工作流会用它作为发布说明。
+2. 更新 `apps/desktop-gpui/Cargo.toml` 中的 `version`（并同步 `apps/desktop-gpui/Cargo.lock`）。
+3. 提交并打标推送：`git tag -a desktop-v<版本> -m "Omdb <版本>" && git push origin main desktop-v<版本>`。
+4. GitHub Actions 的 [desktop-gpui-release](../.github/workflows/desktop-gpui-release.yml) 工作流会构建并发布 macOS arm64/Intel 的 `.dmg` 与 `.zip`、Windows x64 zip、Linux x64 `.tar.gz` 与 `.deb`，并用更新日志作为发布说明。手动触发 `workflow_dispatch` 只会构建，不会发布。
 
 ---
 

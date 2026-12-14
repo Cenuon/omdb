@@ -61,6 +61,7 @@ mod fonts;
 mod grid;
 mod keymap;
 mod mcp;
+mod paths;
 mod redis_backend;
 mod sql_completion;
 mod sync_backend;
@@ -283,8 +284,7 @@ impl AppSettings {
 }
 
 fn settings_path() -> Option<PathBuf> {
-    let home = std::env::var_os("HOME")?;
-    Some(PathBuf::from(home).join("Library/Application Support/Omdb/settings.json"))
+    crate::paths::settings_file()
 }
 
 fn load_settings() -> AppSettings {
@@ -1953,9 +1953,7 @@ fn write_export(
 }
 
 fn export_directory() -> PathBuf {
-    std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .map(|home| home.join("Downloads"))
+    dirs::download_dir()
         .filter(|path| path.is_dir())
         .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")))
 }

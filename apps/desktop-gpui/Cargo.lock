@@ -7434,6 +7434,7 @@ dependencies = [
  "anyhow",
  "blocking",
  "chrono",
+ "dirs 6.0.0",
  "gpui-kit",
  "gpui-pre",
  "gpui-pre-apple",

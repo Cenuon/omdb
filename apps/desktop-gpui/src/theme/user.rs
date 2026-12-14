@@ -22,8 +22,7 @@ use gpui_kit::Rgba;
 /// Where user themes are read from: beside `settings.json`, so a backup of the
 /// application's settings directory is a backup of its themes too.
 pub(crate) fn themes_dir() -> Option<PathBuf> {
-    let home = std::env::var_os("HOME")?;
-    Some(PathBuf::from(home).join("Library/Application Support/Omdb/themes"))
+    crate::paths::themes_dir()
 }
 
 /// The palette file's own shape: every field optional, so a theme can name three
