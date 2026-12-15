@@ -169,15 +169,14 @@ pub async fn fetch_changelog(lang: &str) -> Result<ChangelogData, String> {
 }
 
 fn build_changelog_http_client() -> Result<reqwest::Client, String> {
-    let mut builder =
-        reqwest::Client::builder().timeout(std::time::Duration::from_secs(15)).user_agent("omdb-changelog");
-
-    if let Some(proxy_url) = crate::update::system_proxy_url() {
-        let proxy = reqwest::Proxy::all(&proxy_url).map_err(|e| format!("Invalid system proxy URL: {e}"))?;
-        builder = builder.proxy(proxy);
-    }
-
-    builder.build().map_err(|e| format!("Failed to create HTTP client: {e}"))
+    omdb_platform::download::with_system_proxy(
+        reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(15))
+            .user_agent("omdb-changelog"),
+    )
+    .map_err(|e| format!("Failed to create HTTP client: {e}"))?
+    .build()
+    .map_err(|e| format!("Failed to create HTTP client: {e}"))
 }
 
 #[cfg(test)]

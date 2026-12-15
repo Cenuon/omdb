@@ -724,6 +724,10 @@ async fn list_databases_once(state: &AppState, connection_id: &str) -> Result<Ve
             return Ok(vec![db::DatabaseInfo { name, ..Default::default() }]);
         }
         try_sqlserver!(pool_handle, list_databases);
+        if db_config.as_ref().is_some_and(|config| matches!(config.db_type, DatabaseType::Etcd | DatabaseType::ZooKeeper)) {
+            let _ = state.get_or_create_metadata_pool_for_session(connection_id, None, None).await?;
+            return Ok(vec![db::DatabaseInfo { name: "/".to_string(), ..Default::default() }]);
+        }
         if matches!(pool_handle.as_ref(), Some(PoolKind::Agent(_)))
             || (pool_handle.is_none()
                 && db_config.as_ref().is_some_and(|config| {
@@ -781,6 +785,90 @@ async fn list_databases_once(state: &AppState, connection_id: &str) -> Result<Ve
         #[cfg(feature = "duckdb-sidecar")]
         PoolKind::DuckDbWorker(client) => client.list_databases().await,
         PoolKind::CloudflareD1(client) => db::cloudflare_d1_driver::list_databases(client).await,
+        PoolKind::VectorDb(client) => db::vector_driver::list_databases(client)
+            .await
+            .map(|names| {
+                names
+                    .into_iter()
+                    .map(|name| db::DatabaseInfo { name, ..Default::default() })
+                    .collect()
+            }),
+        PoolKind::MongoDb(client) => {
+            let mut names = match db::mongo_driver::list_databases(client).await {
+                Ok(names) => names,
+                Err(error)
+                    if error.to_ascii_lowercase().contains("not authorized")
+                        && error.to_ascii_lowercase().contains("listdatabases") =>
+                {
+                    db_config
+                        .as_ref()
+                        .and_then(|config| config.effective_database().map(str::to_string))
+                        .map(|name| vec![name])
+                        .ok_or(error)?
+                }
+                Err(error) => return Err(error),
+            };
+            names.sort();
+            names.dedup();
+            Ok(names.into_iter().map(|name| db::DatabaseInfo { name, ..Default::default() }).collect())
+        }
+        PoolKind::DynamoDb(client) => Ok(vec![db::DatabaseInfo { name: client.region.clone(), ..Default::default() }]),
+        PoolKind::Elasticsearch(_)
+        | PoolKind::Easysearch(_)
+        | PoolKind::Solr(_)
+        | PoolKind::CouchDb(_)
+        | PoolKind::Meilisearch(_) => Ok(vec![db::DatabaseInfo { name: "default".to_string(), ..Default::default() }]),
+        #[cfg(feature = "mq-admin")]
+        PoolKind::MessageQueue => {
+            let tenants = crate::mq::service::mq_list_tenants_core(state, connection_id).await.unwrap_or_default();
+            let mut names = Vec::new();
+            if !tenants.is_empty() {
+                for tenant in tenants {
+                    let namespaces = crate::mq::service::mq_list_namespaces_core(state, connection_id, &tenant.name)
+                        .await
+                        .unwrap_or_default();
+                    if namespaces.is_empty() {
+                        names.push(tenant.name);
+                    } else {
+                        for ns in namespaces {
+                            names.push(format!("{}/{}", tenant.name, ns.namespace));
+                        }
+                    }
+                }
+            } else {
+                let namespaces =
+                    crate::mq::service::mq_list_namespaces_core(state, connection_id, "").await.unwrap_or_default();
+                for ns in namespaces {
+                    names.push(ns.namespace);
+                }
+            }
+            if names.is_empty() {
+                names.push("default".to_string());
+            }
+            names.sort();
+            names.dedup();
+            Ok(names.into_iter().map(|name| db::DatabaseInfo { name, ..Default::default() }).collect())
+        }
+        PoolKind::Nacos => {
+            let namespaces = crate::nacos::service::nacos_list_namespaces_core(state, connection_id).await?;
+            let mut names = Vec::new();
+            for ns in namespaces {
+                let name = if ns.namespace.trim().is_empty() { "public".to_string() } else { ns.namespace };
+                if !names.contains(&name) {
+                    names.push(name);
+                }
+            }
+            if names.is_empty() {
+                names.push("public".to_string());
+            }
+            Ok(names.into_iter().map(|name| db::DatabaseInfo { name, ..Default::default() }).collect())
+        }
+        PoolKind::Consul(_) => Ok(vec![
+            db::DatabaseInfo { name: "kv".to_string(), ..Default::default() },
+            db::DatabaseInfo { name: "services".to_string(), ..Default::default() },
+        ]),
+        #[cfg(feature = "mq-admin")]
+        PoolKind::Mqtt(_) => Ok(vec![db::DatabaseInfo { name: "topics".to_string(), ..Default::default() }]),
         _ => Ok(vec![]),
     }
 }
@@ -2836,6 +2924,25 @@ async fn agent_object_statistics_query(
 }
 
 #[cfg(feature = "mq-admin")]
+pub fn parse_mq_namespace_ref(database: &str, schema: &str) -> crate::mq::NamespaceRef {
+    let database = database.trim();
+    let schema = schema.trim();
+    if database.is_empty() || database.eq_ignore_ascii_case("default") {
+        crate::mq::NamespaceRef { tenant: String::new(), namespace: String::new() }
+    } else if database != "/" {
+        if let Some((tenant, ns)) = database.split_once('/') {
+            crate::mq::NamespaceRef { tenant: tenant.to_string(), namespace: ns.to_string() }
+        } else if !schema.is_empty() && schema != database && !schema.eq_ignore_ascii_case("default") {
+            crate::mq::NamespaceRef { tenant: database.to_string(), namespace: schema.to_string() }
+        } else {
+            crate::mq::NamespaceRef { tenant: String::new(), namespace: database.to_string() }
+        }
+    } else {
+        crate::mq::NamespaceRef { tenant: String::new(), namespace: database.to_string() }
+    }
+}
+
+#[cfg(feature = "mq-admin")]
 fn message_queue_topic_tables(topics: Vec<crate::mq::TopicInfo>) -> Vec<db::TableInfo> {
     topics
         .into_iter()
@@ -2874,12 +2981,34 @@ async fn list_tables_once(
         let topics = crate::mq::service::mq_list_topics_core(
             state,
             connection_id,
-            crate::mq::NamespaceRef { tenant: database.to_string(), namespace: schema.to_string() },
+            parse_mq_namespace_ref(database, schema),
             crate::mq::ListTopicsOpts::default(),
         )
         .await?;
         return Ok(filter_table_infos(
             message_queue_topic_tables(topics),
+            filter,
+            limit,
+            offset,
+            object_types,
+            table_name_filter,
+        ));
+    }
+
+    if let Some(config) = db_config
+        .as_ref()
+        .filter(|config| matches!(config.db_type, DatabaseType::Etcd | DatabaseType::ZooKeeper))
+    {
+        let prefix = if config.db_type == DatabaseType::ZooKeeper { "/" } else { "" };
+        let response = crate::agent_kv::kv_list_prefix_core(state, connection_id, prefix, 500, None).await?;
+        let mut names: Vec<String> = response.keys.into_iter().map(|item| item.key).collect();
+        names.sort();
+        names.dedup();
+        if names.is_empty() {
+            names.push("/".to_string());
+        }
+        return Ok(filter_table_infos(
+            collection_names_to_tables(names, "KEY"),
             filter,
             limit,
             offset,
@@ -3336,13 +3465,73 @@ async fn list_tables_once(
         PoolKind::HBase(client) => db::hbase_driver::list_tables(client, database)
             .await
             .map(|tables| filter_table_infos(tables, filter, limit, offset, object_types, table_name_filter)),
-        PoolKind::VectorDb(client) => db::vector_driver::list_collections(client)
+        PoolKind::VectorDb(client) => db::vector_driver::list_collections_with_db(client, database)
             .await
             .map(|infos| collection_names_to_tables(infos.into_iter().map(|i| i.name).collect(), "COLLECTION"))
             .map(|tables| filter_table_infos(tables, filter, limit, offset, object_types, table_name_filter)),
         PoolKind::CloudflareD1(client) => db::cloudflare_d1_driver::list_tables(client, schema)
             .await
             .map(|tables| filter_table_infos(tables, filter, limit, offset, object_types, table_name_filter)),
+        PoolKind::Solr(client) => db::solr_driver::list_cores(client)
+            .await
+            .map(|names| collection_names_to_tables(names, "CORE"))
+            .map(|tables| filter_table_infos(tables, filter, limit, offset, object_types, table_name_filter)),
+        PoolKind::CouchDb(client) => db::couchdb_driver::list_databases(client)
+            .await
+            .map(|names| collection_names_to_tables(names, "DATABASE"))
+            .map(|tables| filter_table_infos(tables, filter, limit, offset, object_types, table_name_filter)),
+        PoolKind::DynamoDb(client) => db::dynamodb_driver::list_tables(client)
+            .await
+            .map(|names| collection_names_to_tables(names, "TABLE"))
+            .map(|tables| filter_table_infos(tables, filter, limit, offset, object_types, table_name_filter)),
+        PoolKind::Nacos => Ok(filter_table_infos(
+            collection_names_to_tables(vec!["configs".to_string(), "services".to_string()], "COLLECTION"),
+            filter,
+            limit,
+            offset,
+            object_types,
+            table_name_filter,
+        )),
+        PoolKind::Consul(_) => {
+            let tables = if database == "services" {
+                let services = crate::consul::consul_catalog_services_core(
+                    state,
+                    connection_id,
+                    crate::consul::ConsulReadOptions::default(),
+                )
+                .await?;
+                let names: Vec<String> = services.items.into_keys().collect();
+                collection_names_to_tables(names, "SERVICE")
+            } else {
+                let response = crate::consul::consul_list_prefix_core(state, connection_id, "", 500, None).await?;
+                let mut names: Vec<String> = response.keys.into_iter().map(|item| item.key).collect();
+                names.sort();
+                names.dedup();
+                if names.is_empty() {
+                    names.push("/".to_string());
+                }
+                collection_names_to_tables(names, "KEY")
+            };
+            Ok(filter_table_infos(tables, filter, limit, offset, object_types, table_name_filter))
+        }
+        #[cfg(feature = "mq-admin")]
+        PoolKind::Mqtt(client) => {
+            let topics = crate::mqtt::service::list_topics(client).await?;
+            let mut names: Vec<String> = topics.into_iter().map(|(topic, _)| topic).collect();
+            names.sort();
+            names.dedup();
+            if names.is_empty() {
+                names.push("#".to_string());
+            }
+            Ok(filter_table_infos(
+                collection_names_to_tables(names, "TOPIC"),
+                filter,
+                limit,
+                offset,
+                object_types,
+                table_name_filter,
+            ))
+        }
         _ => Ok(vec![]),
     }
 }
@@ -10321,6 +10510,19 @@ async fn get_columns_core_for_session_inner_with_pool(
             let pool_handle = state.pool_handle(&pool_key).await.ok_or("Pool not found")?;
             return mongodb_columns::get_columns_from_existing_pool(&pool_handle, database, table).await;
         }
+        if let Some(config) = db_config.as_ref().filter(|config| {
+            matches!(
+                config.db_type,
+                DatabaseType::MessageQueue
+                    | DatabaseType::Nacos
+                    | DatabaseType::Consul
+                    | DatabaseType::Mqtt
+                    | DatabaseType::Etcd
+                    | DatabaseType::ZooKeeper
+            )
+        }) {
+            return Ok(structured_metadata_columns(config.db_type));
+        }
 
         {
             let pool_handle = state.pool_handle(&pool_key).await;
@@ -10631,6 +10833,15 @@ async fn get_columns_core_for_session_inner_with_pool(
             PoolKind::HBase(client) => {
                 db::hbase_driver::get_columns(client, database, table).await.map(deduplicate_column_infos)
             }
+            PoolKind::Solr(client) => db::solr_driver::get_columns(client, table).await.map(deduplicate_column_infos),
+            PoolKind::DynamoDb(client) => {
+                let desc = db::dynamodb_driver::describe_table(client, table).await?;
+                Ok(deduplicate_column_infos(dynamodb_description_to_columns(&desc)))
+            }
+            PoolKind::VectorDb(client) => {
+                let detail = db::vector_driver::get_collection_detail(client, database, table).await?;
+                Ok(deduplicate_column_infos(vector_collection_detail_to_columns(&detail)))
+            }
             _ => Ok(vec![]),
         }
     };
@@ -10659,6 +10870,216 @@ pub async fn get_sqlserver_column_metadata_core(
         Err("SQL Server column metadata requires a native SQL Server connection".to_string())
     })
     .await
+}
+
+pub fn dynamodb_description_to_columns(desc: &db::dynamodb_driver::DynamoDbTableDescription) -> Vec<db::ColumnInfo> {
+    let mut columns = Vec::new();
+    let mut push_key = |name: &str, key_type: &str, label: &str| {
+        if name.trim().is_empty() || columns.iter().any(|existing: &db::ColumnInfo| existing.name == name) {
+            return;
+        }
+        columns.push(db::ColumnInfo {
+            name: name.to_string(),
+            data_type: key_type.to_string(),
+            is_nullable: false,
+            is_primary_key: true,
+            comment: Some(label.to_string()),
+            ..Default::default()
+        });
+    };
+    push_key(&desc.partition_key.name, &desc.partition_key.attribute_type, "Partition Key");
+    if let Some(sort_key) = &desc.sort_key {
+        push_key(&sort_key.name, &sort_key.attribute_type, "Sort Key");
+    }
+    for index in &desc.indexes {
+        if !index.partition_key.name.trim().is_empty()
+            && !columns.iter().any(|existing| existing.name == index.partition_key.name)
+        {
+            columns.push(db::ColumnInfo {
+                name: index.partition_key.name.clone(),
+                data_type: index.partition_key.attribute_type.clone(),
+                is_nullable: true,
+                is_primary_key: false,
+                comment: Some(format!("Index {} Key", index.name)),
+                ..Default::default()
+            });
+        }
+        if let Some(sort_key) = &index.sort_key {
+            if !sort_key.name.trim().is_empty() && !columns.iter().any(|existing| existing.name == sort_key.name) {
+                columns.push(db::ColumnInfo {
+                    name: sort_key.name.clone(),
+                    data_type: sort_key.attribute_type.clone(),
+                    is_nullable: true,
+                    is_primary_key: false,
+                    comment: Some(format!("Index {} Sort Key", index.name)),
+                    ..Default::default()
+                });
+            }
+        }
+        for attr in &index.non_key_attributes {
+            if !attr.trim().is_empty() && !columns.iter().any(|existing| existing.name == *attr) {
+                columns.push(db::ColumnInfo {
+                    name: attr.clone(),
+                    data_type: "ANY".to_string(),
+                    is_nullable: true,
+                    comment: Some(format!("Projected in {}", index.name)),
+                    ..Default::default()
+                });
+            }
+        }
+    }
+    columns
+}
+
+pub fn dynamodb_description_to_indexes(desc: &db::dynamodb_driver::DynamoDbTableDescription) -> Vec<db::IndexInfo> {
+    let mut indexes = Vec::new();
+    let mut pk_columns = vec![desc.partition_key.name.clone()];
+    if let Some(sort_key) = &desc.sort_key {
+        pk_columns.push(sort_key.name.clone());
+    }
+    indexes.push(db::IndexInfo {
+        owner: None,
+        name: "PRIMARY".to_string(),
+        columns: pk_columns,
+        is_unique: true,
+        is_primary: true,
+        filter: None,
+        index_type: Some("HASH_RANGE".to_string()),
+        included_columns: None,
+        comment: Some(format!("status={}, items={}", desc.status, desc.item_count)),
+        key_is_expression: Vec::new(),
+        key_directions: Vec::new(),
+        visibility: None,
+        key_metadata_complete: false,
+        column_opclasses: Vec::new(),
+        key_options: Vec::new(),
+        constraint_backed: false,
+    });
+    for index in &desc.indexes {
+        let mut columns = vec![index.partition_key.name.clone()];
+        if let Some(sort_key) = &index.sort_key {
+            columns.push(sort_key.name.clone());
+        }
+        indexes.push(db::IndexInfo {
+            owner: None,
+            name: index.name.clone(),
+            columns,
+            is_unique: false,
+            is_primary: false,
+            filter: None,
+            index_type: Some(format!("{} ({})", index.kind, index.projection_type)),
+            included_columns: (!index.non_key_attributes.is_empty()).then(|| index.non_key_attributes.clone()),
+            comment: None,
+            key_is_expression: Vec::new(),
+            key_directions: Vec::new(),
+            visibility: None,
+            key_metadata_complete: false,
+            column_opclasses: Vec::new(),
+            key_options: Vec::new(),
+            constraint_backed: false,
+        });
+    }
+    indexes
+}
+
+fn vector_collection_detail_to_columns(detail: &db::vector_driver::CollectionInfo) -> Vec<db::ColumnInfo> {
+    if let Some(schema) = &detail.milvus_schema {
+        if !schema.fields.is_empty() {
+            return schema
+                .fields
+                .iter()
+                .map(|field| {
+                    let data_type = match field.dimension {
+                        Some(dim) => format!("{}({dim})", field.data_type),
+                        None => field.data_type.clone(),
+                    };
+                    db::ColumnInfo {
+                        name: field.name.clone(),
+                        data_type,
+                        is_nullable: field.nullable,
+                        is_primary_key: field.primary_key,
+                        extra: field.auto_id.then(|| "AUTO_ID".to_string()),
+                        ..Default::default()
+                    }
+                })
+                .collect();
+        }
+    }
+    let vector_type = detail
+        .dimension
+        .map(|dim| format!("VECTOR({dim})"))
+        .unwrap_or_else(|| "VECTOR".to_string());
+    vec![
+        db::ColumnInfo {
+            name: "id".to_string(),
+            data_type: "STRING / INT64".to_string(),
+            is_nullable: false,
+            is_primary_key: true,
+            ..Default::default()
+        },
+        db::ColumnInfo {
+            name: "vector".to_string(),
+            data_type: vector_type,
+            is_nullable: false,
+            ..Default::default()
+        },
+        db::ColumnInfo {
+            name: "payload".to_string(),
+            data_type: "JSON".to_string(),
+            is_nullable: true,
+            ..Default::default()
+        },
+    ]
+}
+
+fn structured_metadata_columns(db_type: DatabaseType) -> Vec<db::ColumnInfo> {
+    let col = |name: &str, data_type: &str, pk: bool| db::ColumnInfo {
+        name: name.to_string(),
+        data_type: data_type.to_string(),
+        is_nullable: !pk,
+        is_primary_key: pk,
+        ..Default::default()
+    };
+    match db_type {
+        DatabaseType::MessageQueue => vec![
+            col("position", "UINT32", true),
+            col("message_id", "STRING", false),
+            col("key", "STRING", false),
+            col("publish_time", "TIMESTAMP", false),
+            col("payload", "TEXT / JSON", false),
+            col("properties", "MAP", false),
+        ],
+        DatabaseType::Nacos => vec![
+            col("data_id / service_name", "STRING", true),
+            col("group", "STRING", false),
+            col("namespace", "STRING", false),
+            col("type", "STRING", false),
+            col("content / metadata", "TEXT / JSON", false),
+        ],
+        DatabaseType::Consul => vec![
+            col("key / node", "STRING", true),
+            col("value / address", "TEXT", false),
+            col("flags / port", "UINT64", false),
+            col("modify_index / tags", "UINT64 / LIST", false),
+            col("session / datacenter", "STRING", false),
+        ],
+        DatabaseType::Mqtt => vec![
+            col("received_at_ms", "UINT64", false),
+            col("direction", "ENUM", false),
+            col("topic", "STRING", true),
+            col("qos", "UINT8", false),
+            col("retain", "BOOLEAN", false),
+            col("payload", "TEXT / BASE64", false),
+        ],
+        DatabaseType::Etcd | DatabaseType::ZooKeeper => vec![
+            col("key", "STRING", true),
+            col("value", "TEXT / BASE64", false),
+            col("encoding", "STRING", false),
+            col("version", "INT64", false),
+            col("mod_revision", "INT64", false),
+        ],
+        _ => Vec::new(),
+    }
 }
 
 fn deduplicate_column_infos(columns: Vec<db::ColumnInfo>) -> Vec<db::ColumnInfo> {
@@ -10899,6 +11320,13 @@ async fn list_indexes_core_for_session(
             PoolKind::Turso(client) => db::turso_driver::list_indexes(client, schema, table).await,
             PoolKind::MongoDb(client) => db::mongo_driver::list_indexes(client, database, table).await,
             PoolKind::CloudflareD1(client) => db::cloudflare_d1_driver::list_indexes(client, schema, table).await,
+            PoolKind::ClickHouse(client) => {
+                db::clickhouse_driver::list_indexes(client, clickhouse_metadata_database(database, schema), table).await
+            }
+            PoolKind::DynamoDb(client) => {
+                let desc = db::dynamodb_driver::describe_table(client, table).await?;
+                Ok(dynamodb_description_to_indexes(&desc))
+            }
             _ => Ok(vec![]),
         }
     })
@@ -20840,5 +21268,69 @@ mod goldendb_partitioning_tests {
         let parsed = goldendb_table_partitioning_from_query_result("app_db", &result);
         assert!(!parsed.is_partitioned);
         assert!(parsed.partitions.is_empty());
+    }
+
+    #[cfg(feature = "mq-admin")]
+    #[test]
+    fn parse_mq_namespace_ref_handles_default_slash_and_vhost() {
+        let default_ns = parse_mq_namespace_ref("default", "default");
+        assert_eq!(default_ns.tenant, "");
+        assert_eq!(default_ns.namespace, "");
+
+        let pulsar = parse_mq_namespace_ref("public/default", "public/default");
+        assert_eq!(pulsar.tenant, "public");
+        assert_eq!(pulsar.namespace, "default");
+
+        let vhost = parse_mq_namespace_ref("/", "/");
+        assert_eq!(vhost.tenant, "");
+        assert_eq!(vhost.namespace, "/");
+
+        let rabbit = parse_mq_namespace_ref("orders", "orders");
+        assert_eq!(rabbit.tenant, "");
+        assert_eq!(rabbit.namespace, "orders");
+    }
+
+    #[test]
+    fn dynamodb_description_maps_to_columns_and_indexes() {
+        let desc = db::dynamodb_driver::DynamoDbTableDescription {
+            name: "orders".to_string(),
+            status: "ACTIVE".to_string(),
+            item_count: 42,
+            size_bytes: 1024,
+            partition_key: db::dynamodb_driver::DynamoDbKeyInfo {
+                name: "pk".to_string(),
+                attribute_type: "S".to_string(),
+            },
+            sort_key: Some(db::dynamodb_driver::DynamoDbKeyInfo {
+                name: "sk".to_string(),
+                attribute_type: "N".to_string(),
+            }),
+            indexes: vec![db::dynamodb_driver::DynamoDbIndexInfo {
+                name: "gsi_status".to_string(),
+                kind: "GSI".to_string(),
+                partition_key: db::dynamodb_driver::DynamoDbKeyInfo {
+                    name: "status".to_string(),
+                    attribute_type: "S".to_string(),
+                },
+                sort_key: None,
+                projection_type: "INCLUDE".to_string(),
+                non_key_attributes: vec!["created_at".to_string()],
+            }],
+        };
+
+        let columns = dynamodb_description_to_columns(&desc);
+        assert_eq!(columns.len(), 4);
+        assert!(columns[0].is_primary_key);
+        assert_eq!(columns[0].name, "pk");
+        assert_eq!(columns[1].name, "sk");
+        assert_eq!(columns[2].name, "status");
+        assert_eq!(columns[3].name, "created_at");
+
+        let indexes = dynamodb_description_to_indexes(&desc);
+        assert_eq!(indexes.len(), 2);
+        assert!(indexes[0].is_primary);
+        assert_eq!(indexes[0].columns, vec!["pk", "sk"]);
+        assert_eq!(indexes[1].name, "gsi_status");
+        assert_eq!(indexes[1].included_columns, Some(vec!["created_at".to_string()]));
     }
 }

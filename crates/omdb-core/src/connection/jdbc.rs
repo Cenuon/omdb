@@ -280,10 +280,12 @@ pub async fn install_prestosql_jdbc_driver(plugins_root: &Path) -> Result<Vec<Jd
     std::fs::create_dir_all(&temp_dir).map_err(|err| err.to_string())?;
     let temp_file = temp_dir.join("presto-jdbc-350.jar.tmp");
 
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(300))
-        .build()
-        .map_err(|err| err.to_string())?;
+    let client = omdb_platform::download::with_system_proxy(
+        reqwest::Client::builder().timeout(std::time::Duration::from_secs(300)),
+    )
+    .map_err(|err| err.to_string())?
+    .build()
+    .map_err(|err| err.to_string())?;
     let mut resp = client
         .get(PRESTOSQL_JDBC_DRIVER_URL)
         .header(reqwest::header::USER_AGENT, "omdb-prestosql-driver-installer")
@@ -581,10 +583,12 @@ async fn latest_jdbc_plugin() -> Option<JdbcPluginLatest> {
 }
 
 async fn download_jdbc_plugin_zip_with_progress(progress: &impl Fn(AgentProgressEvent)) -> Result<Vec<u8>, String> {
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(60))
-        .build()
-        .map_err(|err| err.to_string())?;
+    let client = omdb_platform::download::with_system_proxy(
+        reqwest::Client::builder().timeout(std::time::Duration::from_secs(60)),
+    )
+    .map_err(|err| err.to_string())?
+    .build()
+    .map_err(|err| err.to_string())?;
 
     let mut resp =
         crate::race_download(&client, JDBC_PLUGIN_DOWNLOAD_URL, JDBC_PLUGIN_R2_PATH, "omdb-jdbc-plugin-installer")

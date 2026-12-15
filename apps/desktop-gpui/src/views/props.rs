@@ -61,6 +61,41 @@ impl Omdb {
                 .child(text)
         };
 
+        let active_connection = self
+            .active
+            .and_then(|index| self.tabs.get(index))
+            .and_then(|tab| {
+                self.connections
+                    .iter()
+                    .find(|connection| connection.id == tab.connection_id)
+            });
+        let capabilities = active_connection
+            .map(Connection::props_capabilities)
+            .unwrap_or(PropsCapabilities::RELATIONAL);
+        let render_error = |id: &'static str, error: String| {
+            v_flex()
+                .flex_1()
+                .items_center()
+                .justify_center()
+                .gap_2()
+                .p_3()
+                .text_xs()
+                .text_color(colors.danger)
+                .child(error)
+                .child(
+                    Button::new(id)
+                        .outline()
+                        .with_size(ui::tokens::CONTROL_SIZE)
+                        .label(tr("重试"))
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.props_target = None;
+                            this.props_error = None;
+                            this.load_props_for_inspector(window, cx);
+                        })),
+                )
+                .into_any_element()
+        };
+
         let content = if self.props_loading {
             v_flex()
                 .flex_1()
@@ -77,66 +112,61 @@ impl Omdb {
                 .child(tr("正在读取表结构…"))
                 .into_any_element()
         } else if let Some(error) = &self.props_error {
-            v_flex()
-                .flex_1()
-                .items_center()
-                .justify_center()
-                .gap_2()
-                .p_3()
-                .text_xs()
-                .text_color(colors.danger)
-                .child(error.clone())
-                .child(
-                    Button::new("props-retry")
-                        .outline()
-                        .with_size(ui::tokens::CONTROL_SIZE)
-                        .label(tr("重试"))
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.props_target = None;
-                            this.props_error = None;
-                            this.load_props_for_inspector(window, cx);
-                        })),
-                )
-                .into_any_element()
+            render_error("props-retry", error.clone())
         } else {
             match self.props_tab {
-                PropsTab::Ddl => match &self.props_editor {
-                    // The library's code editor, read-only. Wrapping is off, so
-                    // the gutter, the rows and the text share one scroll; the
-                    // pane keeps the gutter off its own edge.
-                    Some(editor) => v_flex()
-                        .flex_1()
-                        .w_full()
-                        .min_w_0()
-                        .min_h_0()
-                        .px_1()
-                        .pb_1()
-                        // The text column gets the panel's whole width, not the
-                        // width of its longest line: anything narrower leaves a
-                        // strip of nothing down the right-hand side.
-                        .child(
-                            div()
+                PropsTab::Ddl => {
+                    if let Some(error) = &self.props.ddl_error {
+                        render_error("props-ddl-retry", error.clone())
+                    } else {
+                        match &self.props_editor {
+                            // The library's code editor, read-only. Wrapping is off, so
+                            // the gutter, the rows and the text share one scroll; the
+                            // pane keeps the gutter off its own edge.
+                            Some(editor) => v_flex()
+                                .flex_1()
                                 .w_full()
-                                .h_full()
                                 .min_w_0()
-                                .overflow_hidden()
+                                .min_h_0()
+                                .px_1()
+                                .pb_1()
+                                // The text column gets the panel's whole width, not the
+                                // width of its longest line: anything narrower leaves a
+                                // strip of nothing down the right-hand side.
                                 .child(
-                                    Editor::new(editor)
-                                        .appearance(false)
-                                        .bordered(false)
-                                        .readonly(true)
-                                        .h(gpui_kit::relative(1.))
-                                        .font_family(fonts.query_family.clone())
-                                        .text_size(px(fonts.query_text_size()))
-                                        .line_height(px(fonts.query_line_height()))
-                                        .aria_label(tr("表 DDL")),
-                                ),
-                        )
-                        .into_any_element(),
-                    None => empty(tr("暂无 DDL")).into_any_element(),
-                },
+                                    div()
+                                        .w_full()
+                                        .h_full()
+                                        .min_w_0()
+                                        .overflow_hidden()
+                                        .child(
+                                            Editor::new(editor)
+                                                .appearance(false)
+                                                .bordered(false)
+                                                .readonly(true)
+                                                .h(gpui_kit::relative(1.))
+                                                .font_family(fonts.query_family.clone())
+                                                .text_size(px(fonts.query_text_size()))
+                                                .line_height(px(fonts.query_line_height()))
+                                                .aria_label(capabilities.tab_label(PropsTab::Ddl)),
+                                        ),
+                                )
+                                .into_any_element(),
+                            None => empty(
+                                if capabilities.definition_label == PropsDefinitionLabel::Ddl {
+                                    tr("暂无 DDL")
+                                } else {
+                                    tr("暂无内容")
+                                },
+                            )
+                            .into_any_element(),
+                        }
+                    }
+                }
                 PropsTab::Fields => {
-                    if self.props.columns.is_empty() {
+                    if let Some(error) = &self.props.columns_error {
+                        render_error("props-fields-retry", error.clone())
+                    } else if self.props.columns.is_empty() {
                         empty(tr("暂无字段")).into_any_element()
                     } else {
                         v_flex()
@@ -218,7 +248,9 @@ impl Omdb {
                     }
                 }
                 PropsTab::Indexes => {
-                    if self.props.indexes.is_empty() {
+                    if let Some(error) = &self.props.indexes_error {
+                        render_error("props-indexes-retry", error.clone())
+                    } else if self.props.indexes.is_empty() {
                         empty(tr("暂无索引")).into_any_element()
                     } else {
                         v_flex()
@@ -305,7 +337,9 @@ impl Omdb {
                     }
                 }
                 PropsTab::ForeignKeys => {
-                    if self.props.foreign_keys.is_empty() {
+                    if let Some(error) = &self.props.foreign_keys_error {
+                        render_error("props-fk-retry", error.clone())
+                    } else if self.props.foreign_keys.is_empty() {
                         empty(tr("暂无外键")).into_any_element()
                     } else {
                         v_flex()
@@ -373,7 +407,9 @@ impl Omdb {
                     }
                 }
                 PropsTab::Triggers => {
-                    if self.props.triggers.is_empty() {
+                    if let Some(error) = &self.props.triggers_error {
+                        render_error("props-triggers-retry", error.clone())
+                    } else if self.props.triggers.is_empty() {
                         empty(tr("暂无触发器")).into_any_element()
                     } else {
                         v_flex()

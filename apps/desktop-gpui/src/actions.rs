@@ -864,6 +864,7 @@ impl Omdb {
             original,
             busy: None,
             result: None,
+            driver_install_error: None,
         });
         self.open_connection_window(window.window_handle().window_id(), cx);
         cx.notify();
@@ -1159,6 +1160,7 @@ impl Omdb {
             original,
             busy: None,
             result: None,
+            driver_install_error: None,
         });
         self.open_connection_form_dialog(window, cx);
         cx.notify();
@@ -1583,6 +1585,7 @@ impl Omdb {
             dialog.step = ConnectionDialogStep::Pick;
             dialog.result = None;
             dialog.busy = None;
+            dialog.driver_install_error = None;
             dialog.fields.clear();
             dialog.ssl = false;
             dialog.save_password = true;
@@ -1631,6 +1634,7 @@ impl Omdb {
         dialog.category = category;
         dialog.step = ConnectionDialogStep::Pick;
         dialog.result = None;
+        dialog.driver_install_error = None;
         dialog
             .search
             .update(cx, |state, cx| state.set_value("", window, cx));
@@ -1652,6 +1656,7 @@ impl Omdb {
         }
         dialog.selected = selected;
         dialog.result = None;
+        dialog.driver_install_error = None;
         cx.notify();
     }
 
@@ -1661,6 +1666,7 @@ impl Omdb {
         };
         dialog.step = ConnectionDialogStep::Form;
         dialog.result = None;
+        dialog.driver_install_error = None;
         dialog.form_tab = ConnectionFormTab::Basic;
         let type_changed = dialog.original.type_key != dialog.selected.key;
         if type_changed {
@@ -1751,6 +1757,7 @@ impl Omdb {
         };
         dialog.step = ConnectionDialogStep::Pick;
         dialog.result = None;
+        dialog.driver_install_error = None;
         dialog
             .search
             .update(cx, |state, cx| state.focus(window, cx));
@@ -2954,6 +2961,7 @@ impl Omdb {
         if let Some(dialog) = self.connection_dialog.as_mut() {
             dialog.busy = Some(ConnectionDialogBusy::Test);
             dialog.result = None;
+            dialog.driver_install_error = None;
         }
         cx.notify();
         let task = cx
@@ -2975,6 +2983,55 @@ impl Omdb {
                         ),
                         Err(message) => (false, message),
                     });
+                    dialog.driver_install_error = None;
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Installs the managed driver named by the failed test result, so a
+    /// missing driver does not require a detour through the Driver Manager.
+    pub(crate) fn install_missing_driver(&mut self, cx: &mut Context<Self>) {
+        let driver_key = {
+            let Some(dialog) = self.connection_dialog.as_ref() else {
+                return;
+            };
+            if dialog.busy.is_some() {
+                return;
+            }
+            let Some((false, message)) = dialog.result.as_ref() else {
+                return;
+            };
+            let Some(driver_key) = connection_form::missing_driver_key(message) else {
+                return;
+            };
+            driver_key
+        };
+        if let Some(dialog) = self.connection_dialog.as_mut() {
+            dialog.busy = Some(ConnectionDialogBusy::InstallDriver);
+            dialog.driver_install_error = None;
+        }
+        cx.notify();
+        let task = cx
+            .background_executor()
+            .spawn(async move { crate::backend::install_agent_driver(driver_key) });
+        cx.spawn(async move |weak, cx| {
+            let result = task.await;
+            let _ = weak.update(cx, |this, cx| {
+                if let Some(dialog) = this.connection_dialog.as_mut() {
+                    dialog.busy = None;
+                    match result {
+                        Ok(()) => {
+                            dialog.driver_install_error = None;
+                            dialog.result =
+                                Some((true, tr("驱动已安装，请重新测试连接").to_string()));
+                        }
+                        Err(error) => {
+                            dialog.driver_install_error = Some(error);
+                        }
+                    }
                 }
                 cx.notify();
             });
@@ -3004,6 +3061,7 @@ impl Omdb {
         if let Some(dialog) = self.connection_dialog.as_mut() {
             dialog.busy = Some(ConnectionDialogBusy::Save);
             dialog.result = None;
+            dialog.driver_install_error = None;
         }
         cx.notify();
         let config_id = config["id"].as_str().unwrap_or_default().to_string();
@@ -3059,25 +3117,44 @@ impl Omdb {
         else {
             return;
         };
-        let default_schema = connection.default_schema.clone();
+        let fetch_connection = connection.clone();
         let fetch_id = connection_id.to_string();
         let fetch_database = database.to_string();
         let size_id = fetch_id.clone();
         let size_db = fetch_database.clone();
         let apply_key = key.clone();
+        let schema_key = key.clone();
         let task = crate::api::spawn(cx, move || {
-            let schema = default_schema
+            let schemas = if fetch_connection
+                .default_schema
+                .as_deref()
+                .is_some_and(|value| !value.trim().is_empty())
+            {
+                None
+            } else {
+                fetch_schemas(&fetch_id, &fetch_database)
+                    .ok()
+                    .map(|list| order_schemas_with_preferred(&fetch_connection, list))
+            };
+            let schema = schemas
+                .as_deref()
+                .and_then(|list| pick_preferred_schema(&fetch_connection, list))
                 .or_else(|| {
-                    fetch_schemas(&fetch_id, &fetch_database)
-                        .ok()
-                        .and_then(|list| list.into_iter().next())
+                    fetch_connection
+                        .default_schema
+                        .clone()
+                        .filter(|value| !value.trim().is_empty())
                 })
                 .unwrap_or_else(|| fetch_database.clone());
-            fetch_tables(&fetch_id, &fetch_database, &schema).map(|tables| (schema, tables))
+            fetch_tables(&fetch_id, &fetch_database, &schema)
+                .map(|tables| (schemas, tables))
         });
         crate::api::after(cx, task, move |this, cx, result| {
             match result {
-                Ok((_schema, list)) => {
+                Ok((schemas, list)) => {
+                    if let Some(ordered_schemas) = schemas {
+                        this.schemas.insert(schema_key, ordered_schemas);
+                    }
                     this.database_has_tables
                         .insert(apply_key.clone(), !list.is_empty());
                     this.tables.insert(apply_key, list);
@@ -3436,10 +3513,7 @@ impl Omdb {
         else {
             return;
         };
-        let schema = connection
-            .default_schema
-            .clone()
-            .unwrap_or_else(|| database.to_string());
+        let schema = self.database_schema(&connection, database);
         let key = format!("{connection_id}|{database}|{table}");
         // Record the surface that is leaving the screen before the active
         // index moves to the table being opened.
@@ -3538,7 +3612,7 @@ impl Omdb {
             .iter()
             .find(|tab| tab.key == key)
             .map(|tab| tab.schema.clone())
-            .unwrap_or_else(|| database.to_string());
+            .unwrap_or_else(|| self.database_schema(connection, database));
         self.database_objects.insert(
             key.to_string(),
             DatabaseObjects {
@@ -3842,9 +3916,16 @@ impl Omdb {
             let apply_id = connection_id.to_string();
             let apply_database = database.to_string();
             let task = crate::api::spawn(cx, move || {
-                let schemas = fetch_schemas(&fetch_id, &fetch_database).ok();
-                let tables = fetch_tables(&fetch_id, &fetch_database, &schema);
-                let objects = fetch_database_objects(&fetch_connection, &fetch_database, &schema);
+                let schemas = fetch_schemas(&fetch_id, &fetch_database)
+                    .ok()
+                    .map(|list| order_schemas_with_preferred(&fetch_connection, list));
+                let active_schema = schemas
+                    .as_deref()
+                    .and_then(|list| pick_preferred_schema(&fetch_connection, list))
+                    .unwrap_or(schema);
+                let tables = fetch_tables(&fetch_id, &fetch_database, &active_schema);
+                let objects =
+                    fetch_database_objects(&fetch_connection, &fetch_database, &active_schema);
                 (schemas, tables, objects)
             });
             crate::api::after(cx, task, move |this, cx, (schemas, tables, objects)| {
@@ -4360,20 +4441,25 @@ impl Omdb {
         let task_id = execution_id.clone();
         let started = std::time::Instant::now();
         let task = cx.background_executor().spawn(async move {
+            let table_meta =
+                fetch_columns(&tab.connection_id, &tab.database, &tab.schema, &tab.table)
+                    .unwrap_or_default();
+            let columns = table_meta
+                .iter()
+                .map(|column| column.name.clone())
+                .collect::<Vec<_>>();
             let data = fetch_rows(
                 &connection,
                 &tab.database,
                 &tab.schema,
                 &tab.table,
+                &columns,
                 &where_clause,
                 &order_clause,
                 row_offset,
                 page_size,
                 Some(&task_id),
             )?;
-            let table_meta =
-                fetch_columns(&tab.connection_id, &tab.database, &tab.schema, &tab.table)
-                    .unwrap_or_default();
             Ok::<(TableData, Vec<ColumnMeta>), String>((data, table_meta))
         });
         cx.spawn_in(window, async move |weak, cx| {
@@ -4403,6 +4489,9 @@ impl Omdb {
                             .collect();
                         this.column_meta = meta.clone();
                         let widths = Rc::new(RefCell::new(HashMap::new()));
+                        let editable = grid_connection
+                            .as_ref()
+                            .is_some_and(Connection::supports_inline_table_edit);
                         let delegate = GridDelegate {
                             columns: data.columns.clone(),
                             rows: data.rows.clone(),
@@ -4425,7 +4514,7 @@ impl Omdb {
                             new_rows: HashSet::new(),
                             deleted_rows: HashSet::new(),
                             weak: Some(cx.entity().downgrade()),
-                            editable: true,
+                            editable,
                             sort_keys: previous_sort,
                             fit_widths: RefCell::new(HashMap::new()),
                         };
@@ -4533,6 +4622,15 @@ impl Omdb {
         let Some(tab) = self.active.and_then(|index| self.tabs.get(index)).cloned() else {
             return;
         };
+        let capabilities = self
+            .connections
+            .iter()
+            .find(|connection| connection.id == tab.connection_id)
+            .map(Connection::props_capabilities)
+            .unwrap_or(PropsCapabilities::RELATIONAL);
+        if !capabilities.tabs().contains(&self.props_tab) {
+            self.props_tab = capabilities.default_tab();
+        }
         if tab.kind != TabKind::Table
             || (self.props_target.as_deref() == Some(tab.key.as_str()) && !self.props_loading)
         {
@@ -4551,7 +4649,9 @@ impl Omdb {
         let table = tab.table.clone();
         let task = cx
             .background_executor()
-            .spawn(async move { fetch_table_props(&connection_id, &database, &schema, &table) });
+            .spawn(async move {
+                fetch_table_props(&connection_id, &database, &schema, &table, capabilities)
+            });
         cx.spawn_in(window, async move |weak, cx| {
             let result = task.await;
             let _ = weak.update_in(cx, |this, window, cx| {
@@ -4561,14 +4661,14 @@ impl Omdb {
                 this.props_loading = false;
                 match result {
                     Ok(props) => {
-                        this.props_editor = Some(ui::sql_editor::new_state(
-                            props.ddl.clone(),
-                            "",
-                            None,
-                            false,
-                            window,
-                            cx,
-                        ));
+                        this.props_editor = (!props.ddl.trim().is_empty()).then(|| {
+                            ui::sql_editor::new_definition_state(
+                                props.ddl.clone(),
+                                capabilities.definition_is_json,
+                                window,
+                                cx,
+                            )
+                        });
                         this.props = props;
                         this.props_error = None;
                     }
@@ -4591,7 +4691,13 @@ impl Omdb {
             return;
         }
         self.props_open = true;
-        self.props_tab = PropsTab::Ddl;
+        let capabilities = self
+            .connections
+            .iter()
+            .find(|connection| connection.id == tab.connection_id)
+            .map(Connection::props_capabilities)
+            .unwrap_or(PropsCapabilities::RELATIONAL);
+        self.props_tab = capabilities.default_tab();
         self.props_loading = true;
         self.props_error = None;
         self.props = TableProps::default();
@@ -4605,7 +4711,9 @@ impl Omdb {
         let table = tab.table.clone();
         let task = cx
             .background_executor()
-            .spawn(async move { fetch_table_props(&connection_id, &database, &schema, &table) });
+            .spawn(async move {
+                fetch_table_props(&connection_id, &database, &schema, &table, capabilities)
+            });
         cx.spawn_in(window, async move |weak, cx| {
             let result = task.await;
             let _ = weak.update_in(cx, |this, window, cx| {
@@ -4615,14 +4723,14 @@ impl Omdb {
                 this.props_loading = false;
                 match result {
                     Ok(props) => {
-                        this.props_editor = Some(ui::sql_editor::new_state(
-                            props.ddl.clone(),
-                            "",
-                            None,
-                            false,
-                            window,
-                            cx,
-                        ));
+                        this.props_editor = (!props.ddl.trim().is_empty()).then(|| {
+                            ui::sql_editor::new_definition_state(
+                                props.ddl.clone(),
+                                capabilities.definition_is_json,
+                                window,
+                                cx,
+                            )
+                        });
                         this.props = props;
                         this.props_error = None;
                     }
@@ -6094,6 +6202,11 @@ impl Omdb {
             .iter()
             .map(|meta| meta.data_type.clone())
             .collect::<Vec<_>>();
+        let table_columns = self
+            .column_meta
+            .iter()
+            .map(|meta| meta.name.clone())
+            .collect::<Vec<_>>();
         let where_clause = self.table_where.read(cx).value().trim().to_string();
         let order_clause = self.table_order.read(cx).value().trim().to_string();
         let page = self.table_page;
@@ -6130,6 +6243,7 @@ impl Omdb {
                         &tab.database,
                         &tab.schema,
                         &table,
+                        &table_columns,
                         &where_clause,
                         &order_clause,
                     )?

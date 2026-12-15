@@ -1041,7 +1041,7 @@ impl Omdb {
                 .connections
                 .iter()
                 .find(|connection| &connection.id == connection_id)
-                .filter(|connection| !connection.db_type.eq_ignore_ascii_case("redis"))
+                .filter(|connection| !connection.skip_empty_database_probe())
                 .cloned()
             else {
                 continue;
@@ -1059,15 +1059,11 @@ impl Omdb {
             for (connection, databases) in targets {
                 for database in databases {
                     let key = format!("{}|{}", connection.id, database);
-                    let schema = connection
-                        .default_schema
-                        .clone()
-                        .or_else(|| {
-                            fetch_schemas(&connection.id, &database)
-                                .ok()
-                                .and_then(|schemas| schemas.into_iter().next())
-                        })
-                        .unwrap_or_else(|| database.clone());
+                    let schema = pick_preferred_schema(
+                        &connection,
+                        &fetch_schemas(&connection.id, &database).unwrap_or_default(),
+                    )
+                    .unwrap_or_else(|| database.clone());
                     let has_tables = fetch_tables(&connection.id, &database, &schema)
                         .map(|tables| !tables.is_empty())
                         .unwrap_or(true);

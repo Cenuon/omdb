@@ -12,8 +12,8 @@ use std::sync::{Arc, OnceLock};
 
 use serde_json::{json, Value};
 
-use omdb_core::connection::AppState;
-use omdb_core::models::connection::{ConnectionConfig, ConnectionResponse};
+use omdb_core::connection::{AppState, PoolKind};
+use omdb_core::models::connection::{ConnectionConfig, ConnectionResponse, DatabaseType};
 use omdb_core::persistence::secret_codec::SecretKeyPolicy;
 use omdb_core::query::{execute_sql_statement_with_options_typed, QueryExecutionOptions};
 use omdb_core::query_cancel::RunningTaskMetadata;
@@ -443,6 +443,9 @@ async fn route_get(
                     .collect();
                 Ok(Value::Array(rows))
             } else {
+                if state.pool_handle(connection_id).await.is_none() {
+                    state.get_or_create_pool(connection_id, None).await?;
+                }
                 let result = omdb_core::schema::list_databases_core(&state, connection_id)
                     .await
                     .map_err(|error| error.to_string())?;
@@ -557,6 +560,7 @@ async fn route_get(
             .map_err(|error| error.to_string())?;
             json_value(result)
         }
+        "/api/schema/object-definition" => fetch_object_definition(&state, params).await,
         "/api/layout/sidebar" => {
             let layout = state.storage.load_sidebar_layout().await?;
             Ok(layout.unwrap_or(Value::Null))
@@ -605,6 +609,7 @@ async fn route_post(state: Arc<AppState>, path: &str, payload: &Value) -> Result
             Ok(Value::Null)
         }
         "/api/query/execute" => execute_query(&state, payload).await,
+        "/api/table/data" => fetch_table_data(&state, payload).await,
         "/api/query/cancel" => {
             let execution_id = string_field(payload, "executionId")?;
             let cancelled = state.running_queries.cancel(execution_id);
@@ -813,7 +818,10 @@ async fn draft_databases(state: &Arc<AppState>, payload: &Value) -> Result<Value
     probe.id = temp_id.clone();
     state.configs.write().await.insert(temp_id.clone(), probe);
 
-    let result = omdb_core::schema::list_databases_core(state, &temp_id).await;
+    let result = match state.get_or_create_pool(&temp_id, None).await {
+        Ok(_) => omdb_core::schema::list_databases_core(state, &temp_id).await,
+        Err(error) => Err(error),
+    };
     let _ = state.remove_connection_pools(&temp_id).await;
     state.configs.write().await.remove(&temp_id);
     state.session_credentials.clear_connection(&temp_id);
@@ -934,6 +942,774 @@ fn json_value<T: serde::Serialize>(value: T) -> Result<Value, String> {
     serde_json::to_value(value).map_err(|error| error.to_string())
 }
 
+fn non_empty_str(value: Option<&str>) -> Option<&str> {
+    value.map(str::trim).filter(|text| !text.is_empty())
+}
+
+fn format_document_cell(value: Option<&Value>) -> Value {
+    match value {
+        None | Some(Value::Null) => Value::Null,
+        Some(Value::Bool(flag)) => Value::Bool(*flag),
+        Some(Value::Number(num)) => Value::Number(num.clone()),
+        Some(Value::String(text)) => Value::String(text.clone()),
+        Some(other) => Value::String(serde_json::to_string(other).unwrap_or_else(|_| other.to_string())),
+    }
+}
+
+pub(crate) fn flatten_documents_to_table(
+    documents: &[Value],
+    fallback_columns: &[String],
+    limit: usize,
+) -> Value {
+    let has_more = documents.len() > limit;
+    let slice = &documents[..documents.len().min(limit)];
+    let priority = ["_id", "id", "_index", "_score", "key", "name"];
+    let mut keys: Vec<String> = Vec::new();
+    let mut extra_keys: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    let mut has_non_object = false;
+
+    for doc in slice {
+        if let Some(map) = doc.as_object() {
+            for key in map.keys() {
+                if !priority.contains(&key.as_str()) {
+                    extra_keys.insert(key.clone());
+                }
+            }
+        } else {
+            has_non_object = true;
+        }
+    }
+
+    for p in priority {
+        if slice
+            .iter()
+            .any(|doc| doc.as_object().is_some_and(|map| map.contains_key(p)))
+        {
+            keys.push(p.to_string());
+        }
+    }
+    keys.extend(extra_keys);
+
+    if keys.is_empty() {
+        if has_non_object {
+            keys.push("value".to_string());
+        } else if !fallback_columns.is_empty() {
+            keys.extend(fallback_columns.iter().cloned());
+        } else {
+            keys.push("document".to_string());
+        }
+    }
+
+    let rows: Vec<Vec<Value>> = slice
+        .iter()
+        .map(|doc| match doc.as_object() {
+            Some(map) => keys
+                .iter()
+                .map(|key| format_document_cell(map.get(key)))
+                .collect(),
+            None => vec![format_document_cell(Some(doc))],
+        })
+        .collect();
+    let column_types = vec!["TEXT".to_string(); keys.len()];
+    json!({
+        "columns": keys,
+        "column_types": column_types,
+        "rows": rows,
+        "has_more": has_more,
+    })
+}
+
+pub(crate) fn flatten_hbase_scan_to_table(
+    scan: omdb_core::db::hbase_driver::HBaseScanResult,
+    limit: usize,
+) -> Value {
+    let has_more = scan.truncated || scan.rows.len() > limit;
+    let slice = &scan.rows[..scan.rows.len().min(limit)];
+    let mut qualifiers: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    for row in slice {
+        for cell in &row.cells {
+            qualifiers.insert(cell.column.clone());
+        }
+    }
+    let mut columns = vec!["row_key".to_string()];
+    columns.extend(qualifiers.iter().cloned());
+
+    let rows: Vec<Vec<Value>> = slice
+        .iter()
+        .map(|row| {
+            let mut values = Vec::with_capacity(columns.len());
+            values.push(Value::String(row.row_key.clone()));
+            for qualifier in &qualifiers {
+                let cell_value = row
+                    .cells
+                    .iter()
+                    .find(|cell| &cell.column == qualifier)
+                    .map(|cell| Value::String(cell.value.clone()))
+                    .unwrap_or(Value::Null);
+                values.push(cell_value);
+            }
+            values
+        })
+        .collect();
+    let column_types = vec!["TEXT".to_string(); columns.len()];
+    json!({
+        "columns": columns,
+        "column_types": column_types,
+        "rows": rows,
+        "has_more": has_more,
+    })
+}
+
+async fn fetch_table_data(state: &Arc<AppState>, payload: &Value) -> Result<Value, String> {
+    let connection_id = string_field(payload, "connectionId")?;
+    let database = payload
+        .get("database")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let schema = payload
+        .get("schema")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let table = string_field(payload, "table")?;
+    let where_clause = non_empty_str(payload.get("whereClause").and_then(Value::as_str));
+    let order_clause = non_empty_str(payload.get("orderClause").and_then(Value::as_str));
+    let offset = payload.get("offset").and_then(Value::as_u64).unwrap_or(0);
+    let limit = payload
+        .get("limit")
+        .and_then(Value::as_u64)
+        .map(|value| value as usize)
+        .unwrap_or(100)
+        .clamp(1, 10_000);
+
+    let db_type = {
+        let configs = state.configs.read().await;
+        configs
+            .get(connection_id)
+            .map(|config| config.db_type)
+            .ok_or_else(|| "Connection not found".to_string())?
+    };
+
+    match db_type {
+        DatabaseType::MongoDb
+        | DatabaseType::DynamoDb
+        | DatabaseType::Elasticsearch
+        | DatabaseType::Easysearch
+        | DatabaseType::Solr
+        | DatabaseType::CouchDb
+        | DatabaseType::Meilisearch
+        | DatabaseType::Qdrant
+        | DatabaseType::Milvus
+        | DatabaseType::Weaviate
+        | DatabaseType::ChromaDb => {
+            let result = omdb_core::query::document_ops::find_documents_core_with_total(
+                state,
+                connection_id,
+                database,
+                table,
+                offset,
+                (limit + 1) as i64,
+                where_clause,
+                None,
+                order_clause,
+                None,
+                None,
+                false,
+                false,
+            )
+            .await?;
+            let fallback_columns = if result.documents.is_empty() {
+                omdb_core::schema::get_columns_core(state, connection_id, database, schema, table)
+                    .await
+                    .map(|cols| cols.into_iter().map(|col| col.name).collect::<Vec<_>>())
+                    .unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+            Ok(flatten_documents_to_table(
+                &result.documents,
+                &fallback_columns,
+                limit,
+            ))
+        }
+        DatabaseType::Hbase => {
+            let scan = omdb_core::query::hbase_ops::scan_rows_core(
+                state,
+                connection_id,
+                database,
+                table,
+                where_clause,
+                limit + 1,
+            )
+            .await?;
+            Ok(flatten_hbase_scan_to_table(scan, limit))
+        }
+        DatabaseType::MessageQueue => {
+            let namespace = omdb_core::schema::parse_mq_namespace_ref(database, schema);
+            let topic = omdb_core::mq::TopicRef {
+                tenant: namespace.tenant,
+                namespace: namespace.namespace,
+                topic: table.to_string(),
+                ..Default::default()
+            };
+            let sub = omdb_core::mq::service::mq_list_subscriptions_core(
+                state,
+                connection_id,
+                topic.clone(),
+            )
+            .await
+            .ok()
+            .and_then(|subs| subs.into_iter().next())
+            .map(|item| item.name)
+            .unwrap_or_default();
+            let result = omdb_core::mq::service::mq_peek_messages_core(
+                state,
+                connection_id,
+                topic,
+                sub,
+                (limit + 1).min(100) as u32,
+                None,
+            )
+            .await?;
+            let has_more = result.incomplete || result.messages.len() > limit;
+            let rows: Vec<Vec<Value>> = result
+                .messages
+                .into_iter()
+                .take(limit)
+                .map(|msg| {
+                    let payload_val = msg
+                        .payload_text
+                        .unwrap_or(msg.payload_base64);
+                    let props = if msg.properties.is_empty() {
+                        Value::Null
+                    } else {
+                        Value::String(
+                            serde_json::to_string(&msg.properties).unwrap_or_default(),
+                        )
+                    };
+                    vec![
+                        json!(msg.position),
+                        msg.message_id.map(Value::String).unwrap_or(Value::Null),
+                        msg.key.map(Value::String).unwrap_or(Value::Null),
+                        msg.publish_time.map(Value::String).unwrap_or(Value::Null),
+                        Value::String(payload_val),
+                        props,
+                    ]
+                })
+                .collect();
+            Ok(json!({
+                "columns": ["position", "message_id", "key", "publish_time", "payload", "properties"],
+                "column_types": ["UINT32", "STRING", "STRING", "TIMESTAMP", "TEXT", "MAP"],
+                "rows": rows,
+                "has_more": has_more,
+            }))
+        }
+        DatabaseType::Nacos => {
+            let ns = if database == "public" { "" } else { database };
+            let page_no = u32::try_from(offset / (limit.max(1) as u64) + 1).unwrap_or(1);
+            let page_size = u32::try_from(limit.clamp(1, 200)).unwrap_or(100);
+            if table == "services" {
+                let list = omdb_core::nacos::service::nacos_list_services_core(
+                    state,
+                    connection_id,
+                    omdb_core::nacos::NacosServiceQuery {
+                        namespace: (!ns.is_empty()).then(|| ns.to_string()),
+                        group_name: None,
+                        service_name: where_clause.map(str::to_string),
+                        page_no: Some(page_no),
+                        page_size: Some(page_size),
+                    },
+                )
+                .await?;
+                let has_more = (offset + list.items.len() as u64) < list.total_count;
+                let rows: Vec<Vec<Value>> = list
+                    .items
+                    .into_iter()
+                    .map(|item| {
+                        vec![
+                            Value::String(item.service_name),
+                            item.group_name.map(Value::String).unwrap_or(Value::Null),
+                            item.cluster_count.map(|v| json!(v)).unwrap_or(Value::Null),
+                            item.ip_count.map(|v| json!(v)).unwrap_or(Value::Null),
+                            item.healthy_instance_count
+                                .map(|v| json!(v))
+                                .unwrap_or(Value::Null),
+                        ]
+                    })
+                    .collect();
+                Ok(json!({
+                    "columns": ["service_name", "group_name", "cluster_count", "ip_count", "healthy_instance_count"],
+                    "column_types": ["STRING", "STRING", "UINT64", "UINT64", "UINT64"],
+                    "rows": rows,
+                    "has_more": has_more,
+                }))
+            } else {
+                let list = omdb_core::nacos::service::nacos_list_configs_core(
+                    state,
+                    connection_id,
+                    omdb_core::nacos::NacosConfigQuery {
+                        namespace: (!ns.is_empty()).then(|| ns.to_string()),
+                        group: None,
+                        group_contains: false,
+                        data_id: where_clause.map(str::to_string),
+                        app_name: None,
+                        search: None,
+                        page_no: Some(page_no),
+                        page_size: Some(page_size),
+                    },
+                )
+                .await?;
+                let has_more = (offset + list.items.len() as u64) < list.total_count;
+                let rows: Vec<Vec<Value>> = list
+                    .items
+                    .into_iter()
+                    .map(|item| {
+                        vec![
+                            Value::String(item.data_id),
+                            Value::String(item.group),
+                            item.config_type.map(Value::String).unwrap_or(Value::Null),
+                            item.app_name.map(Value::String).unwrap_or(Value::Null),
+                            item.md5.map(Value::String).unwrap_or(Value::Null),
+                            item.content.map(Value::String).unwrap_or(Value::Null),
+                        ]
+                    })
+                    .collect();
+                Ok(json!({
+                    "columns": ["data_id", "group", "type", "app_name", "md5", "content"],
+                    "column_types": ["STRING", "STRING", "STRING", "STRING", "STRING", "TEXT"],
+                    "rows": rows,
+                    "has_more": has_more,
+                }))
+            }
+        }
+        DatabaseType::Consul => {
+            if database == "services" {
+                let list = omdb_core::consul::consul_catalog_service_nodes_core(
+                    state,
+                    connection_id,
+                    table,
+                    Default::default(),
+                )
+                .await?;
+                let start = (offset as usize).min(list.items.len());
+                let remaining = &list.items[start..];
+                let has_more = remaining.len() > limit;
+                let rows: Vec<Vec<Value>> = remaining
+                    .iter()
+                    .take(limit)
+                    .map(|node| {
+                        let addr = if node.service_address.is_empty() {
+                            node.address.clone()
+                        } else {
+                            node.service_address.clone()
+                        };
+                        vec![
+                            Value::String(node.node.clone()),
+                            Value::String(addr),
+                            Value::String(node.datacenter.clone()),
+                            Value::String(node.service_name.clone()),
+                            json!(node.service_port),
+                            Value::String(node.service_tags.join(", ")),
+                        ]
+                    })
+                    .collect();
+                Ok(json!({
+                    "columns": ["node", "address", "datacenter", "service", "port", "tags"],
+                    "column_types": ["STRING", "STRING", "STRING", "STRING", "UINT16", "STRING"],
+                    "rows": rows,
+                    "has_more": has_more,
+                }))
+            } else {
+                let prefix = if table == "/" { "" } else { table };
+                let list = omdb_core::consul::consul_list_recursive_core(
+                    state,
+                    connection_id,
+                    prefix,
+                    limit + 1,
+                    1024 * 1024,
+                )
+                .await?;
+                let has_more = !list.complete || list.entries.len() > limit;
+                let rows: Vec<Vec<Value>> = list
+                    .entries
+                    .into_iter()
+                    .take(limit)
+                    .map(|entry| {
+                        vec![
+                            Value::String(entry.key),
+                            Value::String(entry.value.data),
+                            Value::String(entry.flags.0),
+                            Value::String(entry.create_index.0),
+                            Value::String(entry.modify_index.0),
+                            entry.session.map(Value::String).unwrap_or(Value::Null),
+                        ]
+                    })
+                    .collect();
+                Ok(json!({
+                    "columns": ["key", "value", "flags", "create_index", "modify_index", "session"],
+                    "column_types": ["STRING", "TEXT", "UINT64", "UINT64", "UINT64", "STRING"],
+                    "rows": rows,
+                    "has_more": has_more,
+                }))
+            }
+        }
+        DatabaseType::Mqtt => {
+            let pool_key = state.get_or_create_pool(connection_id, None).await?;
+            let pool_handle = state.pool_handle(&pool_key).await;
+            let client = match pool_handle.as_ref() {
+                Some(PoolKind::Mqtt(client)) => client.clone(),
+                _ => return Err("Not an MQTT connection".to_string()),
+            };
+            let topic_filter = (table != "#").then_some(table);
+            let messages = omdb_core::mqtt::service::get_messages(&client, topic_filter, limit + 1).await?;
+            let has_more = messages.len() > limit;
+            let rows: Vec<Vec<Value>> = messages
+                .into_iter()
+                .take(limit)
+                .map(|msg| {
+                    let payload_val = msg.payload_text.unwrap_or(msg.payload_base64);
+                    let dir = match msg.direction {
+                        omdb_core::mqtt::types::MqttMessageDirection::Sent => "sent",
+                        omdb_core::mqtt::types::MqttMessageDirection::Received => "received",
+                    };
+                    vec![
+                        json!(msg.received_at_ms),
+                        Value::String(dir.to_string()),
+                        Value::String(msg.topic),
+                        json!(msg.qos),
+                        json!(msg.retain),
+                        Value::String(payload_val),
+                    ]
+                })
+                .collect();
+            Ok(json!({
+                "columns": ["received_at_ms", "direction", "topic", "qos", "retain", "payload"],
+                "column_types": ["UINT64", "STRING", "STRING", "UINT8", "BOOLEAN", "TEXT"],
+                "rows": rows,
+                "has_more": has_more,
+            }))
+        }
+        DatabaseType::Etcd | DatabaseType::ZooKeeper => {
+            let prefix = if table == "/" && db_type == DatabaseType::Etcd {
+                ""
+            } else {
+                table
+            };
+            let list = omdb_core::agent_kv::kv_list_prefix_core(
+                state,
+                connection_id,
+                prefix,
+                limit + 1,
+                None,
+            )
+            .await?;
+            let has_more = list.continuation.is_some() || list.keys.len() > limit;
+            let mut rows = Vec::new();
+            for item in list.keys.into_iter().take(limit) {
+                let fetched = if item.value.is_some() {
+                    None
+                } else {
+                    omdb_core::agent_kv::kv_get_core(state, connection_id, &item.key)
+                        .await
+                        .ok()
+                };
+                let value_obj = item
+                    .value
+                    .or_else(|| fetched.as_ref().and_then(|res| res.value.clone()));
+                let meta = fetched
+                    .and_then(|res| res.metadata)
+                    .unwrap_or(item.metadata);
+                let (val_text, enc_text) = match value_obj {
+                    Some(v) => (
+                        Value::String(v.data),
+                        Value::String(match v.encoding {
+                            omdb_core::agent_kv::KvValueEncoding::Utf8 => "utf8".to_string(),
+                            omdb_core::agent_kv::KvValueEncoding::Base64 => "base64".to_string(),
+                        }),
+                    ),
+                    None => (Value::Null, Value::Null),
+                };
+                rows.push(vec![
+                    Value::String(item.key),
+                    val_text,
+                    enc_text,
+                    meta.version
+                        .map(|v| Value::String(v.0))
+                        .unwrap_or(Value::Null),
+                    meta.mod_revision
+                        .map(|v| Value::String(v.0))
+                        .unwrap_or(Value::Null),
+                ]);
+            }
+            Ok(json!({
+                "columns": ["key", "value", "encoding", "version", "mod_revision"],
+                "column_types": ["STRING", "TEXT", "STRING", "INT64", "INT64"],
+                "rows": rows,
+                "has_more": has_more,
+            }))
+        }
+        _ => Err("Structured table data endpoint is not used for SQL engines".to_string()),
+    }
+}
+
+async fn fetch_object_definition(
+    state: &Arc<AppState>,
+    params: &std::collections::HashMap<String, String>,
+) -> Result<Value, String> {
+    let connection_id = param(params, "connection_id")?;
+    let database = param(params, "database")?;
+    let schema = param(params, "schema")?;
+    let table = param(params, "table")?;
+
+    let db_type = {
+        let configs = state.configs.read().await;
+        configs
+            .get(connection_id)
+            .map(|config| config.db_type)
+            .ok_or_else(|| "Connection not found".to_string())?
+    };
+
+    let text = match db_type {
+        DatabaseType::Elasticsearch | DatabaseType::Easysearch => {
+            use omdb_core::document_ops::{
+                elasticsearch_get_index_metadata_core, ElasticsearchIndexMetadataKind,
+            };
+            let mapping = elasticsearch_get_index_metadata_core(
+                state,
+                connection_id,
+                table,
+                ElasticsearchIndexMetadataKind::Mapping,
+            )
+            .await
+            .ok();
+            let settings = elasticsearch_get_index_metadata_core(
+                state,
+                connection_id,
+                table,
+                ElasticsearchIndexMetadataKind::Settings,
+            )
+            .await
+            .ok();
+            let stats = elasticsearch_get_index_metadata_core(
+                state,
+                connection_id,
+                table,
+                ElasticsearchIndexMetadataKind::Stats,
+            )
+            .await
+            .ok();
+            serde_json::to_string_pretty(&json!({
+                "index": table,
+                "mapping": mapping,
+                "settings": settings,
+                "stats": stats,
+            }))
+            .unwrap_or_default()
+        }
+        DatabaseType::Meilisearch => {
+            let overview = omdb_core::document_ops::meilisearch_get_index_overview_core(
+                state,
+                connection_id,
+                table,
+            )
+            .await
+            .ok();
+            let settings = omdb_core::document_ops::meilisearch_get_index_settings_core(
+                state,
+                connection_id,
+                table,
+            )
+            .await
+            .ok();
+            serde_json::to_string_pretty(&json!({
+                "index": table,
+                "overview": overview,
+                "settings": settings,
+            }))
+            .unwrap_or_default()
+        }
+        DatabaseType::DynamoDb => {
+            let desc =
+                omdb_core::document_ops::describe_dynamodb_table_core(state, connection_id, table)
+                    .await?;
+            serde_json::to_string_pretty(&desc).unwrap_or_default()
+        }
+        DatabaseType::Hbase => {
+            let schema_info =
+                omdb_core::hbase_ops::get_table_schema_core(state, connection_id, database, table)
+                    .await?;
+            serde_json::to_string_pretty(&schema_info).unwrap_or_default()
+        }
+        DatabaseType::MongoDb => {
+            let indexes =
+                omdb_core::schema::list_indexes_core(state, connection_id, database, schema, table)
+                    .await
+                    .unwrap_or_default();
+            let columns =
+                omdb_core::schema::get_columns_core(state, connection_id, database, schema, table)
+                    .await
+                    .unwrap_or_default();
+            let stats = if let Some(PoolKind::MongoDb(client)) = state.pool_handle(connection_id).await {
+                omdb_core::db::mongo_driver::list_object_statistics(&client, database)
+                    .await
+                    .ok()
+                    .and_then(|items| items.into_iter().find(|item| item.name == table))
+            } else {
+                None
+            };
+            serde_json::to_string_pretty(&json!({
+                "database": database,
+                "collection": table,
+                "stats": stats,
+                "indexes": indexes,
+                "inferredFieldCount": columns.len(),
+            }))
+            .unwrap_or_default()
+        }
+        DatabaseType::Qdrant | DatabaseType::Milvus | DatabaseType::Weaviate | DatabaseType::ChromaDb => {
+            let pool_key = state.get_or_create_pool(connection_id, Some(database)).await?;
+            let pool_handle = state.pool_handle(&pool_key).await;
+            let detail = match pool_handle.as_ref() {
+                Some(PoolKind::VectorDb(client)) => {
+                    omdb_core::db::vector_driver::get_collection_detail(client, database, table).await?
+                }
+                _ => return Err("Not a VectorDB connection".to_string()),
+            };
+            serde_json::to_string_pretty(&detail).unwrap_or_default()
+        }
+        DatabaseType::Salesforce => {
+            let pool_key = state.get_or_create_pool(connection_id, None).await?;
+            let pool_handle = state.pool_handle(&pool_key).await;
+            let desc = match pool_handle.as_ref() {
+                Some(PoolKind::Salesforce(client)) => client.describe_sobject(table).await?,
+                _ => return Err("Not a Salesforce connection".to_string()),
+            };
+            serde_json::to_string_pretty(&desc).unwrap_or_default()
+        }
+        DatabaseType::MessageQueue => {
+            let namespace = omdb_core::schema::parse_mq_namespace_ref(database, schema);
+            let topic = omdb_core::mq::TopicRef {
+                tenant: namespace.tenant,
+                namespace: namespace.namespace,
+                topic: table.to_string(),
+                ..Default::default()
+            };
+            let stats =
+                omdb_core::mq::service::mq_get_topic_stats_core(state, connection_id, topic).await?;
+            serde_json::to_string_pretty(&stats).unwrap_or_default()
+        }
+        DatabaseType::Nacos => {
+            let namespaces =
+                omdb_core::nacos::service::nacos_list_namespaces_core(state, connection_id)
+                    .await
+                    .unwrap_or_default();
+            let ns_key = if database == "public" { "" } else { database };
+            let ns_info = namespaces
+                .into_iter()
+                .find(|item| item.namespace == ns_key || item.namespace == database);
+            serde_json::to_string_pretty(&json!({
+                "namespace": database,
+                "collection": table,
+                "namespaceInfo": ns_info,
+            }))
+            .unwrap_or_default()
+        }
+        DatabaseType::Consul => {
+            if database == "services" {
+                let nodes = omdb_core::consul::consul_catalog_service_nodes_core(
+                    state,
+                    connection_id,
+                    table,
+                    Default::default(),
+                )
+                .await?;
+                serde_json::to_string_pretty(&nodes).unwrap_or_default()
+            } else {
+                let prefix = if table == "/" { "" } else { table };
+                let kv = if !prefix.is_empty() && !prefix.ends_with('/') {
+                    omdb_core::consul::consul_get_core(state, connection_id, prefix)
+                        .await
+                        .ok()
+                        .and_then(|res| serde_json::to_value(res).ok())
+                } else {
+                    None
+                };
+                if let Some(value) = kv {
+                    serde_json::to_string_pretty(&value).unwrap_or_default()
+                } else {
+                    let list = omdb_core::consul::consul_list_prefix_core(
+                        state,
+                        connection_id,
+                        prefix,
+                        200,
+                        None,
+                    )
+                    .await?;
+                    serde_json::to_string_pretty(&list).unwrap_or_default()
+                }
+            }
+        }
+        DatabaseType::Mqtt => {
+            let pool_key = state.get_or_create_pool(connection_id, None).await?;
+            let pool_handle = state.pool_handle(&pool_key).await;
+            let client = match pool_handle.as_ref() {
+                Some(PoolKind::Mqtt(client)) => client.clone(),
+                _ => return Err("Not an MQTT connection".to_string()),
+            };
+            let broker = omdb_core::mqtt::service::get_broker_info(&client).await?;
+            let topics = omdb_core::mqtt::service::list_topics(&client).await?;
+            serde_json::to_string_pretty(&json!({
+                "topic": table,
+                "broker": broker,
+                "subscriptions": topics.len(),
+            }))
+            .unwrap_or_default()
+        }
+        DatabaseType::Etcd | DatabaseType::ZooKeeper => {
+            let key = if table == "/" && db_type == DatabaseType::Etcd {
+                ""
+            } else {
+                table
+            };
+            if let Ok(item) = omdb_core::agent_kv::kv_get_core(state, connection_id, key).await {
+                if item.found {
+                    serde_json::to_string_pretty(&item).unwrap_or_default()
+                } else {
+                    let list = omdb_core::agent_kv::kv_list_prefix_core(
+                        state,
+                        connection_id,
+                        key,
+                        100,
+                        None,
+                    )
+                    .await?;
+                    serde_json::to_string_pretty(&list).unwrap_or_default()
+                }
+            } else {
+                let list = omdb_core::agent_kv::kv_list_prefix_core(
+                    state,
+                    connection_id,
+                    key,
+                    100,
+                    None,
+                )
+                .await?;
+                serde_json::to_string_pretty(&list).unwrap_or_default()
+            }
+        }
+        _ => omdb_core::schema::get_table_ddl_core(
+            state,
+            connection_id,
+            database,
+            schema,
+            table,
+            None,
+        )
+        .await
+        .map_err(|error| error.to_string())?,
+    };
+    Ok(Value::String(text))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -992,5 +1768,67 @@ mod tests {
     fn free_port() -> u16 {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("free port");
         listener.local_addr().expect("local addr").port()
+    }
+
+    #[test]
+    fn flatten_documents_to_table_extracts_priority_and_sorted_columns() {
+        let docs = vec![
+            json!({ "_id": "1", "title": "alpha", "meta": { "tag": "a" } }),
+            json!({ "_id": "2", "name": "beta", "count": 42 }),
+            json!({ "_id": "3", "title": "gamma" }),
+        ];
+        let table = flatten_documents_to_table(&docs, &["fallback".into()], 2);
+        assert_eq!(table["has_more"], json!(true));
+        assert_eq!(
+            table["columns"],
+            json!(["_id", "name", "count", "meta", "title"])
+        );
+        assert_eq!(table["rows"][0][0], json!("1"));
+        assert_eq!(table["rows"][0][3], json!("{\"tag\":\"a\"}"));
+        assert_eq!(table["rows"][1][1], json!("beta"));
+        assert_eq!(table["rows"][1][2], json!(42));
+
+        let empty_table = flatten_documents_to_table(&[], &["col_a".into(), "col_b".into()], 10);
+        assert_eq!(empty_table["has_more"], json!(false));
+        assert_eq!(empty_table["columns"], json!(["col_a", "col_b"]));
+        assert_eq!(empty_table["rows"], json!([]));
+    }
+
+    #[test]
+    fn flatten_hbase_scan_to_table_keeps_row_key_first_and_qualifiers_sorted() {
+        let scan = omdb_core::db::hbase_driver::HBaseScanResult {
+            rows: vec![
+                omdb_core::db::hbase_driver::HBaseRow {
+                    row_key: "r1".into(),
+                    row_key_encoding: "utf8".into(),
+                    row_key_base64: String::new(),
+                    cells: vec![omdb_core::db::hbase_driver::HBaseCell {
+                        column: "cf:z".into(),
+                        value: "val_z".into(),
+                        value_encoding: "utf8".into(),
+                        value_base64: String::new(),
+                        timestamp: None,
+                    }],
+                },
+                omdb_core::db::hbase_driver::HBaseRow {
+                    row_key: "r2".into(),
+                    row_key_encoding: "utf8".into(),
+                    row_key_base64: String::new(),
+                    cells: vec![omdb_core::db::hbase_driver::HBaseCell {
+                        column: "cf:a".into(),
+                        value: "val_a".into(),
+                        value_encoding: "utf8".into(),
+                        value_base64: String::new(),
+                        timestamp: None,
+                    }],
+                },
+            ],
+            truncated: false,
+        };
+        let table = flatten_hbase_scan_to_table(scan, 10);
+        assert_eq!(table["has_more"], json!(false));
+        assert_eq!(table["columns"], json!(["row_key", "cf:a", "cf:z"]));
+        assert_eq!(table["rows"][0], json!(["r1", null, "val_z"]));
+        assert_eq!(table["rows"][1], json!(["r2", "val_a", null]));
     }
 }

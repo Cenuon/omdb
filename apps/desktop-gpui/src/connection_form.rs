@@ -800,6 +800,30 @@ pub(crate) fn field_value(dialog: &NewConnectionDialog, key: &str, cx: &App) -> 
     }
 }
 
+/// The managed driver key named by a Driver Manager error, when the form can
+/// fix the failure by installing that driver directly.
+///
+/// The backend's launch errors name the registry key before the suffix, for
+/// example `neo4j driver is not installed…` or `sqlite-worker driver for
+/// remote platform …`. The key is what `install_agent_driver` expects, so the
+/// connection form can offer an install shortcut without opening the store.
+pub(crate) fn missing_driver_key(message: &str) -> Option<String> {
+    let lower = message.to_ascii_lowercase();
+    let marker = [
+        " driver is not installed",
+        " driver jar is invalid or corrupt",
+        " driver for remote platform",
+    ]
+    .into_iter()
+    .filter_map(|marker| lower.find(marker))
+    .min()?;
+    let word = message.get(..marker)?.split_whitespace().last()?;
+    let key = word
+        .trim_matches(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '-' || ch == '_'))
+        .to_ascii_lowercase();
+    (!key.is_empty()).then_some(key)
+}
+
 pub(crate) fn uses_mysql_tls_options(spec: DatabaseTypeSpec) -> bool {
     matches!(
         spec.key,
@@ -3856,5 +3880,39 @@ mod tests {
         let legacy = apply_tls_option(&postgres, "tls.postgresLegacy", "true");
         assert_eq!(legacy, "sslmode=verify-full&legacy_tls=true");
         assert!(url_param_is_true(&legacy, "legacy_tls"));
+    }
+
+    #[test]
+    fn missing_driver_errors_name_the_install_key() {
+        assert_eq!(
+            missing_driver_key(
+                "neo4j driver is not installed. Please install it from the Driver Manager."
+            ),
+            Some("neo4j".to_string())
+        );
+        assert_eq!(
+            missing_driver_key(
+                "DuckDB driver is not installed. Please install it from the Driver Manager or set OMDB_DUCKDB_DRIVER_PATH."
+            ),
+            Some("duckdb".to_string())
+        );
+        assert_eq!(
+            missing_driver_key(
+                "sqlite-worker driver for remote platform 'x86_64-unknown-linux-gnu' is not installed."
+            ),
+            Some("sqlite-worker".to_string())
+        );
+        assert_eq!(
+            missing_driver_key(
+                "h2 driver jar is invalid or corrupt. Please reinstall it from the Driver Manager."
+            ),
+            Some("h2".to_string())
+        );
+        assert_eq!(
+            missing_driver_key(
+                "JRE 21 runtime is not installed. Please install it from the Driver Manager."
+            ),
+            None
+        );
     }
 }

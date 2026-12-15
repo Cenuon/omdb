@@ -538,15 +538,15 @@ fn local_agent_jar_candidates_include_monorepo_and_legacy_build_output() {
 #[test]
 fn github_agent_asset_urls_map_to_r2_paths_by_category() {
     assert_eq!(
-        github_url_to_r2_path("__PROT_OMDB_AGENTS__/releases/download/v1/omdb-jre-21.tar.gz", "jre"),
+        github_url_to_r2_path("https://github.com/t8y2/dbx-agents/releases/download/v1/omdb-jre-21.tar.gz", "jre"),
         "agents/jre/omdb-jre-21.tar.gz"
     );
     assert_eq!(
-        github_url_to_r2_path("__PROT_OMDB_AGENTS__/releases/download/v1/omdb-agent-h2.jar", "driver"),
+        github_url_to_r2_path("https://github.com/t8y2/dbx-agents/releases/download/v1/omdb-agent-h2.jar", "driver"),
         "agents/drivers/omdb-agent-h2.jar"
     );
     assert_eq!(
-        github_url_to_r2_path("__PROT_T8Y2_OMDB__/releases/download/agents-v0.3.0/omdb-agent-h2.jar", "driver"),
+        github_url_to_r2_path("https://github.com/t8y2/dbx/releases/download/agents-v0.3.0/omdb-agent-h2.jar", "driver"),
         "agents/drivers/omdb-agent-h2.jar"
     );
 }

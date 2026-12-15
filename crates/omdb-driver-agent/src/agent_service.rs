@@ -314,7 +314,7 @@ fn replace_old_jre_dir(path: &Path) -> Result<Option<PathBuf>, String> {
     }
 }
 
-const REGISTRY_PATH: &str = "__PROT_T8Y2_OMDB__/releases/download/agents-latest/agent-registry.json";
+const REGISTRY_PATH: &str = "https://github.com/t8y2/dbx/releases/download/agents-latest/agent-registry.json";
 const REGISTRY_R2_PATH: &str = "agents/agent-registry.json";
 
 static REGISTRY_CACHE: std::sync::LazyLock<
@@ -700,10 +700,15 @@ async fn fetch_registry_from_urls(
             }
         }
     }
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(10))
-        .build()
-        .map_err(|err| format!("Failed to create HTTP client: {err}"))?;
+    let client = omdb_platform::download::with_system_proxy(
+        reqwest::Client::builder()
+            // The registry is small, but the first hop can be a release-asset
+            // redirect and slow networks regularly need more than ten seconds.
+            .timeout(std::time::Duration::from_secs(30)),
+    )
+    .map_err(|err| format!("Failed to create HTTP client: {err}"))?
+    .build()
+    .map_err(|err| format!("Failed to create HTTP client: {err}"))?;
     let resp = open_download_response(&client, urls, "omdb-agent-manager", cancellations)
         .await
         .map_err(|err| format!("Failed to fetch agent registry: {err}"))?;
@@ -2225,10 +2230,12 @@ async fn download_with_progress(
         return replace_download(&tmp, dest);
     }
 
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(300))
-        .build()
-        .map_err(|err| format!("Failed to create HTTP client: {err}"))?;
+    let client = omdb_platform::download::with_system_proxy(
+        reqwest::Client::builder().timeout(std::time::Duration::from_secs(300)),
+    )
+    .map_err(|err| format!("Failed to create HTTP client: {err}"))?
+    .build()
+    .map_err(|err| format!("Failed to create HTTP client: {err}"))?;
     let mut last_err = None;
     let mut completed = false;
     let mut rejected_sources = std::collections::HashSet::new();

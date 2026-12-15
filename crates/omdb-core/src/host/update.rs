@@ -2,13 +2,13 @@ pub use omdb_platform::version::{base_version, is_newer_version, normalize_versi
 
 use serde::{Deserialize, Serialize};
 
-const LATEST_JSON_GITHUB_PATH: &str = "__PROT_T8Y2_OMDB__/releases/latest/download/latest.json";
+const LATEST_JSON_GITHUB_PATH: &str = "https://github.com/t8y2/dbx/releases/latest/download/latest.json";
 const LATEST_JSON_R2_PATH: &str = "releases/latest/latest.json";
 const LATEST_JSON_STABLE_R2_PATH: &str = "releases/stable/latest.json";
 const LATEST_JSON_BETA_R2_PATH: &str = "releases/beta/latest.json";
-const LATEST_JSON_CNB_PATH: &str = "__PROT_CNB_OMDB__-/releases/latest/download/latest.json";
+const LATEST_JSON_CNB_PATH: &str = "https://cnb.cool/omdbio.com/omdb/-/releases/latest/download/latest.json";
 const LATEST_EN_NOTES_R2_PATH: &str = "changelog/latest-en.json";
-const GITHUB_RELEASE_API_PREFIX: &str = "https://api.github.com/repos/__PROT_SHORT_T8Y2_OMDB__/releases/tags/v";
+const GITHUB_RELEASE_API_PREFIX: &str = "https://api.github.com/repos/t8y2/dbx/releases/tags/v";
 
 fn default_promoted() -> bool {
     true
@@ -195,15 +195,14 @@ struct LatestEnNotes {
 }
 
 fn build_update_http_client() -> Result<reqwest::Client, String> {
-    let mut builder =
-        reqwest::Client::builder().timeout(std::time::Duration::from_secs(10)).user_agent("omdb-update-checker");
-
-    if let Some(proxy_url) = system_proxy_url() {
-        let proxy = reqwest::Proxy::all(&proxy_url).map_err(|e| format!("Invalid system proxy URL: {e}"))?;
-        builder = builder.proxy(proxy);
-    }
-
-    builder.build().map_err(|e| format!("Failed to create HTTP client: {e}"))
+    omdb_platform::download::with_system_proxy(
+        reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(10))
+            .user_agent("omdb-update-checker"),
+    )
+    .map_err(|e| format!("Failed to create HTTP client: {e}"))?
+    .build()
+    .map_err(|e| format!("Failed to create HTTP client: {e}"))
 }
 
 pub use omdb_platform::proxy::system_proxy_url;
@@ -243,7 +242,7 @@ pub fn build_update_info(release: TauriRelease, current_version: &str) -> Update
     let release_url = github
         .and_then(|metadata| non_empty(metadata.html_url.as_deref()))
         .map(ToOwned::to_owned)
-        .unwrap_or_else(|| format!("__PROT_T8Y2_OMDB__/releases/tag/{release_tag}"));
+        .unwrap_or_else(|| format!("https://github.com/t8y2/dbx/releases/tag/{release_tag}"));
     UpdateInfo {
         update_available,
         portable_mode: false,
@@ -412,7 +411,7 @@ mod tests {
             jdbc_plugin: None,
             github: Some(GithubReleaseMetadata {
                 name: Some("Omdb v0.5.3".to_string()),
-                html_url: Some("__PROT_T8Y2_OMDB__/releases/tag/v0.5.3".to_string()),
+                html_url: Some("https://github.com/t8y2/dbx/releases/tag/v0.5.3".to_string()),
                 body: Some("### 新功能\n\n真实发布说明".to_string()),
             }),
             notes_en: None,
@@ -421,7 +420,7 @@ mod tests {
         let info = build_update_info(release, "0.5.2");
 
         assert_eq!(info.release_name, "Omdb v0.5.3");
-        assert_eq!(info.release_url, "__PROT_T8Y2_OMDB__/releases/tag/v0.5.3");
+        assert_eq!(info.release_url, "https://github.com/t8y2/dbx/releases/tag/v0.5.3");
         assert_eq!(info.release_notes, "### 新功能\n\n真实发布说明");
         assert!(!info.portable_mode);
     }
@@ -439,7 +438,7 @@ mod tests {
             jdbc_plugin: None,
             github: Some(GithubReleaseMetadata {
                 name: Some("Omdb v0.5.3".to_string()),
-                html_url: Some("__PROT_T8Y2_OMDB__/releases/tag/v0.5.3".to_string()),
+                html_url: Some("https://github.com/t8y2/dbx/releases/tag/v0.5.3".to_string()),
                 body: Some("### 新功能\n\n真实发布说明".to_string()),
             }),
             notes_en: Some("### New Features\n\nReal release notes".to_string()),
@@ -485,7 +484,7 @@ mod tests {
 
         let info = build_update_info(release, "0.6.59");
 
-        assert_eq!(info.release_url, "__PROT_T8Y2_OMDB__/releases/tag/v0.6.60-beta.20261028.1");
+        assert_eq!(info.release_url, "https://github.com/t8y2/dbx/releases/tag/v0.6.60-beta.20261028.1");
     }
 
     #[test]
@@ -629,28 +628,28 @@ mod tests {
         assert_eq!(
             super::update_check_candidates(crate::DownloadSource::Official, UpdateChannel::Stable),
             vec![
-                "__PROT_DL_OMDBIO__releases/stable/latest.json",
-                "__PROT_DL_OMDBIO__releases/latest/latest.json",
-                "__PROT_T8Y2_OMDB__/releases/latest/download/latest.json",
-                "__PROT_CNB_OMDB__-/releases/latest/download/latest.json",
+                "https://dl.omdbio.com/releases/stable/latest.json",
+                "https://dl.omdbio.com/releases/latest/latest.json",
+                "https://github.com/t8y2/dbx/releases/latest/download/latest.json",
+                "https://cnb.cool/omdbio.com/omdb/-/releases/latest/download/latest.json",
             ]
         );
         assert_eq!(
             super::update_check_candidates(crate::DownloadSource::Cnb, UpdateChannel::Stable),
             vec![
-                "__PROT_CNB_OMDB__-/releases/latest/download/latest.json",
-                "__PROT_DL_OMDBIO__releases/stable/latest.json",
-                "__PROT_DL_OMDBIO__releases/latest/latest.json",
-                "__PROT_T8Y2_OMDB__/releases/latest/download/latest.json",
+                "https://cnb.cool/omdbio.com/omdb/-/releases/latest/download/latest.json",
+                "https://dl.omdbio.com/releases/stable/latest.json",
+                "https://dl.omdbio.com/releases/latest/latest.json",
+                "https://github.com/t8y2/dbx/releases/latest/download/latest.json",
             ]
         );
         assert_eq!(
             super::update_check_candidates(crate::DownloadSource::Official, UpdateChannel::Beta),
-            vec!["__PROT_DL_OMDBIO__releases/beta/latest.json"]
+            vec!["https://dl.omdbio.com/releases/beta/latest.json"]
         );
         assert_eq!(
             super::update_check_candidates(crate::DownloadSource::Cnb, UpdateChannel::Beta),
-            vec!["__PROT_DL_OMDBIO__releases/beta/latest.json"]
+            vec!["https://dl.omdbio.com/releases/beta/latest.json"]
         );
     }
 }

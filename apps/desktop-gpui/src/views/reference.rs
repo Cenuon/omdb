@@ -91,26 +91,31 @@ impl Omdb {
     /// table's structure. The active one is underlined, the way the properties
     /// panel draws its own tabs.
     pub(crate) fn inspector_tabs(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let selected = match self.props_tab {
-            PropsTab::Ddl => 0,
-            PropsTab::Fields => 1,
-            PropsTab::Indexes => 2,
-            PropsTab::ForeignKeys => 3,
-            PropsTab::Triggers => 4,
-        };
+        let capabilities = self
+            .active
+            .and_then(|index| self.tabs.get(index))
+            .and_then(|tab| {
+                self.connections
+                    .iter()
+                    .find(|connection| connection.id == tab.connection_id)
+            })
+            .map(Connection::props_capabilities)
+            .unwrap_or(PropsCapabilities::RELATIONAL);
+        let tabs = capabilities.tabs();
+        let selected = tabs
+            .iter()
+            .position(|tab| *tab == self.props_tab)
+            .unwrap_or(0);
         let app = cx.entity().downgrade();
+        let click_tabs = tabs.clone();
         let bar = TabBar::new("inspector-tabs")
             .underline()
             .with_size(gpui_kit::component::Size::Medium)
             .text_sm()
             .selected_index(selected)
             .on_click(move |index, window, cx| {
-                let kind = match *index {
-                    0 => PropsTab::Ddl,
-                    1 => PropsTab::Fields,
-                    2 => PropsTab::Indexes,
-                    3 => PropsTab::ForeignKeys,
-                    _ => PropsTab::Triggers,
+                let Some(kind) = click_tabs.get(*index).copied() else {
+                    return;
                 };
                 let _ = app.update(cx, |this, cx| {
                     this.props_tab = kind;
@@ -118,13 +123,11 @@ impl Omdb {
                     cx.notify();
                 });
             });
-        h_flex().h_full().items_center().child(
-            bar.child(Tab::new().label("DDL"))
-                .child(Tab::new().label(tr("字段")))
-                .child(Tab::new().label(tr("索引")))
-                .child(Tab::new().label(tr("外键")))
-                .child(Tab::new().label(tr("触发器"))),
-        )
+        let mut bar = bar;
+        for tab in &tabs {
+            bar = bar.child(Tab::new().label(capabilities.tab_label(*tab)));
+        }
+        h_flex().h_full().items_center().child(bar)
     }
 
     pub(crate) fn reference_row_panel(&self, cx: &mut Context<Self>) -> gpui_kit::AnyElement {

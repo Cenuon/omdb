@@ -1,6 +1,24 @@
-pub const R2_CDN_BASE: &str = "__PROT_DL_OMDBIO__";
-pub const GITHUB_RELEASE_DOWNLOAD_PREFIX: &str = "__PROT_T8Y2_OMDB__/releases/download/";
-pub const CNB_RELEASE_DOWNLOAD_PREFIX: &str = "__PROT_CNB_OMDB__-/releases/download/";
+pub const R2_CDN_BASE: &str = "https://dl.omdbio.com/";
+pub const GITHUB_RELEASE_DOWNLOAD_PREFIX: &str = "https://github.com/t8y2/dbx/releases/download/";
+pub const CNB_RELEASE_DOWNLOAD_PREFIX: &str = "https://cnb.cool/omdbio.com/omdb/-/releases/download/";
+
+/// Adds the platform-configured HTTP/HTTPS proxy to a download client.
+///
+/// Workspace reqwest builds disable default features, so reqwest's own
+/// system-proxy support is off. Download paths opt in here instead of enabling
+/// it globally: database, tunnel, and local-service clients keep their direct
+/// connections.
+pub fn with_system_proxy(builder: reqwest::ClientBuilder) -> Result<reqwest::ClientBuilder, String> {
+    let Some(proxy_url) = crate::proxy::system_proxy_url() else {
+        return Ok(builder);
+    };
+    let proxy = reqwest::Proxy::all(&proxy_url)
+        .map_err(|error| format!("Invalid system proxy URL: {error}"))?
+        .no_proxy(reqwest::NoProxy::from_string(
+            "localhost,127.0.0.1,::1,.local,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16",
+        ));
+    Ok(builder.proxy(proxy))
+}
 
 #[derive(Clone, Copy, Debug, Default, serde::Deserialize, PartialEq, Eq, Hash)]
 #[serde(rename_all = "lowercase")]
@@ -399,27 +417,38 @@ mod tests {
     #[test]
     fn download_candidates_exclude_third_party_github_proxy() {
         let urls = download_candidate_urls(
-            "__PROT_T8Y2_OMDB__/releases/latest/download/latest.json",
+            "https://github.com/t8y2/dbx/releases/latest/download/latest.json",
             "releases/latest/latest.json",
         );
 
         assert_eq!(
             urls,
             vec![
-                "__PROT_DL_OMDBIO__releases/latest/latest.json",
-                "__PROT_T8Y2_OMDB__/releases/latest/download/latest.json",
+                "https://dl.omdbio.com/releases/latest/latest.json",
+                "https://github.com/t8y2/dbx/releases/latest/download/latest.json",
             ]
         );
     }
 
     #[test]
+    fn official_download_endpoints_are_absolute() {
+        for endpoint in [
+            R2_CDN_BASE,
+            GITHUB_RELEASE_DOWNLOAD_PREFIX,
+            CNB_RELEASE_DOWNLOAD_PREFIX,
+        ] {
+            assert!(endpoint.starts_with("https://"), "{endpoint}");
+        }
+    }
+
+    #[test]
     fn mirror_download_candidates_prefer_selected_source() {
-        let github_url = "__PROT_T8Y2_OMDB__/releases/download/agents-latest/agent-registry.json";
+        let github_url = "https://github.com/t8y2/dbx/releases/download/agents-latest/agent-registry.json";
         assert_eq!(
             DownloadSource::Cnb.download_candidate_urls(github_url, "agents/agent-registry.json").unwrap(),
             vec![
-                "__PROT_CNB_OMDB__-/releases/download/agents-latest/agent-registry.json",
-                "__PROT_DL_OMDBIO__agents/agent-registry.json",
+                "https://cnb.cool/omdbio.com/omdb/-/releases/download/agents-latest/agent-registry.json",
+                "https://dl.omdbio.com/agents/agent-registry.json",
             ]
         );
     }

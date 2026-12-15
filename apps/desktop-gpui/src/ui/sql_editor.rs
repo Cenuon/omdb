@@ -51,6 +51,29 @@ pub(crate) fn new_state(
     })
 }
 
+/// Create a read-only definition viewer for the table properties panel.
+pub(crate) fn new_definition_state(
+    text: impl Into<SharedString>,
+    is_json: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> Entity<EditorState> {
+    let language = if is_json { "json" } else { "sql" };
+    cx.new(move |cx| {
+        EditorState::new(window, cx)
+            .language(language)
+            .line_number(true)
+            .folding(false)
+            .soft_wrap(false)
+            .tab_size(TabSize {
+                tab_size: 4,
+                hard_tabs: false,
+            })
+            .placeholder("")
+            .default_value(text)
+    })
+}
+
 /// The tables named in the statement around the caret, for the completion
 /// context. `FROM` and `JOIN` names only, matching the query runner.
 pub(crate) fn tables_for_editor(editor: &Entity<EditorState>, cx: &App) -> Vec<String> {

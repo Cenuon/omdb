@@ -29,8 +29,8 @@ pub const MAX_PLUGIN_CATALOG_BYTES: usize = 4 * 1024 * 1024;
 
 const REPOSITORIES_FILE: &str = ".repositories.json";
 const REPOSITORIES_LOCK_FILE: &str = ".repositories.lock";
-const OFFICIAL_CATALOG_URL: &str = "__PROT_DL_OMDBIO__catalog/index.json";
-const OFFICIAL_CATALOG_FALLBACK_URL: &str = "__PROT_RAW_OMDB_STORE__/main/catalog/index.json";
+const OFFICIAL_CATALOG_URL: &str = "https://dl.omdbio.com/catalog/index.json";
+const OFFICIAL_CATALOG_FALLBACK_URL: &str = "https://raw.githubusercontent.com/t8y2/dbx-store/main/catalog/index.json";
 const ADDITIONAL_OFFICIAL_TRUSTED_KEYS_JSON: Option<&str> = option_env!("OMDB_PLUGIN_MARKETPLACE_TRUSTED_KEYS_JSON");
 const BUILTIN_OFFICIAL_TRUSTED_KEYS: &[(&str, &str)] = &[
     ("omdb-store-preview-2026", "VRb0VscZfWwuFa7LYfeD/wEOJeyNP8wPGND9br8Icmk="),
@@ -347,11 +347,14 @@ pub struct PluginMarketplace {
 
 impl PluginMarketplace {
     pub fn new(root_dir: PathBuf, app_version: impl Into<String>) -> Result<Self, String> {
-        let client = Client::builder()
-            .redirect(Policy::limited(5))
-            .connect_timeout(Duration::from_secs(10))
-            .timeout(Duration::from_secs(300))
-            .user_agent(format!("Omdb/{}/plugin-marketplace", env!("CARGO_PKG_VERSION")))
+        let client = omdb_platform::download::with_system_proxy(
+            Client::builder()
+                .redirect(Policy::limited(5))
+                .connect_timeout(Duration::from_secs(10))
+                .timeout(Duration::from_secs(300))
+                .user_agent(format!("Omdb/{}/plugin-marketplace", env!("CARGO_PKG_VERSION"))),
+        )
+            .map_err(|error| format!("Failed to create plugin marketplace HTTP client: {error}"))?
             .build()
             .map_err(|error| format!("Failed to create plugin marketplace HTTP client: {error}"))?;
         Ok(Self {

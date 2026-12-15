@@ -596,6 +596,228 @@ impl Connection {
             _ => format!("\"{}\"", name.replace('"', "\"\"")),
         }
     }
+
+    fn database_type(&self) -> Option<omdb_core::models::connection::DatabaseType> {
+        omdb_core::models::connection::DatabaseType::ALL
+            .iter()
+            .copied()
+            .find(|kind| kind.as_str().eq_ignore_ascii_case(&self.db_type))
+    }
+
+    fn server_version(&self) -> Option<String> {
+        self.config
+            .get("database_info")
+            .and_then(|info| info.get("product_version"))
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_string)
+    }
+
+    fn props_capabilities(&self) -> PropsCapabilities {
+        let spec = connection_type_for_config(&self.full_config());
+        match spec.key {
+            "elasticsearch" | "easysearch" => PropsCapabilities::search(PropsDefinitionLabel::MappingAndSettings),
+            "meilisearch" | "solr" => PropsCapabilities::search(PropsDefinitionLabel::IndexSettings),
+            "mongodb" => PropsCapabilities::indexed_definition(
+                PropsDefinitionLabel::CollectionInfo,
+                true,
+            ),
+            "dynamodb" => PropsCapabilities::indexed_definition(
+                PropsDefinitionLabel::TableDetails,
+                true,
+            ),
+            "cassandra" => PropsCapabilities::indexed_definition(
+                PropsDefinitionLabel::Ddl,
+                false,
+            ),
+            "couchdb" => PropsCapabilities::FIELDS_ONLY,
+            "hbase" => PropsCapabilities {
+                ddl: true,
+                columns: true,
+                indexes: false,
+                foreign_keys: false,
+                triggers: false,
+                definition_is_json: true,
+                definition_label: PropsDefinitionLabel::ColumnFamilyLayout,
+                fields_label: PropsFieldsLabel::ColumnFamilies,
+            },
+            "qdrant" | "milvus" | "weaviate" | "chromadb" => PropsCapabilities {
+                ddl: true,
+                columns: true,
+                indexes: false,
+                foreign_keys: false,
+                triggers: false,
+                definition_is_json: true,
+                definition_label: PropsDefinitionLabel::CollectionInfo,
+                fields_label: PropsFieldsLabel::Fields,
+            },
+            "neo4j" | "nebula" => PropsCapabilities {
+                ddl: false,
+                columns: true,
+                indexes: false,
+                foreign_keys: false,
+                triggers: false,
+                definition_is_json: false,
+                definition_label: PropsDefinitionLabel::Ddl,
+                fields_label: PropsFieldsLabel::Attributes,
+            },
+            "salesforce" => PropsCapabilities {
+                ddl: true,
+                columns: true,
+                indexes: false,
+                foreign_keys: false,
+                triggers: false,
+                definition_is_json: true,
+                definition_label: PropsDefinitionLabel::ObjectDefinition,
+                fields_label: PropsFieldsLabel::Fields,
+            },
+            "mq" | "kafka" | "rocketmq" | "rabbitmq" | "mqtt" => PropsCapabilities {
+                ddl: true,
+                columns: true,
+                indexes: false,
+                foreign_keys: false,
+                triggers: false,
+                definition_is_json: true,
+                definition_label: PropsDefinitionLabel::TopicStats,
+                fields_label: PropsFieldsLabel::Attributes,
+            },
+            "etcd" | "zookeeper" | "nacos" | "consul" => PropsCapabilities {
+                ddl: true,
+                columns: true,
+                indexes: false,
+                foreign_keys: false,
+                triggers: false,
+                definition_is_json: true,
+                definition_label: PropsDefinitionLabel::ObjectOverview,
+                fields_label: PropsFieldsLabel::Attributes,
+            },
+            "manticoresearch" => PropsCapabilities::DEFINITION_AND_FIELDS,
+            _ => match spec.category {
+                DatabaseCategory::Sql | DatabaseCategory::Domestic | DatabaseCategory::Lightweight => {
+                    PropsCapabilities::RELATIONAL
+                }
+                DatabaseCategory::Analytics => match spec.key {
+                    "saphana" | "teradata" | "vertica" | "exasol" | "cloudberry" => {
+                        PropsCapabilities::RELATIONAL
+                    }
+                    _ => PropsCapabilities::ANALYTICS,
+                },
+                DatabaseCategory::Timeseries => PropsCapabilities::DEFINITION_AND_FIELDS,
+                _ => PropsCapabilities::FIELDS_ONLY,
+            },
+        }
+    }
+
+    fn uses_structured_table_data(&self) -> bool {
+        matches!(
+            self.db_type.to_ascii_lowercase().as_str(),
+            "mongodb"
+                | "dynamodb"
+                | "elasticsearch"
+                | "easysearch"
+                | "solr"
+                | "couchdb"
+                | "meilisearch"
+                | "hbase"
+                | "qdrant"
+                | "milvus"
+                | "weaviate"
+                | "chromadb"
+                | "mq"
+                | "nacos"
+                | "consul"
+                | "mqtt"
+                | "etcd"
+                | "zookeeper"
+        )
+    }
+
+    fn supports_inline_table_edit(&self) -> bool {
+        let spec = connection_type_for_config(&self.full_config());
+        !self.uses_structured_table_data()
+            && !matches!(
+                spec.category,
+                DatabaseCategory::Document
+                    | DatabaseCategory::GraphAi
+                    | DatabaseCategory::MessageQueue
+                    | DatabaseCategory::RegistryConfig
+            )
+            && spec.key != "salesforce"
+            && !matches!(spec.key, "victoriametrics" | "influxdb" | "influxdb3")
+    }
+
+    fn skip_empty_database_probe(&self) -> bool {
+        matches!(
+            self.db_type.to_ascii_lowercase().as_str(),
+            "redis" | "mq" | "mqtt" | "etcd" | "zookeeper" | "nacos" | "consul" | "victoriametrics" | "salesforce"
+        )
+    }
+
+    fn sidebar_object_group_label(&self) -> &'static str {
+        let spec = connection_type_for_config(&self.full_config());
+        match spec.key {
+            "mq" | "kafka" | "rocketmq" | "rabbitmq" | "mqtt" => "TOPICS",
+            "mongodb" | "couchdb" | "qdrant" | "milvus" | "weaviate" | "chromadb" => "COLLECTIONS",
+            "elasticsearch" | "easysearch" | "meilisearch" | "solr" => "INDEXES",
+            "etcd" | "zookeeper" => "KEYS",
+            "nacos" | "consul" | "salesforce" => "OBJECTS",
+            "neo4j" | "nebula" => "LABELS",
+            _ => "TABLES",
+        }
+    }
+}
+
+fn preferred_schema_candidates(connection: &Connection) -> &'static [&'static str] {
+    match connection.db_type.to_ascii_lowercase().as_str() {
+        "postgres" | "cockroachdb" | "redshift" | "kingbase" | "opengauss" | "gaussdb"
+        | "highgo" | "vastbase" | "uxdb" => &["public"],
+        "sqlserver" => &["dbo"],
+        "sqlite" | "duckdb" | "turso" | "rqlite" | "cloudflare-d1" | "access" | "h2" => &["main"],
+        "mq" | "mqtt" | "etcd" | "zookeeper" | "nacos" | "consul" => &["default", "public"],
+        _ => &[],
+    }
+}
+
+fn is_system_schema(name: &str) -> bool {
+    matches!(
+        name.to_ascii_lowercase().as_str(),
+        "information_schema" | "pg_catalog" | "pg_toast" | "sys" | "performance_schema" | "mysql"
+    )
+}
+
+fn pick_preferred_schema(connection: &Connection, schemas: &[String]) -> Option<String> {
+    if let Some(default) = connection
+        .default_schema
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        if let Some(found) = schemas.iter().find(|item| item.eq_ignore_ascii_case(default)) {
+            return Some(found.clone());
+        }
+        return Some(default.to_string());
+    }
+    for candidate in preferred_schema_candidates(connection) {
+        if let Some(found) = schemas.iter().find(|item| item.eq_ignore_ascii_case(candidate)) {
+            return Some(found.clone());
+        }
+    }
+    schemas
+        .iter()
+        .find(|item| !is_system_schema(item))
+        .or_else(|| schemas.first())
+        .cloned()
+}
+
+fn order_schemas_with_preferred(connection: &Connection, mut schemas: Vec<String>) -> Vec<String> {
+    if let Some(preferred) = pick_preferred_schema(connection, &schemas) {
+        if let Some(position) = schemas.iter().position(|item| item == &preferred) {
+            let item = schemas.remove(position);
+            schemas.insert(0, item);
+        } else {
+            schemas.insert(0, preferred);
+        }
+    }
+    schemas
 }
 
 fn connection_color_value(value: &str) -> Option<Hsla> {
@@ -806,6 +1028,7 @@ fn fetch_table_props(
     database: &str,
     schema: &str,
     table: &str,
+    capabilities: PropsCapabilities,
 ) -> Result<TableProps, String> {
     let query = format!(
         "connection_id={}&database={}&schema={}&table={}",
@@ -814,18 +1037,43 @@ fn fetch_table_props(
         encode(schema),
         encode(table)
     );
-    let ddl = get_json(&format!("{API}/api/schema/ddl?{query}"))?;
-    let columns = fetch_columns(connection_id, database, schema, table).unwrap_or_default();
-    let indexes = get_json(&format!("{API}/api/schema/indexes?{query}"))?;
-    let foreign_keys = get_json(&format!("{API}/api/schema/foreign-keys?{query}"))?;
-    let triggers = get_json(&format!("{API}/api/schema/triggers?{query}"))?;
-    Ok(TableProps {
-        ddl: ddl.as_str().unwrap_or_default().to_string(),
-        columns,
-        indexes: serde_json::from_value(indexes).unwrap_or_default(),
-        foreign_keys: serde_json::from_value(foreign_keys).unwrap_or_default(),
-        triggers: serde_json::from_value(triggers).unwrap_or_default(),
-    })
+    let mut props = TableProps::default();
+    if capabilities.ddl {
+        let endpoint = if capabilities.definition_is_json {
+            "object-definition"
+        } else {
+            "ddl"
+        };
+        match get_json(&format!("{API}/api/schema/{endpoint}?{query}")) {
+            Ok(value) => props.ddl = value.as_str().unwrap_or_default().to_string(),
+            Err(error) => props.ddl_error = Some(error),
+        }
+    }
+    if capabilities.columns {
+        match fetch_columns(connection_id, database, schema, table) {
+            Ok(columns) => props.columns = columns,
+            Err(error) => props.columns_error = Some(error),
+        }
+    }
+    if capabilities.indexes {
+        match get_json(&format!("{API}/api/schema/indexes?{query}")) {
+            Ok(value) => props.indexes = serde_json::from_value(value).unwrap_or_default(),
+            Err(error) => props.indexes_error = Some(error),
+        }
+    }
+    if capabilities.foreign_keys {
+        match get_json(&format!("{API}/api/schema/foreign-keys?{query}")) {
+            Ok(value) => props.foreign_keys = serde_json::from_value(value).unwrap_or_default(),
+            Err(error) => props.foreign_keys_error = Some(error),
+        }
+    }
+    if capabilities.triggers {
+        match get_json(&format!("{API}/api/schema/triggers?{query}")) {
+            Ok(value) => props.triggers = serde_json::from_value(value).unwrap_or_default(),
+            Err(error) => props.triggers_error = Some(error),
+        }
+    }
+    Ok(props)
 }
 
 fn parse_database_names(value: &serde_json::Value) -> Vec<String> {
@@ -1166,38 +1414,39 @@ fn fetch_rows(
     database: &str,
     schema: &str,
     table: &str,
+    columns: &[String],
     where_clause: &str,
     order_clause: &str,
     row_offset: usize,
     limit: usize,
     execution_id: Option<&str>,
 ) -> Result<TableData, String> {
-    let sql = select_sql(connection, table, where_clause, order_clause);
+    if connection.uses_structured_table_data() {
+        return retry_transient(|| {
+            fetch_structured_table_data(
+                connection,
+                database,
+                schema,
+                table,
+                where_clause,
+                order_clause,
+                row_offset,
+                limit,
+            )
+        });
+    }
     let fetch = limit + 1;
-    let db_type = connection.db_type.to_ascii_lowercase();
-    let sql = match db_type.as_str() {
-        "sqlserver" => {
-            let order = if order_clause.is_empty() {
-                " ORDER BY (SELECT NULL)".to_string()
-            } else {
-                String::new()
-            };
-            format!(
-                "{sql}{order} OFFSET {row_offset} ROWS FETCH NEXT {fetch} ROWS ONLY"
-            )
-        }
-        "oracle" => {
-            let order = if order_clause.is_empty() {
-                " ORDER BY 1".to_string()
-            } else {
-                String::new()
-            };
-            format!(
-                "{sql}{order} OFFSET {row_offset} ROWS FETCH NEXT {fetch} ROWS ONLY"
-            )
-        }
-        _ => format!("{sql} LIMIT {fetch} OFFSET {row_offset}"),
-    };
+    let sql = table_data_select_sql(
+        connection,
+        database,
+        schema,
+        table,
+        columns,
+        where_clause,
+        order_clause,
+        fetch,
+        row_offset,
+    );
     let mut data = retry_transient(|| run_sql(connection, database, schema, &sql, fetch, execution_id))?;
     let has_more = data.rows.len() > limit;
     data.rows.truncate(limit);
@@ -1205,22 +1454,66 @@ fn fetch_rows(
     Ok(data)
 }
 
-fn select_sql(
+fn fetch_structured_table_data(
     connection: &Connection,
+    database: &str,
+    schema: &str,
     table: &str,
     where_clause: &str,
     order_clause: &str,
+    offset: usize,
+    limit: usize,
+) -> Result<TableData, String> {
+    let payload = json!({
+        "connectionId": connection.id,
+        "database": database,
+        "schema": schema,
+        "table": table,
+        "whereClause": where_clause,
+        "orderClause": order_clause,
+        "offset": offset,
+        "limit": limit,
+    });
+    let value = post_json(&format!("{API}/api/table/data"), &payload)?;
+    parse_table_data_response(&value)
+}
+
+fn table_data_select_sql(
+    connection: &Connection,
+    database: &str,
+    schema: &str,
+    table: &str,
+    columns: &[String],
+    where_clause: &str,
+    order_clause: &str,
+    limit: usize,
+    offset: usize,
 ) -> String {
-    let mut sql = format!("SELECT * FROM {}", connection.quote(table));
-    if !where_clause.is_empty() {
-        sql.push_str(" WHERE ");
-        sql.push_str(where_clause);
+    let non_empty = |value: &str| {
+        let value = value.trim();
+        (!value.is_empty()).then(|| value.to_string())
+    };
+    let mut columns = columns.to_vec();
+    if connection.db_type.eq_ignore_ascii_case("neo4j") {
+        columns.retain(|column| column != omdb_core::sql_dialect::OMDB_NEO4J_ELEMENT_ID_COLUMN);
     }
-    if !order_clause.is_empty() {
-        sql.push_str(" ORDER BY ");
-        sql.push_str(order_clause);
-    }
-    sql
+    omdb_core::sql_dialect::build_table_data_select_sql_with_database(
+        omdb_core::sql_dialect::TableDataSelectSqlOptions {
+            database_type: connection.database_type(),
+            driver_profile: connection.driver_profile.clone(),
+            server_version: connection.server_version(),
+            database: non_empty(database),
+            schema: non_empty(schema),
+            table_name: table.to_string(),
+            columns,
+            where_input: non_empty(where_clause),
+            order_by: non_empty(order_clause),
+            limit: Some(limit),
+            offset: (offset > 0).then_some(offset),
+            ..Default::default()
+        },
+        false,
+    )
 }
 
 /// Whole-table export: one query without paging so every row is consistent
@@ -1230,10 +1523,33 @@ fn fetch_all_rows(
     database: &str,
     schema: &str,
     table: &str,
+    columns: &[String],
     where_clause: &str,
     order_clause: &str,
 ) -> Result<TableData, String> {
-    let sql = select_sql(connection, table, where_clause, order_clause);
+    if connection.uses_structured_table_data() {
+        return fetch_structured_table_data(
+            connection,
+            database,
+            schema,
+            table,
+            where_clause,
+            order_clause,
+            0,
+            EXPORT_MAX_ROWS,
+        );
+    }
+    let sql = table_data_select_sql(
+        connection,
+        database,
+        schema,
+        table,
+        columns,
+        where_clause,
+        order_clause,
+        EXPORT_MAX_ROWS + 1,
+        0,
+    );
     let mut data = run_sql(connection, database, schema, &sql, EXPORT_MAX_ROWS + 1, None)?;
     if data.rows.len() > EXPORT_MAX_ROWS {
         data.rows.truncate(EXPORT_MAX_ROWS);
@@ -1272,6 +1588,10 @@ fn run_sql(
         payload["executionId"] = json!(execution_id);
     }
     let value = post_json(&format!("{API}/api/query/execute"), &payload)?;
+    parse_table_data_response(&value)
+}
+
+fn parse_table_data_response(value: &serde_json::Value) -> Result<TableData, String> {
     let columns = value
         .get("columns")
         .and_then(|columns| columns.as_array())
@@ -2358,13 +2678,187 @@ struct DatabaseObjects {
     rows: Vec<ObjectRow>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PropsDefinitionLabel {
+    Ddl,
+    MappingAndSettings,
+    IndexSettings,
+    CollectionInfo,
+    TableDetails,
+    ColumnFamilyLayout,
+    ObjectDefinition,
+    TopicStats,
+    ObjectOverview,
+}
+
+impl PropsDefinitionLabel {
+    fn text(self) -> &'static str {
+        match self {
+            Self::Ddl => "DDL",
+            Self::MappingAndSettings => tr("映射与配置"),
+            Self::IndexSettings => tr("索引配置"),
+            Self::CollectionInfo => tr("集合信息"),
+            Self::TableDetails => tr("表详情"),
+            Self::ColumnFamilyLayout => tr("列族结构"),
+            Self::ObjectDefinition => tr("对象定义"),
+            Self::TopicStats => tr("Topic 统计"),
+            Self::ObjectOverview => tr("对象概览"),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PropsFieldsLabel {
+    Fields,
+    Attributes,
+    ColumnFamilies,
+}
+
+impl PropsFieldsLabel {
+    fn text(self) -> &'static str {
+        match self {
+            Self::Fields => tr("字段"),
+            Self::Attributes => tr("属性"),
+            Self::ColumnFamilies => tr("列族"),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum PropsTab {
     Ddl,
     Fields,
     Indexes,
     ForeignKeys,
     Triggers,
+}
+
+impl PropsTab {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Ddl => "DDL",
+            Self::Fields => tr("字段"),
+            Self::Indexes => tr("索引"),
+            Self::ForeignKeys => tr("外键"),
+            Self::Triggers => tr("触发器"),
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct PropsCapabilities {
+    ddl: bool,
+    columns: bool,
+    indexes: bool,
+    foreign_keys: bool,
+    triggers: bool,
+    definition_is_json: bool,
+    definition_label: PropsDefinitionLabel,
+    fields_label: PropsFieldsLabel,
+}
+
+impl PropsCapabilities {
+    const RELATIONAL: Self = Self {
+        ddl: true,
+        columns: true,
+        indexes: true,
+        foreign_keys: true,
+        triggers: true,
+        definition_is_json: false,
+        definition_label: PropsDefinitionLabel::Ddl,
+        fields_label: PropsFieldsLabel::Fields,
+    };
+    const ANALYTICS: Self = Self {
+        ddl: true,
+        columns: true,
+        indexes: true,
+        foreign_keys: false,
+        triggers: false,
+        definition_is_json: false,
+        definition_label: PropsDefinitionLabel::Ddl,
+        fields_label: PropsFieldsLabel::Fields,
+    };
+    const DEFINITION_AND_FIELDS: Self = Self {
+        ddl: true,
+        columns: true,
+        indexes: false,
+        foreign_keys: false,
+        triggers: false,
+        definition_is_json: false,
+        definition_label: PropsDefinitionLabel::Ddl,
+        fields_label: PropsFieldsLabel::Fields,
+    };
+    const FIELDS_ONLY: Self = Self {
+        ddl: false,
+        columns: true,
+        indexes: false,
+        foreign_keys: false,
+        triggers: false,
+        definition_is_json: false,
+        definition_label: PropsDefinitionLabel::Ddl,
+        fields_label: PropsFieldsLabel::Fields,
+    };
+
+    const fn search(definition_label: PropsDefinitionLabel) -> Self {
+        Self {
+            ddl: true,
+            columns: true,
+            indexes: false,
+            foreign_keys: false,
+            triggers: false,
+            definition_is_json: true,
+            definition_label,
+            fields_label: PropsFieldsLabel::Fields,
+        }
+    }
+
+    const fn indexed_definition(
+        definition_label: PropsDefinitionLabel,
+        definition_is_json: bool,
+    ) -> Self {
+        Self {
+            ddl: true,
+            columns: true,
+            indexes: true,
+            foreign_keys: false,
+            triggers: false,
+            definition_is_json,
+            definition_label,
+            fields_label: PropsFieldsLabel::Fields,
+        }
+    }
+
+    fn tab_label(self, tab: PropsTab) -> &'static str {
+        match tab {
+            PropsTab::Ddl => self.definition_label.text(),
+            PropsTab::Fields => self.fields_label.text(),
+            _ => tab.label(),
+        }
+    }
+
+    fn tabs(self) -> Vec<PropsTab> {
+        let mut tabs = Vec::new();
+        if self.ddl {
+            tabs.push(PropsTab::Ddl);
+        }
+        if self.columns {
+            tabs.push(PropsTab::Fields);
+        }
+        if self.indexes {
+            tabs.push(PropsTab::Indexes);
+        }
+        if self.foreign_keys {
+            tabs.push(PropsTab::ForeignKeys);
+        }
+        if self.triggers {
+            tabs.push(PropsTab::Triggers);
+        }
+        tabs
+    }
+
+    fn default_tab(self) -> PropsTab {
+        self.tabs().first().copied().unwrap_or(PropsTab::Fields)
+    }
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -2432,6 +2926,11 @@ struct TableProps {
     indexes: Vec<IndexInfo>,
     foreign_keys: Vec<ForeignKeyInfo>,
     triggers: Vec<TriggerInfo>,
+    ddl_error: Option<String>,
+    columns_error: Option<String>,
+    indexes_error: Option<String>,
+    foreign_keys_error: Option<String>,
+    triggers_error: Option<String>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -2755,6 +3254,7 @@ enum ConnectionFormTab {
 enum ConnectionDialogBusy {
     Test,
     Save,
+    InstallDriver,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -2834,6 +3334,7 @@ struct NewConnectionDialog {
     original: ConnectionFormSnapshot,
     busy: Option<ConnectionDialogBusy>,
     result: Option<(bool, String)>,
+    driver_install_error: Option<String>,
 }
 
 struct Omdb {
@@ -3886,6 +4387,120 @@ mod export_tests {
             ],
             has_more: false,
         }
+    }
+
+    #[test]
+    fn table_data_select_sql_uses_cypher_for_neo4j() {
+        let mut connection = connection();
+        connection.db_type = "neo4j".into();
+        let sql = table_data_select_sql(
+            &connection,
+            "",
+            "",
+            "Person",
+            &[
+                omdb_core::sql_dialect::OMDB_NEO4J_ELEMENT_ID_COLUMN.to_string(),
+                "name".to_string(),
+            ],
+            "n.name = 'Ann'",
+            "n.name ASC",
+            51,
+            10,
+        );
+        assert_eq!(
+            sql,
+            "MATCH (n:`Person`) WHERE n.name = 'Ann' RETURN elementId(n) AS `__OMDB_ELEMENT_ID`, n.`name` AS `name` ORDER BY n.name ASC SKIP 10 LIMIT 51;"
+        );
+    }
+
+    #[test]
+    fn table_data_select_sql_keeps_sql_paging_for_relational_engines() {
+        let connection = connection();
+        assert_eq!(
+            table_data_select_sql(&connection, "", "", "users", &[], "", "", 51, 100),
+            "SELECT * FROM `users` LIMIT 51 OFFSET 100;"
+        );
+    }
+
+    #[test]
+    fn table_data_select_sql_passes_schema_when_provided() {
+        let mut connection = connection();
+        connection.db_type = "postgres".into();
+        assert_eq!(
+            table_data_select_sql(&connection, "app", "audit", "events", &[], "", "", 50, 0),
+            "SELECT * FROM \"audit\".\"events\" LIMIT 50;"
+        );
+    }
+
+    #[test]
+    fn pick_preferred_schema_prefers_engine_default_before_system_schemas() {
+        let mut connection = connection();
+        connection.db_type = "postgres".into();
+        let schemas = vec![
+            "pg_catalog".into(),
+            "analytics".into(),
+            "public".into(),
+        ];
+        assert_eq!(
+            pick_preferred_schema(&connection, &schemas).as_deref(),
+            Some("public")
+        );
+        let ordered = order_schemas_with_preferred(&connection, schemas);
+        assert_eq!(ordered.first().map(String::as_str), Some("public"));
+
+        connection.db_type = "sqlserver".into();
+        let mssql_schemas = vec!["sys".into(), "sales".into(), "dbo".into()];
+        assert_eq!(
+            pick_preferred_schema(&connection, &mssql_schemas).as_deref(),
+            Some("dbo")
+        );
+    }
+
+    #[test]
+    fn props_tabs_follow_the_connection_type() {
+        let mut connection = connection();
+        assert_eq!(
+            connection.props_capabilities().tabs(),
+            vec![
+                PropsTab::Ddl,
+                PropsTab::Fields,
+                PropsTab::Indexes,
+                PropsTab::ForeignKeys,
+                PropsTab::Triggers,
+            ]
+        );
+        connection.db_type = "neo4j".into();
+        let neo4j = connection.props_capabilities();
+        assert_eq!(neo4j.tabs(), vec![PropsTab::Fields]);
+        assert_eq!(neo4j.tab_label(PropsTab::Fields), tr("属性"));
+
+        connection.db_type = "salesforce".into();
+        let salesforce = connection.props_capabilities();
+        assert_eq!(salesforce.tabs(), vec![PropsTab::Ddl, PropsTab::Fields]);
+        assert!(salesforce.definition_is_json);
+        assert_eq!(salesforce.tab_label(PropsTab::Ddl), tr("对象定义"));
+
+        connection.db_type = "elasticsearch".into();
+        let es = connection.props_capabilities();
+        assert_eq!(es.tabs(), vec![PropsTab::Ddl, PropsTab::Fields]);
+        assert!(es.definition_is_json);
+        assert_eq!(es.tab_label(PropsTab::Ddl), tr("映射与配置"));
+
+        connection.db_type = "mongodb".into();
+        let mongo = connection.props_capabilities();
+        assert_eq!(mongo.tabs(), vec![PropsTab::Ddl, PropsTab::Fields, PropsTab::Indexes]);
+        assert_eq!(mongo.tab_label(PropsTab::Ddl), tr("集合信息"));
+
+        connection.db_type = "hbase".into();
+        let hbase = connection.props_capabilities();
+        assert_eq!(hbase.tabs(), vec![PropsTab::Ddl, PropsTab::Fields]);
+        assert_eq!(hbase.tab_label(PropsTab::Fields), tr("列族"));
+
+        connection.db_type = "clickhouse".into();
+        assert_eq!(
+            connection.props_capabilities().tabs(),
+            vec![PropsTab::Ddl, PropsTab::Fields, PropsTab::Indexes]
+        );
     }
 
     #[test]

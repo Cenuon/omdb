@@ -1272,15 +1272,81 @@ impl Omdb {
                 div().px_4().pb_3().child(if ok {
                     Alert::success("connection-result", message)
                         .with_size(gpui_kit::component::Size::Small)
+                        .into_any_element()
                 } else {
-                    Alert::error("connection-result", message)
-                        .with_size(gpui_kit::component::Size::Small)
+                    connection_result_error(message, dialog, weak.clone(), colors)
                 }),
             );
         }
         let body = body.into_any_element();
         (header, body, footer)
     }
+}
+
+/// A failed connection test stays actionable: when the error names a managed
+/// driver, the red card offers to install it in place.
+fn connection_result_error(
+    message: String,
+    dialog: &NewConnectionDialog,
+    weak: gpui_kit::WeakEntity<Omdb>,
+    colors: gpui_kit::component::ThemeColor,
+) -> gpui_kit::AnyElement {
+    let installing = dialog.busy == Some(ConnectionDialogBusy::InstallDriver);
+    let missing_driver = connection_form::missing_driver_key(&message);
+    let mut card = v_flex()
+        .w_full()
+        .gap_2()
+        .p_3()
+        .rounded(px(ui::tokens::CONTROL_RADIUS))
+        .border_1()
+        .border_color(colors.danger.opacity(0.35))
+        .bg(colors.danger.opacity(0.06))
+        .child(
+            h_flex()
+                .w_full()
+                .items_start()
+                .gap_2()
+                .child(
+                    Icon::new(IconName::CircleX)
+                        .with_size(px(16.))
+                        .flex_none()
+                        .text_color(colors.danger),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(Label::new(message.clone()).w_full().text_sm().text_color(colors.danger)),
+                ),
+        );
+    if missing_driver.is_some() {
+        if let Some(error) = dialog.driver_install_error.clone() {
+            card = card.child(
+                Label::new(trf("安装驱动失败：{error}", &[("error", error)]))
+                    .w_full()
+                    .text_xs()
+                    .text_color(colors.danger),
+            );
+        }
+        card = card.child(
+            h_flex().w_full().justify_end().child(
+                Button::new("connection-install-driver")
+                    .with_size(gpui_kit::component::Size::Small)
+                    .primary()
+                    .label(if installing {
+                        tr("正在安装驱动…")
+                    } else {
+                        tr("安装驱动")
+                    })
+                    .loading(installing)
+                    .disabled(dialog.busy.is_some())
+                    .on_click(move |_, _, cx| {
+                        let _ = weak.update(cx, |this, cx| this.install_missing_driver(cx));
+                    }),
+            ),
+        );
+    }
+    card.into_any_element()
 }
 
 fn salesforce_auth_controls(

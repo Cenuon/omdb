@@ -307,6 +307,8 @@ impl Omdb {
         let mut child_entries = Vec::new();
 
         let is_redis = connection.db_type.eq_ignore_ascii_case("redis");
+        let object_group_label = connection.sidebar_object_group_label();
+        let mut visible_databases = 0usize;
         for database in self
             .databases
             .get(&connection.id)
@@ -332,6 +334,7 @@ impl Omdb {
             }
 
             let db_open = !is_redis && (self.open_databases.contains(&key) || searching);
+            visible_databases += 1;
             children.push(
                 self.database_row(&connection.id, &database, depth, child_tint, cx)
                     .into_any_element(),
@@ -349,9 +352,37 @@ impl Omdb {
                     .pb_1()
                     .text_xs()
                     .text_color(colors.muted_foreground)
-                    .child("TABLES")
+                    .child(object_group_label)
                     .into_any_element(),
             );
+
+            if !searching && !self.tables.contains_key(&key) {
+                children.push(
+                    div()
+                        .w_full()
+                        .pl(px(TABLE_INDENT + depth * TREE_INDENT_STEP))
+                        .py_1()
+                        .text_xs()
+                        .text_color(colors.muted_foreground)
+                        .child(tr("正在加载…"))
+                        .into_any_element(),
+                );
+                continue;
+            }
+
+            if !searching && tables.is_empty() {
+                children.push(
+                    div()
+                        .w_full()
+                        .pl(px(TABLE_INDENT + depth * TREE_INDENT_STEP))
+                        .py_1()
+                        .text_xs()
+                        .text_color(colors.muted_foreground)
+                        .child(tr("暂无对象"))
+                        .into_any_element(),
+                );
+                continue;
+            }
 
             for table in tables {
                 if searching && !conn_match && !db_match && !text_matches(filter, &table) {
@@ -429,6 +460,25 @@ impl Omdb {
                 );
                 child_entries.push(TreeEntry::Table(connection.id.clone(), database.clone()));
             }
+        }
+
+        if !searching && self.open_connections.contains(&connection.id) && visible_databases == 0
+        {
+            let placeholder = if !self.databases.contains_key(&connection.id) {
+                tr("正在加载…")
+            } else {
+                tr("暂无对象")
+            };
+            children.push(
+                div()
+                    .w_full()
+                    .pl(px(DATABASE_INDENT + depth * TREE_INDENT_STEP))
+                    .py_1()
+                    .text_xs()
+                    .text_color(colors.muted_foreground)
+                    .child(placeholder)
+                    .into_any_element(),
+            );
         }
 
         if !searching && crate::views::user_admin::entry_visible(connection) {
