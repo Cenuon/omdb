@@ -6,6 +6,55 @@ entry corresponds to a `desktop-vX.Y.Z` GitHub tag and release.
 
 ## [Unreleased]
 
+## [0.1.17] - 2026-12-15
+
+### English
+
+#### Added
+
+- Database and object browsing for Etcd, ZooKeeper, MongoDB, DynamoDB,
+  Elasticsearch, Easysearch, Solr, CouchDB, Meilisearch, Message Queues
+  (Pulsar, Kafka, RocketMQ, RabbitMQ), Nacos, Consul, and MQTT, with
+  engine-specific sidebar group labels and loading/empty states.
+- Structured table data browsing (`POST /api/table/data`) for non-SQL
+  document, search, vector, HBase, message-queue, registry, and KV engines,
+  with inline SQL editing disabled on non-relational grids.
+- Engine-adapted table properties inspector (`GET /api/schema/object-definition`),
+  with tailored tab titles, JSON/SQL definition viewer, and per-tab error
+  recovery so one unsupported metadata endpoint never blocks the whole panel.
+- In-place **Install Driver** action inside connection test error cards when a
+  managed driver is missing or corrupt.
+
+#### Fixed
+
+- Cold connections now initialize their pool on sidebar expand, and database
+  expansion/table opening resolve preferred default schemas (`public`, `dbo`,
+  `main`, `default`) while skipping system schemas.
+- Driver, plugin marketplace, changelog, and update downloads now honor the
+  system HTTP/HTTPS proxy while keeping database and local connections direct,
+  and official download/update endpoints are restored.
+
+### 中文
+
+#### 新增
+
+- 补齐 Etcd、ZooKeeper、MongoDB、DynamoDB、Elasticsearch、Easysearch、Solr、
+  CouchDB、Meilisearch、消息队列（Pulsar / Kafka / RocketMQ / RabbitMQ）、
+  Nacos、Consul 与 MQTT 的库与对象枚举，并适配侧边栏分组标题及加载中/空列表提示。
+- 新增非 SQL 引擎结构化数据读取接口（`POST /api/table/data`），支持文档、
+  检索、向量、HBase、消息队列、配置注册中心与 KV 对象直接打开表数据，并在非关系型
+  网格中禁用无效的行内 SQL 编辑。
+- 数据表属性面板按数据库与连接类型适配（`GET /api/schema/object-definition`），
+  支持差异化标签页标题、JSON/SQL 只读定义视图以及单标签页独立容错与重试。
+- 连接测试因托管驱动缺失或损坏失败时，错误卡片支持直接点击**安装驱动**。
+
+#### 修复
+
+- 冷连接首次展开时自动初始化连接池；展开数据库和打开数据表时自动优选默认
+  Schema（`public` / `dbo` / `main` / `default`）并跳过系统 Schema。
+- 驱动下载、插件市场、更新检查与更新日志请求支持遵循系统 HTTP/HTTPS 代理，同时
+  保持数据库连接与本地连接直连，并修复官方下载与更新地址。
+
 ## [0.1.16] - 2026-12-14
 
 ### English
