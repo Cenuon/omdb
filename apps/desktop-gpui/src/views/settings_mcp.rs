@@ -21,7 +21,7 @@ use omdb_core::storage::{
 };
 
 use super::common::connection_icon;
-use super::settings::{compact_select, row, SettingsView};
+use super::settings::{compact_select, row, SettingsView, SETTING_CONTROL_SIZE, SETTING_CONTROL_WIDTH};
 use crate::mcp::{McpHttpStatus, McpStatusPayload};
 use crate::ui::controls::{accent_switch, integrated_search_header};
 use crate::*;
@@ -1093,7 +1093,7 @@ fn dropdown_button(
     ghost: bool,
     cx: &App,
 ) -> Button {
-    compact_select(id, label, ghost, Some(gpui_kit::rems(8.5)), cx)
+    compact_select(id, label, ghost, Some(SETTING_CONTROL_WIDTH), cx)
 }
 
 fn compact_dropdown_button(
@@ -1810,7 +1810,7 @@ fn mcp_http_service_item(view: WeakEntity<SettingsView>) -> SettingItem {
                         this.child(
                             Button::new("mcp-settings-reset")
                                 .ghost()
-                                .with_size(ui::tokens::CONTROL_SIZE)
+                                .with_size(SETTING_CONTROL_SIZE)
                                 .label(tr("取消"))
                                 .disabled(mcp.saving || mcp.loading)
                                 .on_click(move |_, window, cx| {
@@ -1823,7 +1823,7 @@ fn mcp_http_service_item(view: WeakEntity<SettingsView>) -> SettingItem {
                         .child(
                             Button::new("mcp-save")
                                 .primary()
-                                .with_size(ui::tokens::CONTROL_SIZE)
+                                .with_size(SETTING_CONTROL_SIZE)
                                 .label(tr("应用更改"))
                                 .loading(mcp.saving)
                                 .on_click(move |_, window, cx| {
@@ -1837,7 +1837,7 @@ fn mcp_http_service_item(view: WeakEntity<SettingsView>) -> SettingItem {
                         this.child(
                             Button::new("mcp-reload")
                                 .outline()
-                                .with_size(ui::tokens::CONTROL_SIZE)
+                                .with_size(SETTING_CONTROL_SIZE)
                                 .label(tr("重新读取"))
                                 .disabled(mcp.saving || mcp.loading)
                                 .on_click(move |_, window, cx| {
@@ -3344,7 +3344,7 @@ fn mcp_input_field(
         .child(
             Input::new(&input)
                 .cleanable(false)
-                .with_size(ui::tokens::CONTROL_SIZE)
+                .with_size(SETTING_CONTROL_SIZE)
                 .w(gpui_kit::rems(width / 16.)),
         )
         .into_any_element()
@@ -3362,7 +3362,7 @@ fn mcp_flex_field(
             Field::new().label(label).child(
                 Input::new(&input)
                     .cleanable(false)
-                    .with_size(ui::tokens::CONTROL_SIZE)
+                    .with_size(SETTING_CONTROL_SIZE)
                     .w_full(),
             ),
         )
@@ -3379,7 +3379,7 @@ fn mcp_wide_field(
         .child(
             Input::new(&input)
                 .cleanable(false)
-                .with_size(ui::tokens::CONTROL_SIZE)
+                .with_size(SETTING_CONTROL_SIZE)
                 .w_full(),
         )
         .into_any_element()

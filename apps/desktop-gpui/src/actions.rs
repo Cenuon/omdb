@@ -285,7 +285,6 @@ impl Omdb {
         .detach();
         this.startup(cx);
         if initial_settings.auto_check_updates {
-            this.check_for_update(cx);
             let channel = crate::configured_update_channel();
             let source = crate::configured_download_source();
             let locale = this.language.clone();
@@ -297,7 +296,7 @@ impl Omdb {
                     let _ = weak.update(cx, |this, cx| {
                         let available = info.update_available;
                         let version = info.latest_version.clone();
-                        this.latest_update = Some(info);
+                        this.apply_update_info(info, cx);
                         if available {
                             this.show_notice(
                                 &trf("发现新版本 v{version}，可在“关于”或菜单中查看更新", &[("version", version)]),
@@ -615,6 +614,116 @@ impl Omdb {
         self.run_sql_file_dialog(&connection_id, &database, window, cx);
     }
 
+    pub(crate) fn apply_update_info(
+        &mut self,
+        info: omdb_core::update::UpdateInfo,
+        cx: &mut Context<Self>,
+    ) {
+        if info.update_available {
+            let level = compare_versions(&info.current_version, &info.latest_version)
+                .unwrap_or(UpdateLevel::Patch);
+            self.update = Some(UpdateInfo {
+                version: info.latest_version.clone(),
+                level,
+            });
+        } else {
+            self.update = None;
+        }
+        self.latest_update = Some(info);
+        cx.notify();
+    }
+
+    pub(crate) fn open_update_dialog(
+        &self,
+        info: omdb_core::update::UpdateInfo,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let title = if info.update_available {
+            tr("发现新版本")
+        } else {
+            tr("检查更新")
+        };
+        let current = info.current_version;
+        let latest = info.latest_version;
+        let notes = info.release_notes;
+        let url = info.release_url;
+        let available = info.update_available;
+        window.open_dialog(cx, move |dialog, _window, cx| {
+            let colors = cx.theme().colors;
+            let body = v_flex()
+                .gap_2()
+                .child(
+                    div()
+                        .text_sm()
+                        .child(if available {
+                            trf(
+                                "当前版本 v{current}，最新版本 v{latest}。",
+                                &[("current", current.clone()), ("latest", latest.clone())],
+                            )
+                        } else {
+                            trf(
+                                "当前已是最新版本 v{current}。",
+                                &[("current", current.clone())],
+                            )
+                        }),
+                )
+                .when(!notes.trim().is_empty(), |this| {
+                    this.child(
+                        div()
+                            .id("update-notes-body")
+                            .max_h(px(220.))
+                            .overflow_y_scroll()
+                            .p_2()
+                            .rounded(px(ui::tokens::CONTROL_RADIUS))
+                            .border_1()
+                            .border_color(colors.border)
+                            .text_xs()
+                            .text_color(colors.muted_foreground)
+                            .child(notes.clone()),
+                    )
+                });
+            let download_url = url.clone();
+            let mut footer = gpui_kit::component::dialog::DialogFooter::new();
+            if available && !download_url.is_empty() {
+                footer = footer.child(
+                    Button::new("update-open-url")
+                        .primary()
+                        .small()
+                        .label(tr("前往下载"))
+                        .on_click(move |_, window, cx| {
+                            let _ = ui::platform::open_external(&download_url);
+                            window.close_dialog(cx);
+                        }),
+                );
+            }
+            footer = footer.child(
+                Button::new("update-close")
+                    .outline()
+                    .small()
+                    .label(tr("关闭"))
+                    .on_click(|_, window, cx| window.close_dialog(cx)),
+            );
+            dialog
+                .title(title)
+                .w(px(460.))
+                .child(body)
+                .footer(footer)
+        });
+    }
+
+    pub(crate) fn open_available_update(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(info) = self
+            .latest_update
+            .clone()
+            .filter(|info| info.update_available)
+        {
+            self.open_update_dialog(info, window, cx);
+        } else {
+            self.check_for_updates_interactive(window, cx);
+        }
+    }
+
     pub(crate) fn check_for_updates_interactive(
         &mut self,
         window: &mut Window,
@@ -631,78 +740,8 @@ impl Omdb {
             let result = task.await;
             let _ = weak.update_in(cx, |this, window, cx| match result {
                 Ok(info) => {
-                    this.latest_update = Some(info.clone());
-                    let title = if info.update_available {
-                        tr("发现新版本")
-                    } else {
-                        tr("检查更新")
-                    };
-                    let current = info.current_version.clone();
-                    let latest = info.latest_version.clone();
-                    let notes = info.release_notes.clone();
-                    let url = info.release_url.clone();
-                    let available = info.update_available;
-                    window.open_dialog(cx, move |dialog, _window, cx| {
-                        let colors = cx.theme().colors;
-                        let body = v_flex()
-                            .gap_2()
-                            .child(
-                                div()
-                                    .text_sm()
-                                    .child(if available {
-                                        trf(
-                                            "当前版本 v{current}，最新版本 v{latest}。",
-                                            &[("current", current.clone()), ("latest", latest.clone())],
-                                        )
-                                    } else {
-                                        trf(
-                                            "当前已是最新版本 v{current}。",
-                                            &[("current", current.clone())],
-                                        )
-                                    }),
-                            )
-                            .when(!notes.trim().is_empty(), |this| {
-                                this.child(
-                                    div()
-                                        .id("update-notes-body")
-                                        .max_h(px(220.))
-                                        .overflow_y_scroll()
-                                        .p_2()
-                                        .rounded(px(ui::tokens::CONTROL_RADIUS))
-                                        .border_1()
-                                        .border_color(colors.border)
-                                        .text_xs()
-                                        .text_color(colors.muted_foreground)
-                                        .child(notes.clone()),
-                                )
-                            });
-                        let download_url = url.clone();
-                        let mut footer = gpui_kit::component::dialog::DialogFooter::new();
-                        if available && !download_url.is_empty() {
-                            footer = footer.child(
-                                Button::new("update-open-url")
-                                    .primary()
-                                    .small()
-                                    .label(tr("前往下载"))
-                                    .on_click(move |_, window, cx| {
-                                        let _ = ui::platform::open_external(&download_url);
-                                        window.close_dialog(cx);
-                                    }),
-                            );
-                        }
-                        footer = footer.child(
-                            Button::new("update-close")
-                                .outline()
-                                .small()
-                                .label(tr("关闭"))
-                                .on_click(|_, window, cx| window.close_dialog(cx)),
-                        );
-                        dialog
-                            .title(title)
-                            .w(px(460.))
-                            .child(body)
-                            .footer(footer)
-                    });
+                    this.apply_update_info(info.clone(), cx);
+                    this.open_update_dialog(info, window, cx);
                 }
                 Err(error) => {
                     this.show_notice(
@@ -5284,8 +5323,20 @@ impl Omdb {
                 TableEvent::SelectRow(row) => {
                     this.selected_row = *row;
                     grid.update(cx, |state, cx| {
-                        state.delegate_mut().selected = *row;
-                        cx.notify();
+                        let multi = {
+                            let delegate = state.delegate_mut();
+                            let suppressed = std::mem::take(&mut delegate.selection.suppress_table_sync);
+                            if !suppressed && !delegate.selection.dragging {
+                                delegate.selection.select_single(*row);
+                            }
+                            delegate.selected = *row;
+                            delegate.selection.is_multi_row(delegate.rows.len())
+                        };
+                        if multi {
+                            state.clear_selection(cx);
+                        } else {
+                            cx.notify();
+                        }
                     });
                     cx.notify();
                 }
@@ -5297,8 +5348,20 @@ impl Omdb {
                     this.selected_row = *row;
                     this.selected_column = *col;
                     grid.update(cx, |state, cx| {
-                        state.delegate_mut().selected = *row;
-                        cx.notify();
+                        let multi = {
+                            let delegate = state.delegate_mut();
+                            let suppressed = std::mem::take(&mut delegate.selection.suppress_table_sync);
+                            if !suppressed && !delegate.selection.dragging {
+                                delegate.selection.select_single(*row);
+                            }
+                            delegate.selected = *row;
+                            delegate.selection.is_multi_row(delegate.rows.len())
+                        };
+                        if multi {
+                            state.clear_selection(cx);
+                        } else {
+                            cx.notify();
+                        }
                     });
                     cx.notify();
                 }
@@ -5335,11 +5398,22 @@ impl Omdb {
         let Some(grid) = self.grid.as_ref() else {
             return false;
         };
-        let Some(text) = grid.read(cx).delegate().selected_tsv() else {
+        let (count, text) = {
+            let delegate = grid.read(cx).delegate();
+            (delegate.selected_row_count(), delegate.selected_tsv())
+        };
+        let Some(text) = text else {
             return false;
         };
         cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(text));
-        self.show_notice(tr("已复制"), cx);
+        if count > 1 {
+            self.show_notice(
+                &trf("已复制 {count} 行", &[("count", count.to_string())]),
+                cx,
+            );
+        } else {
+            self.show_notice(tr("已复制"), cx);
+        }
         true
     }
 
@@ -5781,59 +5855,117 @@ impl Omdb {
         let Some(grid) = self.grid.clone() else {
             return;
         };
-        let row = grid
-            .read(cx)
-            .selected_cell()
-            .map(|(row, _)| row)
-            .or_else(|| grid.read(cx).selected_row());
-        match row {
-            Some(row) => self.delete_row_at(row, cx),
-            None => self.show_notice(tr("请先选择一行"), cx),
-        }
+        let rows = grid.read(cx).delegate().effective_selected_rows();
+        self.delete_rows(&rows, cx);
     }
 
     pub(crate) fn delete_row_at(&mut self, row: usize, cx: &mut Context<Self>) {
-        if self.rows.get(row).is_none() {
+        self.delete_rows(&[row], cx);
+    }
+
+    pub(crate) fn delete_rows(&mut self, rows: &[usize], cx: &mut Context<Self>) {
+        let mut targets: Vec<usize> = rows
+            .iter()
+            .copied()
+            .filter(|&row| row < self.rows.len())
+            .collect();
+        targets.sort_unstable_by(|a, b| b.cmp(a));
+        targets.dedup();
+        if targets.is_empty() {
+            self.show_notice(tr("请先选择一行"), cx);
             return;
         }
-        if self.new_rows.contains(&row) {
-            self.rows.remove(row);
-            self.new_rows.remove(&row);
-            let shifted: HashSet<usize> = self
-                .new_rows
-                .drain()
-                .map(|index| if index > row { index - 1 } else { index })
-                .collect();
-            self.new_rows = shifted;
+
+        let mut removed_new = 0usize;
+        let mut marked_existing = 0usize;
+        for row in targets {
+            if self.new_rows.contains(&row) {
+                self.rows.remove(row);
+                self.new_rows.remove(&row);
+                self.new_rows = self
+                    .new_rows
+                    .drain()
+                    .map(|index| if index > row { index - 1 } else { index })
+                    .collect();
+                self.pending_deletes = self
+                    .pending_deletes
+                    .drain()
+                    .filter(|(index, _)| *index != row)
+                    .map(|(index, keys)| (if index > row { index - 1 } else { index }, keys))
+                    .collect();
+                self.pending_edits = self
+                    .pending_edits
+                    .drain()
+                    .filter(|((row_ix, _), _)| *row_ix != row)
+                    .map(|((row_ix, col_ix), edit)| {
+                        ((if row_ix > row { row_ix - 1 } else { row_ix }, col_ix), edit)
+                    })
+                    .collect();
+                if let Some(grid) = self.grid.clone() {
+                    grid.update(cx, |table, _| {
+                        let delegate = table.delegate_mut();
+                        if row < delegate.rows.len() {
+                            delegate.rows.remove(row);
+                        }
+                    });
+                }
+                removed_new += 1;
+                continue;
+            }
+            if self.pending_deletes.contains_key(&row) {
+                continue;
+            }
+            let Some(target) = self.edit_target() else {
+                break;
+            };
+            let keys = match self.row_keys(row, &target.tab_key, target.page) {
+                Ok(keys) => keys,
+                Err(message) => {
+                    self.show_notice(&message, cx);
+                    break;
+                }
+            };
+            self.pending_edits.retain(|(row_ix, _), _| *row_ix != row);
+            self.pending_deletes.insert(row, keys);
+            marked_existing += 1;
+        }
+
+        if removed_new > 0 {
+            if self.rows.is_empty() {
+                self.selected_row = 0;
+            } else if self.selected_row >= self.rows.len() {
+                self.selected_row = self.rows.len() - 1;
+            }
+            let clamped = self.selected_row;
             if let Some(grid) = self.grid.clone() {
                 grid.update(cx, |table, cx| {
-                    let delegate = table.delegate_mut();
-                    if row < delegate.rows.len() {
-                        delegate.rows.remove(row);
+                    {
+                        let delegate = table.delegate_mut();
+                        delegate.selection.clear();
+                        delegate.selected = clamped;
                     }
-                    cx.notify();
+                    table.clear_selection(cx);
                 });
             }
-            self.sync_flags(cx);
-            cx.notify();
-            return;
         }
-        if self.pending_deletes.contains_key(&row) {
-            return;
-        }
-        let Some(target) = self.edit_target() else {
-            return;
-        };
-        let keys = match self.row_keys(row, &target.tab_key, target.page) {
-            Ok(keys) => keys,
-            Err(message) => {
-                self.show_notice(&message, cx);
-                return;
-            }
-        };
-        self.pending_edits.retain(|(row_ix, _), _| *row_ix != row);
-        self.pending_deletes.insert(row, keys);
         self.sync_flags(cx);
+        if marked_existing > 1 {
+            self.show_notice(
+                &trf(
+                    "已标记删除 {count} 行，按 ✓ 提交",
+                    &[("count", marked_existing.to_string())],
+                ),
+                cx,
+            );
+        } else if removed_new > 1 && marked_existing == 0 {
+            self.show_notice(
+                &trf(
+                    "已删除 {count} 行",
+                    &[("count", removed_new.to_string())],
+                ),
+                cx,
+            );
+        }
         cx.notify();
     }
 
@@ -6376,18 +6508,6 @@ impl Omdb {
         self.load_active(window, cx);
     }
 
-    pub(crate) fn check_for_update(&self, cx: &mut Context<Self>) {
-        let task = cx.background_executor().spawn(async { fetch_update() });
-        cx.spawn(async move |weak, cx| {
-            let update = task.await;
-            let _ = weak.update(cx, |this, cx| {
-                this.update = update;
-                cx.notify();
-            });
-        })
-        .detach();
-    }
-
     pub(crate) fn reload(&mut self, cx: &mut Context<Self>) {
         self.load_epoch = self.load_epoch.wrapping_add(1);
         let epoch = self.load_epoch;
@@ -6761,6 +6881,94 @@ impl Omdb {
         delegate.set_frozen(pinned);
         self.install_grid(delegate, window, cx);
         cx.notify();
+    }
+
+    pub(crate) fn export_selected_rows(
+        &mut self,
+        mut rows: Vec<usize>,
+        format: ExportFormat,
+        cx: &mut Context<Self>,
+    ) {
+        rows.sort_unstable();
+        rows.dedup();
+        let selected_rows: Vec<Vec<String>> = rows
+            .into_iter()
+            .filter_map(|row| self.rows.get(row).cloned())
+            .collect();
+        if selected_rows.is_empty() || self.columns.is_empty() {
+            self.show_notice(tr("没有可导出的数据"), cx);
+            return;
+        }
+        let (connection, table) = if let Some(tab) = self
+            .active
+            .and_then(|index| self.tabs.get(index))
+            .filter(|tab| tab.kind == TabKind::Table)
+            .cloned()
+        {
+            let Some(connection) = self
+                .connections
+                .iter()
+                .find(|item| item.id == tab.connection_id)
+                .cloned()
+            else {
+                self.show_notice(tr("连接不可用"), cx);
+                return;
+            };
+            (connection, tab.table)
+        } else if let Some((connection, _, _)) = self.query_target() {
+            let table = self
+                .query_edit
+                .as_ref()
+                .map(|target| target.table.clone())
+                .or_else(|| {
+                    self.query_info
+                        .as_ref()
+                        .and_then(|info| sql_tables(&info.sql).into_iter().next())
+                })
+                .unwrap_or_else(|| "query_result".to_string());
+            (connection, table)
+        } else {
+            self.show_notice(tr("连接不可用"), cx);
+            return;
+        };
+
+        let data = TableData {
+            columns: self.columns.clone(),
+            column_types: self
+                .column_meta
+                .iter()
+                .map(|meta| meta.data_type.clone())
+                .collect(),
+            rows: selected_rows,
+            has_more: false,
+        };
+        let file_name = format!("{}_selected.{}", safe_export_stem(&table), format.extension());
+        let directory = export_directory();
+        let receiver = cx.prompt_for_new_path(&directory, Some(&file_name));
+        cx.spawn(async move |weak, cx| {
+            let path = match receiver.await {
+                Ok(Ok(Some(path))) => path,
+                Ok(Ok(None)) => return,
+                Ok(Err(error)) => {
+                    let _ = weak.update(cx, |this, cx| {
+                        this.show_notice(&trf("导出失败: {error}", &[("error", error.to_string())]), cx)
+                    });
+                    return;
+                }
+                Err(_) => return,
+            };
+            let task = cx.background_executor().spawn(async move {
+                let count = data.rows.len();
+                write_export(&path, format, &data, &table, &connection)?;
+                Ok::<usize, String>(count)
+            });
+            let result = task.await;
+            let _ = weak.update(cx, |this, cx| match result {
+                Ok(count) => this.show_notice(&trf("已导出 {count} 行", &[("count", count.to_string())]), cx),
+                Err(error) => this.show_notice(&trf("导出失败: {error}", &[("error", error.to_string())]), cx),
+            });
+        })
+        .detach();
     }
 
     pub(crate) fn export_table(

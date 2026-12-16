@@ -12,7 +12,7 @@ use gpui_kit::component::{
 };
 use gpui_kit::WeakEntity;
 
-use super::settings::{row, SettingsView};
+use super::settings::{row, SettingsView, SETTING_CONTROL_SIZE};
 use crate::*;
 
 pub(super) struct DriverStoreState {
@@ -457,7 +457,7 @@ impl SettingsView {
                 let view = view.read(cx);
                 let busy = view.drivers.busy.is_some();
                 let input = Input::new(&view.drivers.maven)
-                    .with_size(ui::tokens::CONTROL_SIZE)
+                    .with_size(SETTING_CONTROL_SIZE)
                     .w_full();
                 let weak = maven_weak.clone();
                 v_flex()

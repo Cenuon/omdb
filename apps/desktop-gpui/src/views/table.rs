@@ -150,11 +150,22 @@ impl Omdb {
                 menu
             })
             .into_any_element();
+        let selected_count = self
+            .grid
+            .as_ref()
+            .map(|grid| grid.read(cx).delegate().selected_row_count())
+            .unwrap_or(0);
         h_flex()
             .gap_2()
             .items_center()
             .text_xs()
             .text_color(muted)
+            .when(selected_count > 1, |this| {
+                this.child(div().text_color(colors.primary).child(trf(
+                    "已选 {count} 行",
+                    &[("count", selected_count.to_string())],
+                )))
+            })
             .child(div().child(trf("共 {} 行", &[("", self.rows.len().to_string())])))
             // Query results are one bounded run, not a paged table. Paging
             // here used to reload the active table behind the query result.

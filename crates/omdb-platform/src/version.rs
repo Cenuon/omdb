@@ -1,5 +1,7 @@
 pub fn normalize_version(version: &str) -> String {
-    version.trim().trim_start_matches('v').to_string()
+    let trimmed = version.trim();
+    let without_desktop = trimmed.strip_prefix("desktop-").unwrap_or(trimmed);
+    without_desktop.trim_start_matches('v').to_string()
 }
 
 pub fn parse_version(version: &str) -> Vec<u64> {
@@ -68,6 +70,15 @@ mod tests {
     fn normalizes_tag_versions() {
         assert_eq!(normalize_version("v1.2.3"), "1.2.3");
         assert_eq!(normalize_version(" 0.2.0 "), "0.2.0");
+        assert_eq!(normalize_version("desktop-v0.1.18"), "0.1.18");
+        assert_eq!(normalize_version("desktop-v0.1.19-beta.1"), "0.1.19-beta.1");
+    }
+
+    #[test]
+    fn compares_desktop_tag_versions() {
+        assert!(is_newer_version("desktop-v0.1.19", "0.1.18"));
+        assert!(!is_newer_version("desktop-v0.1.18", "0.1.18"));
+        assert!(is_newer_version("desktop-v0.1.19-beta.1", "0.1.18"));
     }
 
     #[test]

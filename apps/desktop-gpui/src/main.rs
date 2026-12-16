@@ -1112,25 +1112,25 @@ fn fetch_connections() -> Result<Vec<Connection>, String> {
     serde_json::from_value(value).map_err(|error| error.to_string())
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum UpdateLevel {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum UpdateLevel {
     Patch,
     Minor,
     Major,
 }
 
 #[derive(Clone)]
-struct UpdateInfo {
-    version: String,
-    level: UpdateLevel,
+pub(crate) struct UpdateInfo {
+    pub(crate) version: String,
+    pub(crate) level: UpdateLevel,
 }
 
 impl UpdateLevel {
-    fn color(self) -> Hsla {
+    pub(crate) fn color(self, colors: gpui_kit::component::ThemeColor) -> Hsla {
         match self {
-            UpdateLevel::Patch => gpui_kit::rgb(0x3F7FD0).into(),
-            UpdateLevel::Minor => gpui_kit::rgb(0xE0A83C).into(),
-            UpdateLevel::Major => gpui_kit::rgb(0xE5534B).into(),
+            UpdateLevel::Patch => colors.info,
+            UpdateLevel::Minor => colors.warning,
+            UpdateLevel::Major => colors.danger,
         }
     }
 }
@@ -1151,7 +1151,7 @@ fn parse_version(text: &str) -> (u32, u32, u32) {
     )
 }
 
-fn compare_versions(current: &str, latest: &str) -> Option<UpdateLevel> {
+pub(crate) fn compare_versions(current: &str, latest: &str) -> Option<UpdateLevel> {
     let (current_major, current_minor, current_patch) = parse_version(current);
     let (latest_major, latest_minor, latest_patch) = parse_version(latest);
     if latest_major > current_major {
@@ -1166,39 +1166,6 @@ fn compare_versions(current: &str, latest: &str) -> Option<UpdateLevel> {
     } else {
         None
     }
-}
-
-fn fetch_update() -> Option<UpdateInfo> {
-    let mut builder = ureq::AgentBuilder::new()
-        .timeout_connect(Duration::from_secs(3))
-        .timeout_read(Duration::from_secs(5));
-    // Follow the same HTTPS proxy as git/push without picking up all_proxy,
-    // which may be a SOCKS endpoint this build does not support.
-    if let Some(proxy) = std::env::var("https_proxy")
-        .or_else(|_| std::env::var("HTTPS_PROXY"))
-        .ok()
-        .and_then(|value| ureq::Proxy::new(&value).ok())
-    {
-        builder = builder.proxy(proxy);
-    }
-    let agent = builder.build();
-    // The releases/latest redirect names the newest tag and is not subject to
-    // the unauthenticated API rate limit.
-    let response = agent
-        .get("https://github.com/Cenuon/omdb/releases/latest")
-        .call()
-        .ok()?;
-    let final_url = response.get_url().to_string();
-    let tag = final_url.rsplit("/tag/").next()?;
-    if tag == final_url {
-        return None;
-    }
-    let latest = tag.trim_start_matches("desktop-v").trim_start_matches('v');
-    let level = compare_versions(env!("CARGO_PKG_VERSION"), latest)?;
-    Some(UpdateInfo {
-        version: latest.to_string(),
-        level,
-    })
 }
 
 /// JSON `null` is not a missing field: the server can report an absent name,
@@ -2967,6 +2934,7 @@ pub(crate) struct DragConnection {
 pub(crate) struct DragFolder {
     pub(crate) id: String,
     pub(crate) name: String,
+    pub(crate) index: usize,
 }
 
 enum PromptAction {
@@ -5630,5 +5598,18 @@ mod export_tests {
         assert!(legacy.confirm_dangerous_sql);
         assert!(legacy.confirm_close_dirty_tab);
         assert_eq!(legacy.csv_delimiter, ",");
+    }
+
+    #[test]
+    fn compare_versions_distinguishes_patch_minor_major_and_non_updates() {
+        assert_eq!(compare_versions("0.1.18", "0.1.19"), Some(UpdateLevel::Patch));
+        assert_eq!(compare_versions("0.1.18", "0.2.0"), Some(UpdateLevel::Minor));
+        assert_eq!(compare_versions("0.1.18", "1.0.0"), Some(UpdateLevel::Major));
+        assert_eq!(compare_versions("0.1.18", "0.1.18"), None);
+        assert_eq!(compare_versions("0.1.18", "0.1.17"), None);
+        assert_eq!(
+            compare_versions("0.1.18", "desktop-v0.2.0"),
+            Some(UpdateLevel::Minor)
+        );
     }
 }

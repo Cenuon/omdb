@@ -2,13 +2,10 @@ pub use omdb_platform::version::{base_version, is_newer_version, normalize_versi
 
 use serde::{Deserialize, Serialize};
 
-const LATEST_JSON_GITHUB_PATH: &str = "https://github.com/t8y2/dbx/releases/latest/download/latest.json";
-const LATEST_JSON_R2_PATH: &str = "releases/latest/latest.json";
-const LATEST_JSON_STABLE_R2_PATH: &str = "releases/stable/latest.json";
-const LATEST_JSON_BETA_R2_PATH: &str = "releases/beta/latest.json";
-const LATEST_JSON_CNB_PATH: &str = "https://cnb.cool/omdbio.com/omdb/-/releases/latest/download/latest.json";
-const LATEST_EN_NOTES_R2_PATH: &str = "changelog/latest-en.json";
-const GITHUB_RELEASE_API_PREFIX: &str = "https://api.github.com/repos/t8y2/dbx/releases/tags/v";
+const GITHUB_LATEST_RELEASE_API_URL: &str = "https://api.github.com/repos/Cenuon/omdb/releases/latest";
+const GITHUB_RELEASES_LIST_API_URL: &str = "https://api.github.com/repos/Cenuon/omdb/releases?per_page=20";
+const GITHUB_LATEST_RELEASE_REDIRECT_URL: &str = "https://github.com/Cenuon/omdb/releases/latest";
+const GITHUB_RELEASE_TAG_URL_PREFIX: &str = "https://github.com/Cenuon/omdb/releases/tag/";
 
 fn default_promoted() -> bool {
     true
@@ -81,117 +78,215 @@ pub enum UpdateChannel {
     Beta,
 }
 
+#[derive(Debug, Clone, Deserialize)]
+struct GithubReleaseResponse {
+    tag_name: String,
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    html_url: Option<String>,
+    #[serde(default)]
+    body: Option<String>,
+    #[serde(default)]
+    draft: bool,
+    #[serde(default)]
+    #[allow(dead_code)]
+    prerelease: bool,
+}
+
 pub async fn fetch_latest_release_for_channel(
     locale: &str,
-    source: crate::DownloadSource,
+    _source: crate::DownloadSource,
     channel: UpdateChannel,
 ) -> Result<TauriRelease, String> {
     let client = build_update_http_client()?;
 
-    let candidates = update_check_candidates(source, channel);
-    let resp = fetch_first_available(&client, &candidates).await?;
-
-    let mut release = resp.json::<TauriRelease>().await.map_err(|e| format!("Failed to parse update response: {e}"))?;
-    let identity_version = release_identity_version(&release).to_string();
-    if let Ok(github) = fetch_github_release_metadata(&client, &identity_version).await {
-        release.github = Some(github);
-    }
-    // 非中文界面用户额外拉取英文 release notes；失败/版本不匹配则保持 None，上层回退中文。
-    if !is_chinese_locale(locale) {
-        if let Ok(notes_en) = fetch_latest_release_notes_en(&client, &identity_version).await {
-            release.notes_en = Some(notes_en);
-        }
-    }
-    Ok(release)
-}
-
-/// Manifests promoted before the Release moved to its stable tag publish the
-/// stable base version in `version` but keep the beta tag in `release_tag`;
-/// GitHub metadata and R2 release notes are both keyed by that tag.
-fn release_identity_version(release: &TauriRelease) -> &str {
-    release.release_tag.as_deref().unwrap_or(&release.version)
-}
-
-async fn fetch_first_available(client: &reqwest::Client, candidates: &[String]) -> Result<reqwest::Response, String> {
-    let mut errors = Vec::with_capacity(candidates.len());
-    for url in candidates {
-        match client
-            .get(url)
-            .header(reqwest::header::USER_AGENT, "omdb-update-checker")
-            .header(reqwest::header::ACCEPT_ENCODING, "identity")
-            .send()
-            .await
-            .and_then(|response| response.error_for_status())
-        {
-            Ok(response) => return Ok(response),
-            Err(error) => errors.push(format!("{url}: {error}")),
-        }
-    }
-    Err(format!("Failed to check updates: {}", errors.join("; ")))
-}
-
-fn update_check_candidates(source: crate::DownloadSource, channel: UpdateChannel) -> Vec<String> {
-    let official = official_update_check_candidates(channel);
-    let cnb = cnb_update_check_candidates(channel);
-    // The selected source is always tried first; the other source stays as a fallback.
-    match source {
-        crate::DownloadSource::Official => official.into_iter().chain(cnb).collect(),
-        crate::DownloadSource::Cnb => cnb.into_iter().chain(official).collect(),
+    match channel {
+        UpdateChannel::Stable => match fetch_github_latest_release(&client).await {
+            Ok(gh) if !gh.draft && is_version_tag(&gh.tag_name) => {
+                Ok(tauri_release_from_github(gh, UpdateChannel::Stable, locale))
+            }
+            Ok(gh) => fetch_github_latest_redirect(&client, UpdateChannel::Stable)
+                .await
+                .map_err(|redirect_err| format!("Failed to check updates: invalid latest tag {}; {redirect_err}", gh.tag_name)),
+            Err(api_err) => fetch_github_latest_redirect(&client, UpdateChannel::Stable)
+                .await
+                .map_err(|redirect_err| format!("Failed to check updates: {api_err}; {redirect_err}")),
+        },
+        UpdateChannel::Beta => match fetch_github_releases_list(&client).await {
+            Ok(releases) => {
+                if let Some(selected) = select_github_release(&releases) {
+                    Ok(tauri_release_from_github(selected.clone(), UpdateChannel::Beta, locale))
+                } else {
+                    fetch_github_latest_redirect(&client, UpdateChannel::Beta)
+                        .await
+                        .map_err(|redirect_err| format!("Failed to check updates: no valid release found; {redirect_err}"))
+                }
+            }
+            Err(api_err) => fetch_github_latest_redirect(&client, UpdateChannel::Beta)
+                .await
+                .map_err(|redirect_err| format!("Failed to check updates: {api_err}; {redirect_err}")),
+        },
     }
 }
 
-fn official_update_check_candidates(channel: UpdateChannel) -> Vec<String> {
-    let r2_path = match channel {
-        UpdateChannel::Stable => LATEST_JSON_STABLE_R2_PATH,
-        UpdateChannel::Beta => LATEST_JSON_BETA_R2_PATH,
-    };
-    if matches!(channel, UpdateChannel::Beta) {
-        vec![format!("{}{}", crate::R2_CDN_BASE, r2_path)]
-    } else {
-        vec![
-            format!("{}{}", crate::R2_CDN_BASE, r2_path),
-            format!("{}{LATEST_JSON_R2_PATH}", crate::R2_CDN_BASE),
-            LATEST_JSON_GITHUB_PATH.to_string(),
-        ]
-    }
-}
-
-fn cnb_update_check_candidates(channel: UpdateChannel) -> Vec<String> {
-    // CNB only mirrors stable releases; beta checks stay on the official R2 beta manifest.
-    if matches!(channel, UpdateChannel::Beta) {
-        Vec::new()
-    } else {
-        vec![LATEST_JSON_CNB_PATH.to_string()]
-    }
-}
-
-// 拉取 R2 上的英文 release notes（仅最新版本）。version 必须与 latest.json 的 version 一致才采用，
-// 防止 sync-changelog 尚未更新时拿到旧版本英文 notes。
-async fn fetch_latest_release_notes_en(client: &reqwest::Client, expected_version: &str) -> Result<String, String> {
-    let url = format!("{}{LATEST_EN_NOTES_R2_PATH}", crate::R2_CDN_BASE);
-    let resp = client
-        .get(&url)
+async fn fetch_github_latest_release(client: &reqwest::Client) -> Result<GithubReleaseResponse, String> {
+    client
+        .get(GITHUB_LATEST_RELEASE_API_URL)
+        .header(reqwest::header::ACCEPT, "application/vnd.github+json")
         .header(reqwest::header::USER_AGENT, "omdb-update-checker")
         .send()
         .await
         .and_then(|r| r.error_for_status())
-        .map_err(|e| format!("Failed to fetch English release notes: {e}"))?;
-    let data: LatestEnNotes = resp.json().await.map_err(|e| format!("Failed to parse English release notes: {e}"))?;
-    if normalize_version(&data.version) == normalize_version(expected_version) {
-        Ok(data.notes)
+        .map_err(|e| format!("{GITHUB_LATEST_RELEASE_API_URL}: {e}"))?
+        .json::<GithubReleaseResponse>()
+        .await
+        .map_err(|e| format!("Failed to parse GitHub release response: {e}"))
+}
+
+async fn fetch_github_releases_list(client: &reqwest::Client) -> Result<Vec<GithubReleaseResponse>, String> {
+    client
+        .get(GITHUB_RELEASES_LIST_API_URL)
+        .header(reqwest::header::ACCEPT, "application/vnd.github+json")
+        .header(reqwest::header::USER_AGENT, "omdb-update-checker")
+        .send()
+        .await
+        .and_then(|r| r.error_for_status())
+        .map_err(|e| format!("{GITHUB_RELEASES_LIST_API_URL}: {e}"))?
+        .json::<Vec<GithubReleaseResponse>>()
+        .await
+        .map_err(|e| format!("Failed to parse GitHub releases response: {e}"))
+}
+
+async fn fetch_github_latest_redirect(
+    client: &reqwest::Client,
+    channel: UpdateChannel,
+) -> Result<TauriRelease, String> {
+    let resp = client
+        .get(GITHUB_LATEST_RELEASE_REDIRECT_URL)
+        .header(reqwest::header::USER_AGENT, "omdb-update-checker")
+        .send()
+        .await
+        .and_then(|r| r.error_for_status())
+        .map_err(|e| format!("{GITHUB_LATEST_RELEASE_REDIRECT_URL}: {e}"))?;
+    let final_url = resp.url().as_str().to_string();
+    let tag = tag_from_release_redirect_url(&final_url)
+        .ok_or_else(|| format!("Unexpected release redirect URL: {final_url}"))?;
+    Ok(tauri_release_from_github(
+        GithubReleaseResponse {
+            tag_name: tag.clone(),
+            name: None,
+            html_url: Some(format!("{GITHUB_RELEASE_TAG_URL_PREFIX}{tag}")),
+            body: None,
+            draft: false,
+            prerelease: false,
+        },
+        channel,
+        "",
+    ))
+}
+
+fn is_version_tag(tag: &str) -> bool {
+    let normalized = normalize_version(tag);
+    if normalized.is_empty() {
+        return false;
+    }
+    let mut parts = normalized.split('.');
+    let Some(major) = parts.next() else {
+        return false;
+    };
+    let Some(minor_and_rest) = parts.next() else {
+        return false;
+    };
+    !major.is_empty()
+        && major.bytes().all(|byte| byte.is_ascii_digit())
+        && minor_and_rest.bytes().next().is_some_and(|byte| byte.is_ascii_digit())
+}
+
+fn tag_from_release_redirect_url(url: &str) -> Option<String> {
+    let (_, after) = url.split_once("/releases/tag/")?;
+    let without_query = after.split(['?', '#']).next().unwrap_or(after);
+    let tag = without_query.trim_end_matches('/');
+    if tag.is_empty() || tag.contains('/') || !is_version_tag(tag) {
+        return None;
+    }
+    Some(tag.to_string())
+}
+
+fn select_github_release(releases: &[GithubReleaseResponse]) -> Option<&GithubReleaseResponse> {
+    let mut best: Option<&GithubReleaseResponse> = None;
+    for candidate in releases {
+        if candidate.draft || !is_version_tag(&candidate.tag_name) {
+            continue;
+        }
+        match best {
+            None => best = Some(candidate),
+            Some(current) => {
+                if is_newer_version(&candidate.tag_name, &current.tag_name) {
+                    best = Some(candidate);
+                }
+            }
+        }
+    }
+    best
+}
+
+fn extract_localized_release_notes(body: &str, locale: &str) -> String {
+    let has_en = body.lines().any(|line| line.trim() == "### English");
+    let has_zh = body.lines().any(|line| line.trim() == "### 中文");
+    if !has_en || !has_zh {
+        return body.trim().to_string();
+    }
+    let target_heading = if is_chinese_locale(locale) {
+        "### 中文"
     } else {
-        Err(format!("English release notes version {} mismatch expected {}", data.version, expected_version))
+        "### English"
+    };
+    let mut in_section = false;
+    let mut collected = Vec::new();
+    for line in body.lines() {
+        let trimmed = line.trim();
+        if !in_section {
+            if trimmed == target_heading {
+                in_section = true;
+            }
+            continue;
+        }
+        if trimmed.starts_with("### ") || trimmed.starts_with("## ") || trimmed.starts_with("**Full Changelog**:") {
+            break;
+        }
+        collected.push(line);
+    }
+    collected.join("\n").trim().to_string()
+}
+
+fn tauri_release_from_github(gh: GithubReleaseResponse, channel: UpdateChannel, locale: &str) -> TauriRelease {
+    let tag = gh.tag_name.trim().to_string();
+    let version = normalize_version(&tag);
+    let html_url = non_empty(gh.html_url.as_deref())
+        .map(ToOwned::to_owned)
+        .or_else(|| Some(format!("{GITHUB_RELEASE_TAG_URL_PREFIX}{tag}")));
+    let body = non_empty(gh.body.as_deref())
+        .map(|text| extract_localized_release_notes(text, locale));
+    TauriRelease {
+        version,
+        channel,
+        release_tag: Some(tag),
+        is_promoted: false,
+        promoted_from: None,
+        notes: None,
+        jdbc_plugin: None,
+        github: Some(GithubReleaseMetadata {
+            name: non_empty(gh.name.as_deref()).map(ToOwned::to_owned),
+            html_url,
+            body,
+        }),
+        notes_en: None,
     }
 }
 
 fn is_chinese_locale(locale: &str) -> bool {
     locale == "zh-CN" || locale == "zh-TW"
-}
-
-#[derive(Debug, Deserialize)]
-struct LatestEnNotes {
-    version: String,
-    notes: String,
 }
 
 fn build_update_http_client() -> Result<reqwest::Client, String> {
@@ -207,23 +302,6 @@ fn build_update_http_client() -> Result<reqwest::Client, String> {
 
 pub use omdb_platform::proxy::system_proxy_url;
 
-async fn fetch_github_release_metadata(
-    client: &reqwest::Client,
-    version: &str,
-) -> Result<GithubReleaseMetadata, String> {
-    let url = format!("{GITHUB_RELEASE_API_PREFIX}{}", normalize_version(version));
-    client
-        .get(url)
-        .header(reqwest::header::USER_AGENT, "omdb-update-checker")
-        .send()
-        .await
-        .and_then(|r| r.error_for_status())
-        .map_err(|e| format!("{e}"))?
-        .json::<GithubReleaseMetadata>()
-        .await
-        .map_err(|e| format!("Failed to parse GitHub release response: {e}"))
-}
-
 pub fn build_update_info(release: TauriRelease, current_version: &str) -> UpdateInfo {
     let latest_version = normalize_version(&release.version);
     let update_available = is_channel_update_available(release.channel, &latest_version, current_version)
@@ -238,11 +316,11 @@ pub fn build_update_info(release: TauriRelease, current_version: &str) -> Update
         .and_then(|metadata| non_empty(metadata.name.as_deref()))
         .map(ToOwned::to_owned)
         .unwrap_or_else(|| format!("Omdb v{latest_version}"));
-    let release_tag = release.release_tag.unwrap_or_else(|| format!("v{latest_version}"));
+    let release_tag = release.release_tag.unwrap_or_else(|| format!("desktop-v{latest_version}"));
     let release_url = github
         .and_then(|metadata| non_empty(metadata.html_url.as_deref()))
         .map(ToOwned::to_owned)
-        .unwrap_or_else(|| format!("https://github.com/t8y2/dbx/releases/tag/{release_tag}"));
+        .unwrap_or_else(|| format!("{GITHUB_RELEASE_TAG_URL_PREFIX}{release_tag}"));
     UpdateInfo {
         update_available,
         portable_mode: false,
@@ -348,8 +426,10 @@ fn non_empty(value: Option<&str>) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::{
-        build_update_info, normalize_version, release_identity_version, GithubReleaseMetadata, TauriRelease,
-        UpdateChannel,
+        build_update_info, extract_localized_release_notes, select_github_release, tag_from_release_redirect_url,
+        tauri_release_from_github, GithubReleaseMetadata, GithubReleaseResponse, TauriRelease, UpdateChannel,
+        GITHUB_LATEST_RELEASE_API_URL, GITHUB_LATEST_RELEASE_REDIRECT_URL, GITHUB_RELEASES_LIST_API_URL,
+        GITHUB_RELEASE_TAG_URL_PREFIX,
     };
 
     #[test]
@@ -360,7 +440,7 @@ mod tests {
               "jdbc_plugin": {
                 "version": "0.1.3",
                 "protocol_version": 1,
-                "url": "https://github.com/t8y2/dbx/releases/latest/download/dbx-jdbc-plugin-latest.zip"
+                "url": "https://github.com/Cenuon/omdb/releases/latest/download/omdb-jdbc-plugin-latest.zip"
               },
               "platforms": {}
             }"#,
@@ -371,7 +451,7 @@ mod tests {
 
         assert_eq!(jdbc.version, "0.1.3");
         assert_eq!(jdbc.protocol_version, 1);
-        assert_eq!(jdbc.url, "https://github.com/t8y2/dbx/releases/latest/download/dbx-jdbc-plugin-latest.zip");
+        assert_eq!(jdbc.url, "https://github.com/Cenuon/omdb/releases/latest/download/omdb-jdbc-plugin-latest.zip");
         assert_eq!(release.channel, UpdateChannel::Stable);
         assert!(release.is_promoted);
     }
@@ -411,7 +491,7 @@ mod tests {
             jdbc_plugin: None,
             github: Some(GithubReleaseMetadata {
                 name: Some("Omdb v0.5.3".to_string()),
-                html_url: Some("https://github.com/t8y2/dbx/releases/tag/v0.5.3".to_string()),
+                html_url: Some("https://github.com/Cenuon/omdb/releases/tag/v0.5.3".to_string()),
                 body: Some("### 新功能\n\n真实发布说明".to_string()),
             }),
             notes_en: None,
@@ -420,7 +500,7 @@ mod tests {
         let info = build_update_info(release, "0.5.2");
 
         assert_eq!(info.release_name, "Omdb v0.5.3");
-        assert_eq!(info.release_url, "https://github.com/t8y2/dbx/releases/tag/v0.5.3");
+        assert_eq!(info.release_url, "https://github.com/Cenuon/omdb/releases/tag/v0.5.3");
         assert_eq!(info.release_notes, "### 新功能\n\n真实发布说明");
         assert!(!info.portable_mode);
     }
@@ -438,7 +518,7 @@ mod tests {
             jdbc_plugin: None,
             github: Some(GithubReleaseMetadata {
                 name: Some("Omdb v0.5.3".to_string()),
-                html_url: Some("https://github.com/t8y2/dbx/releases/tag/v0.5.3".to_string()),
+                html_url: Some("https://github.com/Cenuon/omdb/releases/tag/v0.5.3".to_string()),
                 body: Some("### 新功能\n\n真实发布说明".to_string()),
             }),
             notes_en: Some("### New Features\n\nReal release notes".to_string()),
@@ -484,27 +564,7 @@ mod tests {
 
         let info = build_update_info(release, "0.6.59");
 
-        assert_eq!(info.release_url, "https://github.com/t8y2/dbx/releases/tag/v0.6.60-beta.20261028.1");
-    }
-
-    #[test]
-    fn release_identity_follows_the_tag_of_a_promoted_beta() {
-        let promoted = TauriRelease {
-            version: "0.6.60".to_string(),
-            channel: UpdateChannel::Stable,
-            release_tag: Some("v0.6.60-beta.20261028.1".to_string()),
-            is_promoted: true,
-            promoted_from: None,
-            notes: None,
-            jdbc_plugin: None,
-            github: None,
-            notes_en: None,
-        };
-        // latest-en.json is keyed by the tag, so a promoted beta must not be matched by its base version.
-        assert_eq!(normalize_version(release_identity_version(&promoted)), "0.6.60-beta.20261028.1");
-
-        let legacy = TauriRelease { release_tag: None, ..promoted };
-        assert_eq!(release_identity_version(&legacy), "0.6.60");
+        assert_eq!(info.release_url, "https://github.com/Cenuon/omdb/releases/tag/v0.6.60-beta.20261028.1");
     }
 
     #[test]
@@ -624,32 +684,105 @@ mod tests {
     }
 
     #[test]
-    fn update_check_candidates_follow_selected_source() {
+    fn update_urls_point_to_cenuon_omdb() {
+        for url in [
+            GITHUB_LATEST_RELEASE_API_URL,
+            GITHUB_RELEASES_LIST_API_URL,
+            GITHUB_LATEST_RELEASE_REDIRECT_URL,
+            GITHUB_RELEASE_TAG_URL_PREFIX,
+        ] {
+            assert!(url.contains("Cenuon/omdb"), "expected Cenuon/omdb in {url}");
+            assert!(!url.contains("t8y2/dbx"), "unexpected t8y2/dbx in {url}");
+        }
+    }
+
+    #[test]
+    fn github_desktop_release_maps_to_update_info() {
+        let gh = GithubReleaseResponse {
+            tag_name: "desktop-v0.1.18".to_string(),
+            name: Some("desktop-v0.1.18".to_string()),
+            html_url: None,
+            body: Some("### English\n\n- Added feature\n\n### 中文\n\n- 新增功能\n".to_string()),
+            draft: false,
+            prerelease: false,
+        };
+        let release = tauri_release_from_github(gh, UpdateChannel::Stable, "zh-CN");
+        let same_version = build_update_info(
+            TauriRelease {
+                version: release.version.clone(),
+                channel: release.channel,
+                release_tag: release.release_tag.clone(),
+                is_promoted: release.is_promoted,
+                promoted_from: release.promoted_from.clone(),
+                notes: release.notes.clone(),
+                jdbc_plugin: release.jdbc_plugin.clone(),
+                github: release.github.as_ref().map(|g| GithubReleaseMetadata {
+                    name: g.name.clone(),
+                    html_url: g.html_url.clone(),
+                    body: g.body.clone(),
+                }),
+                notes_en: release.notes_en.clone(),
+            },
+            "0.1.18",
+        );
+        assert_eq!(same_version.latest_version, "0.1.18");
+        assert_eq!(same_version.release_tag, "desktop-v0.1.18");
+        assert_eq!(same_version.release_url, "https://github.com/Cenuon/omdb/releases/tag/desktop-v0.1.18");
+        assert!(!same_version.update_available);
+        assert_eq!(same_version.release_notes, "- 新增功能");
+
+        let older_version = build_update_info(release, "0.1.17");
+        assert!(older_version.update_available);
+        assert_eq!(older_version.release_url, "https://github.com/Cenuon/omdb/releases/tag/desktop-v0.1.18");
+    }
+
+    #[test]
+    fn extracts_tag_from_redirect_url() {
         assert_eq!(
-            super::update_check_candidates(crate::DownloadSource::Official, UpdateChannel::Stable),
-            vec![
-                "https://dl.omdbio.com/releases/stable/latest.json",
-                "https://dl.omdbio.com/releases/latest/latest.json",
-                "https://github.com/t8y2/dbx/releases/latest/download/latest.json",
-                "https://cnb.cool/omdbio.com/omdb/-/releases/latest/download/latest.json",
-            ]
+            tag_from_release_redirect_url("https://github.com/Cenuon/omdb/releases/tag/desktop-v0.1.18").as_deref(),
+            Some("desktop-v0.1.18")
         );
         assert_eq!(
-            super::update_check_candidates(crate::DownloadSource::Cnb, UpdateChannel::Stable),
-            vec![
-                "https://cnb.cool/omdbio.com/omdb/-/releases/latest/download/latest.json",
-                "https://dl.omdbio.com/releases/stable/latest.json",
-                "https://dl.omdbio.com/releases/latest/latest.json",
-                "https://github.com/t8y2/dbx/releases/latest/download/latest.json",
-            ]
+            tag_from_release_redirect_url("https://github.com/Cenuon/omdb/releases/tag/desktop-v0.1.18/?ref=latest#top")
+                .as_deref(),
+            Some("desktop-v0.1.18")
         );
-        assert_eq!(
-            super::update_check_candidates(crate::DownloadSource::Official, UpdateChannel::Beta),
-            vec!["https://dl.omdbio.com/releases/beta/latest.json"]
-        );
-        assert_eq!(
-            super::update_check_candidates(crate::DownloadSource::Cnb, UpdateChannel::Beta),
-            vec!["https://dl.omdbio.com/releases/beta/latest.json"]
-        );
+        assert_eq!(tag_from_release_redirect_url("https://github.com/Cenuon/omdb/releases"), None);
+        assert_eq!(tag_from_release_redirect_url("https://github.com/Cenuon/omdb/releases/tag/agents-latest"), None);
+    }
+
+    #[test]
+    fn select_github_release_picks_highest_non_draft_version() {
+        let make = |tag: &str, draft: bool, prerelease: bool| GithubReleaseResponse {
+            tag_name: tag.to_string(),
+            name: None,
+            html_url: None,
+            body: None,
+            draft,
+            prerelease,
+        };
+        let list = vec![
+            make("desktop-v0.1.19-beta.1", true, true),
+            make("agents-latest", false, false),
+            make("desktop-v0.1.18", false, false),
+            make("desktop-v0.1.19-beta.1", false, true),
+        ];
+        assert_eq!(select_github_release(&list).map(|r| r.tag_name.as_str()), Some("desktop-v0.1.19-beta.1"));
+
+        let stable_vs_beta = vec![
+            make("desktop-v0.1.18-beta.1", false, true),
+            make("desktop-v0.1.18", false, false),
+        ];
+        assert_eq!(select_github_release(&stable_vs_beta).map(|r| r.tag_name.as_str()), Some("desktop-v0.1.18"));
+    }
+
+    #[test]
+    fn extracts_localized_release_notes_from_bilingual_body() {
+        let body = "### English\n\n#### Added\n\n- En item\n\n### 中文\n\n#### 新增\n\n- 中文条目\n\n**Full Changelog**: https://github.com/Cenuon/omdb/compare/desktop-v0.1.17...desktop-v0.1.18\n";
+        assert_eq!(extract_localized_release_notes(body, "zh-CN"), "#### 新增\n\n- 中文条目");
+        assert_eq!(extract_localized_release_notes(body, "en-US"), "#### Added\n\n- En item");
+
+        let plain = "Plain release notes\nLine 2\n";
+        assert_eq!(extract_localized_release_notes(plain, "zh-CN"), "Plain release notes\nLine 2");
     }
 }

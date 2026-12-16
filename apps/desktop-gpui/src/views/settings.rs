@@ -42,6 +42,17 @@ const WINDOW_HEIGHT: f32 = 660.;
 const WINDOW_MIN_WIDTH: f32 = 760.;
 const WINDOW_MIN_HEIGHT: f32 = 520.;
 const SIDEBAR_WIDTH: f32 = 200.;
+/// Unified control size across all Settings pages so inputs, buttons,
+/// dropdowns (`compact_select`), and switches (`accent_switch`) share the
+/// same `Size::Small` (`h_6`) height and `text_sm` baseline.
+pub(super) const SETTING_CONTROL_SIZE: gpui_kit::component::Size =
+    gpui_kit::component::Size::Small;
+/// Shared width for standard single-value selects and text inputs in Settings rows.
+pub(super) const SETTING_CONTROL_WIDTH: gpui_kit::Rems = gpui_kit::rems(9.);
+/// Compact width for short numeric inputs (font size, timeout seconds).
+const SETTING_COMPACT_INPUT_WIDTH: gpui_kit::Rems = gpui_kit::rems(6.);
+/// Wide width for longer single-line inputs (font families, custom proxy URL).
+const SETTING_WIDE_INPUT_WIDTH: gpui_kit::Rems = gpui_kit::rems(13.75);
 /// The interface-zoom percentages offered in 通用, the same set the upstream
 /// desktop app lists.
 const UI_ZOOM_LEVELS: &[i32] = &[75, 90, 95, 100, 105, 110, 115, 120, 125, 150, 175];
@@ -323,6 +334,9 @@ impl SettingsView {
                 view.update_checking = false;
                 match result {
                     Ok(info) => {
+                        let _ = view
+                            .main
+                            .update(cx, |main, cx| main.apply_update_info(info.clone(), cx));
                         if info.update_available {
                             view.update_status = Some(trf(
                                 "发现新版本 v{latest}（当前 v{current}）",
@@ -514,7 +528,7 @@ impl SettingsView {
                     ))
                     .item(text_input_item(
                         self.custom_proxy_url.clone(),
-                        gpui_kit::rems(13.75),
+                        SETTING_WIDE_INPUT_WIDTH,
                         tr("自定义代理地址"),
                         tr("代理模式选“自定义代理”时生效，例如 http://127.0.0.1:7890。"),
                         ["proxy", "url", "http", "代理地址"],
@@ -644,7 +658,7 @@ impl SettingsView {
                     ))
                     .item(text_input_item(
                         self.null_display_text.clone(),
-                        gpui_kit::rems(7.5),
+                        SETTING_CONTROL_WIDTH,
                         tr("NULL 值显示文本"),
                         tr("表格中 NULL 单元格的占位显示文案（默认 NULL）。"),
                         ["null", "display", "placeholder", "空值"],
@@ -900,7 +914,7 @@ impl SettingsView {
                     .title(tr("导出默认项"))
                     .item(text_input_item(
                         self.export_max_rows.clone(),
-                        gpui_kit::rems(7.5),
+                        SETTING_CONTROL_WIDTH,
                         tr("全表导出行数上限"),
                         tr("导出“全部结果”时的最大行数上限（100–5,000,000）。"),
                         ["export", "max", "rows", "导出", "上限"],
@@ -962,7 +976,7 @@ impl SettingsView {
                     ))
                     .item(text_input_item(
                         self.csv_null_text.clone(),
-                        gpui_kit::rems(7.5),
+                        SETTING_CONTROL_WIDTH,
                         tr("CSV 中 NULL 导出文本"),
                         tr("导出 CSV 时 NULL 单元格的输出文本（留空表示输出空字符串）。"),
                         ["csv", "null", "export", "空值"],
@@ -1171,7 +1185,7 @@ impl SettingsView {
                 controls = controls.child(
                     Button::new("settings-update-download")
                         .primary()
-                        .with_size(ui::tokens::CONTROL_SIZE)
+                        .with_size(SETTING_CONTROL_SIZE)
                         .label(tr("前往下载"))
                         .on_click(move |_, _, _| {
                             let _ = crate::ui::platform::open_external(&url);
@@ -1181,7 +1195,7 @@ impl SettingsView {
             controls = controls.child(
                 Button::new("settings-check-updates")
                     .outline()
-                    .with_size(ui::tokens::CONTROL_SIZE)
+                    .with_size(SETTING_CONTROL_SIZE)
                     .loading(checking)
                     .disabled(checking)
                     .label(if checking {
@@ -1226,7 +1240,7 @@ impl SettingsView {
                 "settings-language",
                 current,
                 false,
-                Some(gpui_kit::rems(8.5)),
+                Some(SETTING_CONTROL_WIDTH),
                 cx,
             )
             .dropdown_menu_with_anchor(gpui_kit::Anchor::TopRight, move |menu, _, cx| {
@@ -1286,7 +1300,7 @@ impl SettingsView {
                 "settings-ui-zoom",
                 current,
                 false,
-                Some(gpui_kit::rems(8.5)),
+                Some(SETTING_CONTROL_WIDTH),
                 cx,
             )
             .dropdown_menu_with_anchor(gpui_kit::Anchor::TopRight, move |menu, _, cx| {
@@ -1348,7 +1362,7 @@ impl SettingsView {
                 "settings-theme-picker",
                 label,
                 false,
-                Some(gpui_kit::rems(8.5)),
+                Some(SETTING_CONTROL_WIDTH),
                 cx,
             )
             .dropdown_menu_with_anchor(gpui_kit::Anchor::TopRight, move |menu, _, cx| {
@@ -1445,7 +1459,7 @@ fn select_item<const N: usize>(
             id,
             current_label.clone(),
             false,
-            Some(gpui_kit::rems(9.)),
+            Some(SETTING_CONTROL_WIDTH),
             cx,
         )
         .dropdown_menu_with_anchor(gpui_kit::Anchor::TopRight, move |menu, _, cx| {
@@ -1483,7 +1497,7 @@ fn action_button_item<const N: usize>(
         let on_click = on_click.clone();
         let button = Button::new(id)
             .outline()
-            .with_size(ui::tokens::CONTROL_SIZE)
+            .with_size(SETTING_CONTROL_SIZE)
             .label(button_label)
             .on_click(move |event, window, cx| on_click(event, window, cx));
         row(
@@ -1508,7 +1522,7 @@ fn text_input_item<const N: usize>(
     SettingItem::render(move |_options, _window, cx| {
         let control = Input::new(&input)
             .cleanable(false)
-            .with_size(ui::tokens::CONTROL_SIZE)
+            .with_size(SETTING_CONTROL_SIZE)
             .w(width)
             .into_any_element();
         row(title.clone(), description.clone(), control, cx)
@@ -1527,8 +1541,8 @@ fn font_family_item<const N: usize>(
     SettingItem::render(move |_options, _window, cx| {
         let control = Input::new(&input)
             .cleanable(false)
-            .with_size(ui::tokens::CONTROL_SIZE)
-            .w(gpui_kit::rems(13.75))
+            .with_size(SETTING_CONTROL_SIZE)
+            .w(SETTING_WIDE_INPUT_WIDTH)
             .into_any_element();
         row(title.clone(), description.clone(), control, cx)
     })
@@ -1547,8 +1561,8 @@ fn font_size_item<const N: usize>(
     SettingItem::render(move |_options, _window, cx| {
         let control = Input::new(&input)
             .cleanable(false)
-            .with_size(ui::tokens::CONTROL_SIZE)
-            .w(gpui_kit::rems(4.75))
+            .with_size(SETTING_CONTROL_SIZE)
+            .w(SETTING_COMPACT_INPUT_WIDTH)
             .into_any_element();
         row(title.clone(), description.clone(), control, cx)
     })
@@ -1566,8 +1580,8 @@ fn timeout_item<const N: usize>(
     SettingItem::render(move |_options, _window, cx| {
         let control = Input::new(&input)
             .cleanable(false)
-            .with_size(ui::tokens::CONTROL_SIZE)
-            .w(gpui_kit::rems(6.))
+            .with_size(SETTING_CONTROL_SIZE)
+            .w(SETTING_COMPACT_INPUT_WIDTH)
             .into_any_element();
         row(title.clone(), description.clone(), control, cx)
     })
@@ -1588,7 +1602,7 @@ fn folder_item<const N: usize>(
         let view = view.clone();
         let button = Button::new(format!("settings-folder-{title}"))
             .outline()
-            .with_size(ui::tokens::CONTROL_SIZE)
+            .with_size(SETTING_CONTROL_SIZE)
             .label(tr("打开"))
             .on_click(move |_, _, cx| {
                 let _ = app.update(cx, |main, cx| main.open_theme_folder(cx));
@@ -1694,7 +1708,7 @@ impl Render for SettingsView {
                         page_ix: self.page_ix,
                         group_ix: None,
                     })
-                    .with_size(ui::tokens::CONTROL_SIZE)
+                    .with_size(SETTING_CONTROL_SIZE)
                     .sidebar_width(px(SIDEBAR_WIDTH))
                     .resizable(false)
                     .header_style(&header_style)

@@ -289,10 +289,68 @@ impl Omdb {
             })
     }
 
+    fn folder_drag_row(
+        &self,
+        folder: &SidebarFolder,
+        folder_index: usize,
+        cx: &mut Context<Self>,
+    ) -> gpui_kit::AnyElement {
+        let colors = cx.theme().colors;
+        let drop_tint = crate::theme::tree_selection();
+        let accent_border = colors.primary;
+        let folder_payload = DragFolder {
+            id: folder.id.clone(),
+            name: folder.name.clone(),
+            index: folder_index,
+        };
+        let hover_folder_id = folder.id.clone();
+        let drop_folder_id_for_folder = folder.id.clone();
+        let drop_folder_id_for_conn = folder.id.clone();
+        div()
+            .id(SharedString::from(format!("drag-folder-{}", folder.id)))
+            .w_full()
+            .on_drag(folder_payload, |drag, _, _, cx| {
+                cx.new(|_| SidebarDragPreview {
+                    label: drag.name.clone(),
+                    is_folder: true,
+                })
+            })
+            .drag_over::<DragFolder>(move |style, drag, _, _| {
+                if drag.id == hover_folder_id {
+                    style
+                } else if drag.index < folder_index {
+                    style
+                        .bg(drop_tint)
+                        .border_b_2()
+                        .border_color(accent_border)
+                } else {
+                    style
+                        .bg(drop_tint)
+                        .border_t_2()
+                        .border_color(accent_border)
+                }
+            })
+            .drag_over::<DragConnection>(move |style, _, _, _| {
+                style
+                    .bg(drop_tint)
+                    .border_1()
+                    .border_color(accent_border)
+            })
+            .on_drop(cx.listener(move |this, drag: &DragFolder, _, cx| {
+                this.reorder_folder(&drag.id, &drop_folder_id_for_folder, cx);
+            }))
+            .on_drop(cx.listener(move |this, drag: &DragConnection, _, cx| {
+                this.drop_connection_on_folder(&drag.id, &drop_folder_id_for_conn, cx);
+            }))
+            .child(self.folder_row(folder, cx))
+            .into_any_element()
+    }
+
     fn append_connection_rows(
         &self,
         connection: &Connection,
         depth: f32,
+        owner_folder: Option<(String, usize)>,
         searching: bool,
         filter: &str,
         rows: &mut Vec<gpui_kit::AnyElement>,
@@ -516,7 +574,7 @@ impl Omdb {
             let drop_target_id = connection.id.clone();
             let drop_tint = crate::theme::tree_selection();
             let accent_border = colors.primary;
-            div()
+            let drag_wrapper = div()
                 .id(SharedString::from(format!("drag-conn-{}", connection.id)))
                 .w_full()
                 .on_drag(drag_payload, |drag, _, _, cx| {
@@ -537,9 +595,42 @@ impl Omdb {
                 })
                 .on_drop(cx.listener(move |this, drag: &DragConnection, _, cx| {
                     this.drop_connection_on_connection(&drag.id, &drop_target_id, cx);
-                }))
-                .child(conn_row)
-                .into_any_element()
+                }));
+            let drag_wrapper = match owner_folder {
+                Some((owner_id, owner_idx)) => {
+                    let hover_owner_id = owner_id.clone();
+                    drag_wrapper
+                        .drag_over::<DragFolder>(move |style, drag, _, _| {
+                            if drag.id == hover_owner_id {
+                                style
+                            } else if drag.index < owner_idx {
+                                style
+                                    .bg(drop_tint)
+                                    .border_b_2()
+                                    .border_color(accent_border)
+                            } else {
+                                style
+                                    .bg(drop_tint)
+                                    .border_t_2()
+                                    .border_color(accent_border)
+                            }
+                        })
+                        .on_drop(cx.listener(move |this, drag: &DragFolder, _, cx| {
+                            this.reorder_folder(&drag.id, &owner_id, cx);
+                        }))
+                }
+                None => drag_wrapper
+                    .drag_over::<DragFolder>(move |style, _, _, _| {
+                        style
+                            .bg(drop_tint)
+                            .border_t_2()
+                            .border_color(accent_border)
+                    })
+                    .on_drop(cx.listener(|this, drag: &DragFolder, _, cx| {
+                        this.reorder_folder_to_end(&drag.id, cx);
+                    })),
+            };
+            drag_wrapper.child(conn_row).into_any_element()
         };
         rows.push(row_el);
         entries.push(TreeEntry::Connection(connection.id.clone()));
@@ -566,6 +657,7 @@ impl Omdb {
                 self.append_connection_rows(
                     connection,
                     0.0,
+                    None,
                     true,
                     &filter,
                     &mut rows,
@@ -577,56 +669,13 @@ impl Omdb {
         }
 
         let mut placed = HashSet::new();
-        let colors = cx.theme().colors;
-        let drop_tint = crate::theme::tree_selection();
-        let accent_border = colors.primary;
         // A folder is a row of its own now: it can be collapsed, and its
         // connections are one tree step in. Even a collapsed folder still
         // claims its connections so they do not fall through to the ungrouped
         // list at the bottom.
-        for folder in &self.folders {
+        for (folder_index, folder) in self.folders.iter().enumerate() {
             let open = self.open_folders.contains(&folder.id);
-            let folder_payload = DragFolder {
-                id: folder.id.clone(),
-                name: folder.name.clone(),
-            };
-            let hover_folder_id = folder.id.clone();
-            let drop_folder_id_for_folder = folder.id.clone();
-            let drop_folder_id_for_conn = folder.id.clone();
-            let folder_row = div()
-                .id(SharedString::from(format!("drag-folder-{}", folder.id)))
-                .w_full()
-                .on_drag(folder_payload, |drag, _, _, cx| {
-                    cx.new(|_| SidebarDragPreview {
-                        label: drag.name.clone(),
-                        is_folder: true,
-                    })
-                })
-                .drag_over::<DragFolder>(move |style, drag, _, _| {
-                    if drag.id == hover_folder_id {
-                        style
-                    } else {
-                        style
-                            .bg(drop_tint)
-                            .border_t_2()
-                            .border_color(accent_border)
-                    }
-                })
-                .drag_over::<DragConnection>(move |style, _, _, _| {
-                    style
-                        .bg(drop_tint)
-                        .border_1()
-                        .border_color(accent_border)
-                })
-                .on_drop(cx.listener(move |this, drag: &DragFolder, _, cx| {
-                    this.reorder_folder(&drag.id, &drop_folder_id_for_folder, cx);
-                }))
-                .on_drop(cx.listener(move |this, drag: &DragConnection, _, cx| {
-                    this.drop_connection_on_folder(&drag.id, &drop_folder_id_for_conn, cx);
-                }))
-                .child(self.folder_row(folder, cx))
-                .into_any_element();
-            rows.push(folder_row);
+            rows.push(self.folder_drag_row(folder, folder_index, cx));
             entries.push(TreeEntry::Folder(folder.id.clone()));
             for connection_id in &folder.connections {
                 if !placed.insert(connection_id.clone()) {
@@ -641,6 +690,7 @@ impl Omdb {
                         self.append_connection_rows(
                             connection,
                             1.0,
+                            Some((folder.id.clone(), folder_index)),
                             false,
                             &filter,
                             &mut rows,
@@ -659,6 +709,7 @@ impl Omdb {
             self.append_connection_rows(
                 connection,
                 0.0,
+                None,
                 false,
                 &filter,
                 &mut rows,
@@ -708,10 +759,15 @@ impl Omdb {
             return Vec::new();
         }
         if let Some(TreeEntry::Folder(folder_id)) = entries.get(top_index) {
-            let Some(folder) = self.folders.iter().find(|folder| &folder.id == folder_id) else {
+            let Some((folder_index, folder)) = self
+                .folders
+                .iter()
+                .enumerate()
+                .find(|(_, folder)| &folder.id == folder_id)
+            else {
                 return Vec::new();
             };
-            return vec![self.folder_row(folder, cx).into_any_element()];
+            return vec![self.folder_drag_row(folder, folder_index, cx)];
         }
         let (connection_id, database) = match entries.get(top_index) {
             Some(TreeEntry::Connection(connection_id)) => (connection_id, None),
@@ -778,8 +834,17 @@ impl Omdb {
                                 .border_t_2()
                                 .border_color(ungrouped_drop_accent)
                         })
+                        .drag_over::<DragFolder>(move |style, _, _, _| {
+                            style
+                                .bg(crate::theme::tree_selection())
+                                .border_t_2()
+                                .border_color(ungrouped_drop_accent)
+                        })
                         .on_drop(cx.listener(|this, drag: &DragConnection, _, cx| {
                             this.drop_connection_to_root(&drag.id, cx);
+                        }))
+                        .on_drop(cx.listener(|this, drag: &DragFolder, _, cx| {
+                            this.reorder_folder_to_end(&drag.id, cx);
                         }))
                         .into_any_element(),
                 );

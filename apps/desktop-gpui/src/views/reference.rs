@@ -42,6 +42,49 @@ impl Omdb {
                     .on_click(|_, _, cx| cx.stop_propagation())
                     .child(self.sidebar_toggle(cx)),
             )
+            .child(div().flex_1())
+            .when_some(self.update.clone(), |this, update| {
+                this.child(
+                    div()
+                        .id("update-indicator-slot")
+                        .relative()
+                        .top(px(1.5))
+                        .flex_none()
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .on_click(|_, _, cx| cx.stop_propagation())
+                        .child(self.update_button(&update, cx)),
+                )
+            })
+    }
+
+    /// Conditional update indicator rendered beside the top-right settings
+    /// button when a newer version is available.
+    pub(crate) fn update_button(
+        &self,
+        update: &UpdateInfo,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let colors = cx.theme().colors;
+        let tooltip = trf(
+            "发现新版本 v{latest}（当前 v{current}）",
+            &[
+                ("latest", update.version.clone()),
+                ("current", env!("CARGO_PKG_VERSION").to_string()),
+            ],
+        );
+        ui::tooltip::tipped(
+            "update-indicator",
+            tooltip.clone(),
+            ui::button::icon_button(
+                "update-button",
+                crate::ui::icons::lucide(icondata_lu::LuCircleArrowUp, 16.)
+                    .text_color(update.level.color(colors))
+                    .into_any_element(),
+                colors,
+                cx.listener(|this, _, window, cx| this.open_available_update(window, cx)),
+            )
+            .accessibility_label(tooltip),
+        )
     }
 
     /// Settings menu, anchored from the top-right corner of the window.

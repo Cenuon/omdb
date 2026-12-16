@@ -325,6 +325,17 @@ impl Omdb {
         }
     }
 
+    pub(crate) fn reorder_folder_to_end(
+        &mut self,
+        dragged_folder_id: &str,
+        cx: &mut Context<Self>,
+    ) {
+        if reorder_folder_list_to_end(&mut self.folders, dragged_folder_id) {
+            self.persist_sidebar_layout(cx);
+            cx.notify();
+        }
+    }
+
     pub(crate) fn drop_connection_on_folder(
         &mut self,
         connection_id: &str,
@@ -1248,6 +1259,21 @@ pub(crate) fn reorder_folder_list(
     true
 }
 
+pub(crate) fn reorder_folder_list_to_end(
+    folders: &mut Vec<SidebarFolder>,
+    dragged_id: &str,
+) -> bool {
+    let Some(from_idx) = folders.iter().position(|folder| folder.id == dragged_id) else {
+        return false;
+    };
+    if from_idx + 1 >= folders.len() {
+        return false;
+    }
+    let item = folders.remove(from_idx);
+    folders.push(item);
+    true
+}
+
 fn current_ungrouped_ids(
     folders: &[SidebarFolder],
     connection_order: &[String],
@@ -1428,6 +1454,11 @@ mod tests {
         assert_eq!(ids, vec!["f1", "f2", "f3"]);
 
         assert!(!reorder_folder_list(&mut folders, "f2", "f2"));
+
+        assert!(reorder_folder_list_to_end(&mut folders, "f1"));
+        let ids: Vec<&str> = folders.iter().map(|f| f.id.as_str()).collect();
+        assert_eq!(ids, vec!["f2", "f3", "f1"]);
+        assert!(!reorder_folder_list_to_end(&mut folders, "f1"));
     }
 
     #[test]

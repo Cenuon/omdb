@@ -7,75 +7,76 @@ fn text_units(text: &str) -> usize {
         .sum()
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum SelectionMode {
-    Cells,
-    Rows,
-}
-
-impl Default for SelectionMode {
-    fn default() -> Self {
-        Self::Cells
-    }
-}
-
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct GridSelection {
-    pub(crate) anchor: Option<(usize, usize)>,
-    pub(crate) focus: Option<(usize, usize)>,
-    pub(crate) mode: SelectionMode,
+    pub(crate) anchor: Option<usize>,
+    pub(crate) focus: Option<usize>,
+    /// Additional rows pinned via Cmd/Ctrl+Click before the active range.
+    pub(crate) extra_rows: std::collections::BTreeSet<usize>,
     pub(crate) dragging: bool,
+    /// Prevents the immediate `TableEvent::SelectCell`/`SelectRow` emitted
+    /// after a pointer press from clobbering Shift/Cmd/drag selection.
+    pub(crate) suppress_table_sync: bool,
 }
 
 impl GridSelection {
-    pub(crate) fn begin_cell(&mut self, row: usize, view_col: usize, extend: bool) {
-        if extend && self.anchor.is_some() {
-            self.mode = SelectionMode::Cells;
-            self.focus = Some((row, view_col));
-            self.dragging = true;
-        } else {
-            self.anchor = Some((row, view_col));
-            self.focus = Some((row, view_col));
-            self.mode = SelectionMode::Cells;
-            self.dragging = true;
-        }
-    }
-
-    pub(crate) fn begin_row(&mut self, row: usize, extend: bool) {
-        if extend {
-            if let Some((anchor_row, _)) = self.anchor {
-                self.anchor = Some((anchor_row, 1));
-                self.mode = SelectionMode::Rows;
-                self.focus = Some((row, 1));
-                self.dragging = true;
-                return;
+    pub(crate) fn begin_row(
+        &mut self,
+        row: usize,
+        shift: bool,
+        toggle: bool,
+        fallback_selected: usize,
+    ) {
+        self.suppress_table_sync = true;
+        if shift {
+            if self.anchor.is_none() {
+                self.anchor = Some(fallback_selected);
             }
+            self.focus = Some(row);
+            self.dragging = true;
+            return;
         }
-        self.anchor = Some((row, 1));
-        self.focus = Some((row, 1));
-        self.mode = SelectionMode::Rows;
+        if toggle {
+            if let Some((start, end)) = self.active_range() {
+                self.extra_rows.extend(start..=end);
+            } else {
+                self.extra_rows.insert(fallback_selected);
+            }
+            if !self.extra_rows.remove(&row) {
+                self.extra_rows.insert(row);
+                self.anchor = Some(row);
+                self.focus = Some(row);
+            } else {
+                let next = self.extra_rows.iter().next_back().copied();
+                self.anchor = next;
+                self.focus = next;
+            }
+            self.dragging = false;
+            return;
+        }
+        self.extra_rows.clear();
+        self.anchor = Some(row);
+        self.focus = Some(row);
         self.dragging = true;
     }
 
-    pub(crate) fn extend_to(&mut self, row: usize, view_col: Option<usize>) -> bool {
-        if !self.dragging {
+    pub(crate) fn select_single(&mut self, row: usize) {
+        self.extra_rows.clear();
+        self.anchor = Some(row);
+        self.focus = Some(row);
+        self.dragging = false;
+        self.suppress_table_sync = false;
+    }
+
+    pub(crate) fn extend_to(&mut self, row: usize) -> bool {
+        if !self.dragging || self.focus == Some(row) {
             return false;
         }
-        let target = match self.mode {
-            SelectionMode::Rows => (row, 1),
-            SelectionMode::Cells => {
-                let col = view_col
-                    .or_else(|| self.focus.map(|(_, col)| col))
-                    .unwrap_or(1);
-                (row, col)
-            }
-        };
-        if self.focus == Some(target) {
-            false
-        } else {
-            self.focus = Some(target);
-            true
-        }
+        self.focus = Some(row);
+        // Once a drag moves to a different row, the starting cell's click
+        // event won't fire, so clear the click-sync suppression now.
+        self.suppress_table_sync = false;
+        true
     }
 
     pub(crate) fn finish_drag(&mut self) -> bool {
@@ -87,60 +88,70 @@ impl GridSelection {
         }
     }
 
-    pub(crate) fn normalized_bounds(
-        &self,
-        max_rows: usize,
-        visible_cols: usize,
-    ) -> Option<(usize, usize, usize, usize)> {
-        if max_rows == 0 || visible_cols == 0 {
-            return None;
+    pub(crate) fn clear(&mut self) {
+        self.anchor = None;
+        self.focus = None;
+        self.extra_rows.clear();
+        self.dragging = false;
+        self.suppress_table_sync = false;
+    }
+
+    fn active_range(&self) -> Option<(usize, usize)> {
+        let anchor = self.anchor?;
+        let focus = self.focus.unwrap_or(anchor);
+        Some((anchor.min(focus), anchor.max(focus)))
+    }
+
+    pub(crate) fn has_selection(&self, max_rows: usize) -> bool {
+        max_rows > 0
+            && (self.anchor.is_some() || self.extra_rows.iter().any(|&row| row < max_rows))
+    }
+
+    pub(crate) fn contains_row(&self, row: usize, max_rows: usize) -> bool {
+        if row >= max_rows {
+            return false;
         }
-        let (ar, ac) = self.anchor?;
-        let (fr, fc) = self.focus.unwrap_or((ar, ac));
-        let r_min = ar.min(fr).min(max_rows - 1);
-        let r_max = ar.max(fr).min(max_rows - 1);
-        match self.mode {
-            SelectionMode::Rows => Some((r_min, r_max, 1, visible_cols)),
-            SelectionMode::Cells => {
-                let c_min = ac.min(fc).clamp(1, visible_cols);
-                let c_max = ac.max(fc).clamp(1, visible_cols);
-                Some((r_min, r_max, c_min, c_max))
+        if self.extra_rows.contains(&row) {
+            return true;
+        }
+        self.active_range().is_some_and(|(start, end)| {
+            let start = start.min(max_rows - 1);
+            let end = end.min(max_rows - 1);
+            row >= start && row <= end
+        })
+    }
+
+    pub(crate) fn selected_rows(&self, max_rows: usize) -> Vec<usize> {
+        if max_rows == 0 {
+            return Vec::new();
+        }
+        let mut rows = std::collections::BTreeSet::new();
+        for &row in &self.extra_rows {
+            if row < max_rows {
+                rows.insert(row);
             }
         }
-    }
-
-    pub(crate) fn is_multi_cell(&self, max_rows: usize, visible_cols: usize) -> bool {
-        self.normalized_bounds(max_rows, visible_cols)
-            .is_some_and(|(r0, r1, c0, c1)| {
-                self.mode == SelectionMode::Rows || r0 != r1 || c0 != c1
-            })
-    }
-
-    pub(crate) fn contains(
-        &self,
-        row: usize,
-        view_col: usize,
-        max_rows: usize,
-        visible_cols: usize,
-    ) -> bool {
-        self.normalized_bounds(max_rows, visible_cols)
-            .is_some_and(|(r0, r1, c0, c1)| row >= r0 && row <= r1 && view_col >= c0 && view_col <= c1)
-    }
-
-    pub(crate) fn edge_flags(
-        &self,
-        row: usize,
-        view_col: usize,
-        max_rows: usize,
-        visible_cols: usize,
-    ) -> (bool, bool, bool, bool) {
-        let Some((r0, r1, c0, c1)) = self.normalized_bounds(max_rows, visible_cols) else {
-            return (false, false, false, false);
-        };
-        if row < r0 || row > r1 || view_col < c0 || view_col > c1 {
-            return (false, false, false, false);
+        if let Some((start, end)) = self.active_range() {
+            let start = start.min(max_rows - 1);
+            let end = end.min(max_rows - 1);
+            rows.extend(start..=end);
         }
-        (row == r0, row == r1, view_col == c0, view_col == c1)
+        rows.into_iter().collect()
+    }
+
+    pub(crate) fn is_multi_row(&self, max_rows: usize) -> bool {
+        self.selected_rows(max_rows).len() > 1
+    }
+
+    pub(crate) fn effective_rows(&self, fallback_row: usize, max_rows: usize) -> Vec<usize> {
+        let rows = self.selected_rows(max_rows);
+        if !rows.is_empty() {
+            rows
+        } else if fallback_row < max_rows {
+            vec![fallback_row]
+        } else {
+            Vec::new()
+        }
     }
 }
 
@@ -569,16 +580,12 @@ impl TableDelegate for GridDelegate {
         // the filler rows below the last record.
         let is_new = self.new_rows.contains(&row_ix);
         let is_deleted = self.deleted_rows.contains(&row_ix);
-        let row_range = if self.selection.mode == SelectionMode::Rows {
-            self.selection
-                .normalized_bounds(self.rows.len(), self.visible_len())
+        let row_selected = if self.selection.has_selection(self.rows.len()) {
+            self.selection.contains_row(row_ix, self.rows.len())
         } else {
-            None
+            self.selected == row_ix
         };
-        let row_in_range = row_range.is_some_and(|(r0, r1, _, _)| row_ix >= r0 && row_ix <= r1);
-        let multi_cell = self.selection.is_multi_cell(self.rows.len(), self.visible_len());
-        let wash = if row_in_range || (row_range.is_none() && !multi_cell && self.selected == row_ix)
-        {
+        let wash = if row_selected {
             Some(crate::theme::row_selection())
         } else if is_new {
             Some(crate::theme::added_row())
@@ -737,12 +744,6 @@ impl TableDelegate for GridDelegate {
         let fonts = crate::fonts::active(cx);
         let zoom = self.zoom;
         if col == 0 {
-            let row_selected = self.selection.mode == SelectionMode::Rows
-                && self
-                    .selection
-                    .normalized_bounds(self.rows.len(), self.visible_len())
-                    .is_some_and(|(r0, r1, _, _)| row >= r0 && row <= r1);
-            let accent = cx.theme().colors.primary;
             let number = div()
                 .id(SharedString::from(format!("cell-num-{row}")))
                 .h_full()
@@ -752,28 +753,47 @@ impl TableDelegate for GridDelegate {
                 .justify_end()
                 .px(px(7.))
                 .text_size(px(fonts.data_meta_size() * zoom))
-                .text_color(if row_selected { accent } else { muted })
+                .text_color(muted)
                 .font_family(fonts.data_family.clone())
                 .font_features(tabular())
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |table, event: &gpui_kit::MouseDownEvent, _, cx| {
                         if event.click_count == 1 {
-                            table
-                                .delegate_mut()
-                                .selection
-                                .begin_row(row, event.modifiers.shift);
+                            let multi = {
+                                let delegate = table.delegate_mut();
+                                let fallback = delegate.selected;
+                                let toggle = event.modifiers.platform || event.modifiers.control;
+                                delegate
+                                    .selection
+                                    .begin_row(row, event.modifiers.shift, toggle, fallback);
+                                delegate.selected = row;
+                                delegate.selection.is_multi_row(delegate.rows.len())
+                            };
+                            if multi {
+                                table.clear_selection(cx);
+                            }
                             cx.notify();
                         }
                     }),
                 )
                 .on_mouse_move(cx.listener(move |table, event: &gpui_kit::MouseMoveEvent, _, cx| {
-                    let delegate = table.delegate_mut();
                     if event.pressed_button == Some(gpui_kit::MouseButton::Left) {
-                        if delegate.selection.extend_to(row, None) {
+                        let (changed, multi) = {
+                            let delegate = table.delegate_mut();
+                            let changed = delegate.selection.extend_to(row);
+                            if changed {
+                                delegate.selected = row;
+                            }
+                            (changed, delegate.selection.is_multi_row(delegate.rows.len()))
+                        };
+                        if changed {
+                            if multi {
+                                table.clear_selection(cx);
+                            }
                             cx.notify();
                         }
-                    } else if delegate.selection.finish_drag() {
+                    } else if table.delegate_mut().selection.finish_drag() {
                         cx.notify();
                     }
                 }))
@@ -879,13 +899,6 @@ impl TableDelegate for GridDelegate {
             .map(|meta| is_numeric_type(&meta.data_type))
             .unwrap_or(false);
         let column_name = self.columns.get(data_col).cloned().unwrap_or_default();
-        let max_rows = self.rows.len();
-        let visible_cols = self.visible_len();
-        let in_selection = self.selection.contains(row, col, max_rows, visible_cols);
-        let (edge_top, edge_bottom, edge_left, edge_right) =
-            self.selection.edge_flags(row, col, max_rows, visible_cols);
-        let selection_tint = cx.theme().colors.primary.opacity(0.14);
-        let selection_border = cx.theme().colors.primary;
         // Cells paint no background: the row behind them carries the wash, so
         // every column shares one continuous band with no seam and no drift.
         // A changed value is the exception: an amber block marks the one
@@ -898,7 +911,6 @@ impl TableDelegate for GridDelegate {
             .flex()
             .items_center()
             .when(dirty, |this| this.bg(crate::theme::edited_cell()))
-            .when(in_selection && !dirty, |this| this.bg(selection_tint))
             // A border would inset the content and sit inside the column edge.
             // A rule of its own, one pixel wide on the boundary, lines up with
             // the header's and runs the height of the row. The last column
@@ -907,69 +919,44 @@ impl TableDelegate for GridDelegate {
             .when(col < self.visible_len(), |this| {
                 this.child(cell_rule(cx.theme().tokens.table_row_border.color))
             })
-            .when(edge_top, |this| {
-                this.child(
-                    div()
-                        .absolute()
-                        .top_0()
-                        .left_0()
-                        .right_0()
-                        .h(px(1.5))
-                        .bg(selection_border),
-                )
-            })
-            .when(edge_bottom, |this| {
-                this.child(
-                    div()
-                        .absolute()
-                        .bottom_0()
-                        .left_0()
-                        .right_0()
-                        .h(px(1.5))
-                        .bg(selection_border),
-                )
-            })
-            .when(edge_left, |this| {
-                this.child(
-                    div()
-                        .absolute()
-                        .top_0()
-                        .bottom_0()
-                        .left_0()
-                        .w(px(1.5))
-                        .bg(selection_border),
-                )
-            })
-            .when(edge_right, |this| {
-                this.child(
-                    div()
-                        .absolute()
-                        .top_0()
-                        .bottom_0()
-                        .right_0()
-                        .w(px(1.5))
-                        .bg(selection_border),
-                )
-            })
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |table, event: &gpui_kit::MouseDownEvent, _, cx| {
                     if event.click_count == 1 {
-                        table
-                            .delegate_mut()
-                            .selection
-                            .begin_cell(row, col, event.modifiers.shift);
+                        let multi = {
+                            let delegate = table.delegate_mut();
+                            let fallback = delegate.selected;
+                            let toggle = event.modifiers.platform || event.modifiers.control;
+                            delegate
+                                .selection
+                                .begin_row(row, event.modifiers.shift, toggle, fallback);
+                            delegate.selected = row;
+                            delegate.selection.is_multi_row(delegate.rows.len())
+                        };
+                        if multi {
+                            table.clear_selection(cx);
+                        }
                         cx.notify();
                     }
                 }),
             )
             .on_mouse_move(cx.listener(move |table, event: &gpui_kit::MouseMoveEvent, _, cx| {
-                let delegate = table.delegate_mut();
                 if event.pressed_button == Some(gpui_kit::MouseButton::Left) {
-                    if delegate.selection.extend_to(row, Some(col)) {
+                    let (changed, multi) = {
+                        let delegate = table.delegate_mut();
+                        let changed = delegate.selection.extend_to(row);
+                        if changed {
+                            delegate.selected = row;
+                        }
+                        (changed, delegate.selection.is_multi_row(delegate.rows.len()))
+                    };
+                    if changed {
+                        if multi {
+                            table.clear_selection(cx);
+                        }
                         cx.notify();
                     }
-                } else if delegate.selection.finish_drag() {
+                } else if table.delegate_mut().selection.finish_drag() {
                     cx.notify();
                 }
             }))
@@ -1028,22 +1015,39 @@ impl TableDelegate for GridDelegate {
 }
 
 impl GridDelegate {
-    fn selected_data_columns(&self) -> Option<(usize, usize, Vec<usize>)> {
-        let (r0, r1, c0, c1) = self
-            .selection
-            .normalized_bounds(self.rows.len(), self.visible_len())?;
-        let data_cols: Vec<usize> = (c0..=c1)
-            .filter_map(|view_col| self.view_to_data(view_col))
-            .collect();
-        if data_cols.is_empty() {
-            return None;
+    pub(crate) fn effective_selected_rows(&self) -> Vec<usize> {
+        self.selection.effective_rows(self.selected, self.rows.len())
+    }
+
+    pub(crate) fn context_target_rows(&self, clicked_row: usize) -> Vec<usize> {
+        let selected = self.effective_selected_rows();
+        if selected.contains(&clicked_row) {
+            selected
+        } else if clicked_row < self.rows.len() {
+            vec![clicked_row]
+        } else {
+            Vec::new()
         }
-        Some((r0, r1, data_cols))
+    }
+
+    pub(crate) fn selected_row_count(&self) -> usize {
+        self.effective_selected_rows().len()
+    }
+
+    fn visible_data_columns(&self) -> Vec<usize> {
+        (1..=self.visible_len())
+            .filter_map(|view_col| self.view_to_data(view_col))
+            .collect()
     }
 
     pub(crate) fn selected_tsv(&self) -> Option<String> {
-        let (r0, r1, data_cols) = self.selected_data_columns()?;
-        let lines: Vec<String> = (r0..=r1)
+        let rows = self.effective_selected_rows();
+        let data_cols = self.visible_data_columns();
+        if rows.is_empty() || data_cols.is_empty() {
+            return None;
+        }
+        let lines: Vec<String> = rows
+            .into_iter()
             .map(|row| {
                 data_cols
                     .iter()
@@ -1061,75 +1065,22 @@ impl GridDelegate {
         Some(lines.join("\n"))
     }
 
+    #[cfg(test)]
     pub(crate) fn selected_csv(&self) -> Option<String> {
-        let (r0, r1, data_cols) = self.selected_data_columns()?;
-        let lines: Vec<String> = (r0..=r1)
-            .map(|row| {
-                data_cols
-                    .iter()
-                    .map(|&data_col| {
-                        let value = self
-                            .rows
-                            .get(row)
-                            .and_then(|cells| cells.get(data_col))
-                            .map(String::as_str)
-                            .unwrap_or("");
-                        csv_field(value)
-                    })
-                    .collect::<Vec<_>>()
-                    .join(",")
-            })
-            .collect();
-        Some(lines.join("\n"))
+        let rows = self.effective_selected_rows();
+        if rows.is_empty() || self.visible_data_columns().is_empty() {
+            return None;
+        }
+        Some(rows_copy_text(self, &rows, ColumnCopyFormat::CsvData))
     }
 
+    #[cfg(test)]
     pub(crate) fn selected_json(&self) -> Option<String> {
-        let (r0, r1, data_cols) = self.selected_data_columns()?;
-        if r0 == r1 && data_cols.len() == 1 {
-            let data_col = data_cols[0];
-            let value = self
-                .rows
-                .get(r0)
-                .and_then(|cells| cells.get(data_col))
-                .map(String::as_str)
-                .unwrap_or("");
-            let data_type = self
-                .meta
-                .get(data_col)
-                .map(|meta| meta.data_type.as_str())
-                .unwrap_or_default();
-            return Some(json_cell_text(value, data_type));
+        let rows = self.effective_selected_rows();
+        if rows.is_empty() || self.visible_data_columns().is_empty() {
+            return None;
         }
-        let objects: Vec<serde_json::Value> = (r0..=r1)
-            .map(|row| {
-                let mut map = serde_json::Map::new();
-                for &data_col in &data_cols {
-                    let col_name = self
-                        .columns
-                        .get(data_col)
-                        .cloned()
-                        .unwrap_or_else(|| format!("col_{data_col}"));
-                    let value = self
-                        .rows
-                        .get(row)
-                        .and_then(|cells| cells.get(data_col))
-                        .map(String::as_str)
-                        .unwrap_or("");
-                    let data_type = self
-                        .meta
-                        .get(data_col)
-                        .map(|meta| meta.data_type.as_str())
-                        .unwrap_or_default();
-                    let json_val = serde_json::from_str::<serde_json::Value>(&json_cell_text(
-                        value, data_type,
-                    ))
-                    .unwrap_or_else(|_| serde_json::Value::String(value.to_string()));
-                    map.insert(col_name, json_val);
-                }
-                serde_json::Value::Object(map)
-            })
-            .collect();
-        serde_json::to_string_pretty(&objects).ok()
+        Some(rows_copy_text(self, &rows, ColumnCopyFormat::Json))
     }
 }
 
@@ -1286,47 +1237,112 @@ fn column_update_sql(delegate: &GridDelegate, data_col: usize) -> Result<String,
     }
 }
 
-fn row_copy_text(delegate: &GridDelegate, row: usize, format: ColumnCopyFormat) -> String {
-    let names = delegate.columns.clone();
-    let values = delegate.rows.get(row).cloned().unwrap_or_default();
-    let tsv_data = values
+fn rows_copy_text(delegate: &GridDelegate, rows: &[usize], format: ColumnCopyFormat) -> String {
+    let data_cols = delegate.visible_data_columns();
+    let names: Vec<String> = data_cols
         .iter()
-        .map(String::as_str)
-        .collect::<Vec<_>>()
-        .join("\t");
+        .map(|&col| delegate.columns.get(col).cloned().unwrap_or_default())
+        .collect();
     let tsv_names = names.join("\t");
-    let csv_data = values
-        .iter()
-        .map(|value| csv_field(value))
-        .collect::<Vec<_>>()
-        .join(",");
     let csv_names = names
         .iter()
         .map(|value| csv_field(value))
         .collect::<Vec<_>>()
         .join(",");
+    let tsv_rows: Vec<String> = rows
+        .iter()
+        .filter_map(|&row| delegate.rows.get(row))
+        .map(|values| {
+            data_cols
+                .iter()
+                .map(|&col| values.get(col).map(String::as_str).unwrap_or(""))
+                .collect::<Vec<_>>()
+                .join("\t")
+        })
+        .collect();
+    let csv_rows: Vec<String> = rows
+        .iter()
+        .filter_map(|&row| delegate.rows.get(row))
+        .map(|values| {
+            data_cols
+                .iter()
+                .map(|&col| csv_field(values.get(col).map(String::as_str).unwrap_or("")))
+                .collect::<Vec<_>>()
+                .join(",")
+        })
+        .collect();
     match format {
-        ColumnCopyFormat::TsvData => tsv_data,
+        ColumnCopyFormat::TsvData => tsv_rows.join("\n"),
         ColumnCopyFormat::TsvNames => tsv_names,
-        ColumnCopyFormat::TsvNamesData => format!("{tsv_names}\n{tsv_data}"),
-        ColumnCopyFormat::CsvData => csv_data,
-        ColumnCopyFormat::CsvNames => csv_names,
-        ColumnCopyFormat::CsvNamesData => format!("{csv_names}\n{csv_data}"),
-        ColumnCopyFormat::Json => {
-            let mut object = serde_json::Map::new();
-            for (index, name) in names.iter().enumerate() {
-                let value = values.get(index).map(String::as_str).unwrap_or("");
-                object.insert(
-                    name.clone(),
-                    if value == "NULL" {
-                        serde_json::Value::Null
-                    } else {
-                        serde_json::Value::String(value.to_string())
-                    },
-                );
+        ColumnCopyFormat::TsvNamesData => {
+            if tsv_rows.is_empty() {
+                tsv_names
+            } else {
+                format!("{tsv_names}\n{}", tsv_rows.join("\n"))
             }
-            serde_json::to_string_pretty(&serde_json::Value::Object(object)).unwrap_or_default()
         }
+        ColumnCopyFormat::CsvData => csv_rows.join("\n"),
+        ColumnCopyFormat::CsvNames => csv_names,
+        ColumnCopyFormat::CsvNamesData => {
+            if csv_rows.is_empty() {
+                csv_names
+            } else {
+                format!("{csv_names}\n{}", csv_rows.join("\n"))
+            }
+        }
+        ColumnCopyFormat::Json => {
+            let objects: Vec<serde_json::Value> = rows
+                .iter()
+                .filter_map(|&row| delegate.rows.get(row))
+                .map(|values| {
+                    let mut object = serde_json::Map::new();
+                    for &col in &data_cols {
+                        let name = delegate.columns.get(col).cloned().unwrap_or_default();
+                        let value = values.get(col).map(String::as_str).unwrap_or("");
+                        let data_type = delegate
+                            .meta
+                            .get(col)
+                            .map(|meta| meta.data_type.as_str())
+                            .unwrap_or_default();
+                        let json_val = serde_json::from_str::<serde_json::Value>(&json_cell_text(
+                            value, data_type,
+                        ))
+                        .unwrap_or_else(|_| serde_json::Value::String(value.to_string()));
+                        object.insert(name, json_val);
+                    }
+                    serde_json::Value::Object(object)
+                })
+                .collect();
+            if objects.len() == 1 {
+                serde_json::to_string_pretty(&objects[0]).unwrap_or_default()
+            } else {
+                serde_json::to_string_pretty(&objects).unwrap_or_default()
+            }
+        }
+    }
+}
+
+fn rows_insert_sql(delegate: &GridDelegate, rows: &[usize]) -> Result<String, String> {
+    let mut statements = Vec::with_capacity(rows.len());
+    for &row in rows {
+        statements.push(row_insert_sql(delegate, row)?);
+    }
+    if statements.is_empty() {
+        Err(tr("行不存在").to_string())
+    } else {
+        Ok(statements.join("\n"))
+    }
+}
+
+fn rows_update_sql(delegate: &GridDelegate, rows: &[usize]) -> Result<String, String> {
+    let mut statements = Vec::with_capacity(rows.len());
+    for &row in rows {
+        statements.push(row_update_sql(delegate, row)?);
+    }
+    if statements.is_empty() {
+        Err(tr("行不存在").to_string())
+    } else {
+        Ok(statements.join("\n"))
     }
 }
 
@@ -1400,14 +1416,16 @@ fn row_context_menu(
     row: usize,
 ) -> PopupMenu {
     let mut menu = app_menu(menu, cx);
-    let (zoom, has_pk, editable) = {
+    let (zoom, has_pk, editable, target_rows) = {
         let delegate = table.read(cx).delegate();
         (
             delegate.zoom,
             delegate.meta.iter().any(|meta| meta.is_primary_key),
             delegate.editable,
+            delegate.context_target_rows(row),
         )
     };
+    let multi = target_rows.len() > 1;
 
     let add = app.clone();
     menu = menu.item(PopupMenuItem::new(tr("添加记录")).disabled(!editable).on_click(
@@ -1416,22 +1434,40 @@ fn row_context_menu(
         },
     ));
 
+    let delete_label = if multi {
+        trf(
+            "删除选中行（{count} 行）",
+            &[("count", target_rows.len().to_string())],
+        )
+    } else {
+        tr("删除记录").to_string()
+    };
     let remove = app.clone();
+    let delete_rows = target_rows.clone();
     menu = menu.item(
-        PopupMenuItem::new(tr("删除记录"))
-            .disabled(!editable || !has_pk)
+        PopupMenuItem::new(delete_label)
+            .disabled(!editable)
             .on_click(move |_, _, cx| {
-                let _ = remove.update(cx, |this, cx| this.delete_row_at(row, cx));
+                let _ = remove.update(cx, |this, cx| this.delete_rows(&delete_rows, cx));
             }),
     );
 
     menu = menu.separator();
 
+    let copy_label = if multi {
+        trf(
+            "复制选中行（{count} 行）",
+            &[("count", target_rows.len().to_string())],
+        )
+    } else {
+        tr("复制").to_string()
+    };
     let copy_table = table.clone();
-    menu = menu.item(PopupMenuItem::new(tr("复制")).on_click(move |_, _, cx| {
-        let text = row_copy_text(
+    let copy_rows = target_rows.clone();
+    menu = menu.item(PopupMenuItem::new(copy_label).on_click(move |_, _, cx| {
+        let text = rows_copy_text(
             copy_table.read(cx).delegate(),
-            row,
+            &copy_rows,
             ColumnCopyFormat::TsvData,
         );
         cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(text));
@@ -1447,13 +1483,15 @@ fn row_context_menu(
 
     let submenu_table = table.clone();
     let submenu_app = app.clone();
-    menu = menu.submenu(tr("复制为"), window, cx, move |menu, window, cx| {
+    let submenu_rows = target_rows.clone();
+    menu = menu.submenu(tr("复制为"), window, cx, move |menu, _window, cx| {
         let mut menu = app_menu(menu, cx);
 
         let insert_table = submenu_table.clone();
         let insert_app = submenu_app.clone();
+        let insert_rows = submenu_rows.clone();
         menu = menu.item(PopupMenuItem::new(tr("Insert 语句")).on_click(move |_, _, cx| {
-            let result = row_insert_sql(insert_table.read(cx).delegate(), row);
+            let result = rows_insert_sql(insert_table.read(cx).delegate(), &insert_rows);
             match result {
                 Ok(sql) => cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(sql)),
                 Err(message) => {
@@ -1464,11 +1502,12 @@ fn row_context_menu(
 
         let update_table = submenu_table.clone();
         let update_app = submenu_app.clone();
+        let update_rows = submenu_rows.clone();
         menu = menu.item(
             PopupMenuItem::new(tr("Update 语句"))
                 .disabled(!has_pk)
                 .on_click(move |_, _, cx| {
-                    let result = row_update_sql(update_table.read(cx).delegate(), row);
+                    let result = rows_update_sql(update_table.read(cx).delegate(), &update_rows);
                     match result {
                         Ok(sql) => cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(sql)),
                         Err(message) => {
@@ -1489,8 +1528,9 @@ fn row_context_menu(
             ),
         ] {
             let copy_table = submenu_table.clone();
+            let rows = submenu_rows.clone();
             menu = menu.item(PopupMenuItem::new(label).on_click(move |_, _, cx| {
-                let text = row_copy_text(copy_table.read(cx).delegate(), row, format);
+                let text = rows_copy_text(copy_table.read(cx).delegate(), &rows, format);
                 cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(text));
             }));
         }
@@ -1505,20 +1545,49 @@ fn row_context_menu(
             ),
         ] {
             let copy_table = submenu_table.clone();
+            let rows = submenu_rows.clone();
             menu = menu.item(PopupMenuItem::new(label).on_click(move |_, _, cx| {
-                let text = row_copy_text(copy_table.read(cx).delegate(), row, format);
+                let text = rows_copy_text(copy_table.read(cx).delegate(), &rows, format);
                 cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(text));
             }));
         }
 
         menu = menu.separator();
         let json_table = submenu_table.clone();
+        let json_rows = submenu_rows.clone();
         menu = menu.item(PopupMenuItem::new("JSON").on_click(move |_, _, cx| {
-            let text = row_copy_text(json_table.read(cx).delegate(), row, ColumnCopyFormat::Json);
+            let text = rows_copy_text(
+                json_table.read(cx).delegate(),
+                &json_rows,
+                ColumnCopyFormat::Json,
+            );
             cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(text));
         }));
 
-        let _ = window;
+        menu
+    });
+
+    let export_label = if multi {
+        trf(
+            "导出选中行（{count} 行）",
+            &[("count", target_rows.len().to_string())],
+        )
+    } else {
+        tr("导出选中行").to_string()
+    };
+    let export_app = app.clone();
+    let export_rows = target_rows.clone();
+    menu = menu.submenu(export_label, window, cx, move |menu, _, cx| {
+        let mut menu = app_menu(menu, cx);
+        for format in ExportFormat::ALL {
+            let app = export_app.clone();
+            let rows = export_rows.clone();
+            menu = menu.item(PopupMenuItem::new(format.label()).on_click(move |_, _, cx| {
+                let _ = app.update(cx, |this, cx| {
+                    this.export_selected_rows(rows.clone(), format, cx)
+                });
+            }));
+        }
         menu
     });
 
@@ -2033,45 +2102,47 @@ fn cell_context_menu(
     weak: gpui_kit::WeakEntity<Omdb>,
     table: Entity<TableState<GridDelegate>>,
     row: usize,
-    view_col: usize,
+    _view_col: usize,
     col: usize,
     column: String,
     value: String,
 ) -> PopupMenu {
     let mut menu = app_menu(menu, cx);
-    let (editable, data_type, multi_selected_tsv, multi_selected_csv, multi_selected_json) = {
+    let (editable, has_pk, data_type, target_rows) = {
         let delegate = table.read(cx).delegate();
-        let use_multi = delegate.selection.contains(
-            row,
-            view_col,
-            delegate.rows.len(),
-            delegate.visible_len(),
-        ) && delegate
-            .selection
-            .is_multi_cell(delegate.rows.len(), delegate.visible_len());
         (
             delegate.editable,
+            delegate.has_primary_key(),
             delegate
                 .meta
                 .get(col)
                 .map(|meta| meta.data_type.clone())
                 .unwrap_or_default(),
-            if use_multi {
-                delegate.selected_tsv()
-            } else {
-                None
-            },
-            if use_multi {
-                delegate.selected_csv()
-            } else {
-                None
-            },
-            if use_multi {
-                delegate.selected_json()
-            } else {
-                None
-            },
+            delegate.context_target_rows(row),
         )
+    };
+    let multi = target_rows.len() > 1;
+    let (multi_selected_tsv, multi_selected_csv, multi_selected_json) = if multi {
+        let delegate = table.read(cx).delegate();
+        (
+            Some(rows_copy_text(
+                delegate,
+                &target_rows,
+                ColumnCopyFormat::TsvData,
+            )),
+            Some(rows_copy_text(
+                delegate,
+                &target_rows,
+                ColumnCopyFormat::CsvData,
+            )),
+            Some(rows_copy_text(
+                delegate,
+                &target_rows,
+                ColumnCopyFormat::Json,
+            )),
+        )
+    } else {
+        (None, None, None)
     };
 
     let setter = weak.clone();
@@ -2122,6 +2193,15 @@ fn cell_context_menu(
 
     let add = weak.clone();
     let remove = weak.clone();
+    let delete_rows = target_rows.clone();
+    let delete_label = if multi {
+        trf(
+            "删除选中行（{count} 行）",
+            &[("count", target_rows.len().to_string())],
+        )
+    } else {
+        tr("删除记录...").to_string()
+    };
     menu = menu
         .separator()
         .item(
@@ -2132,18 +2212,26 @@ fn cell_context_menu(
                 }),
         )
         .item(
-            PopupMenuItem::new(tr("删除记录..."))
+            PopupMenuItem::new(delete_label)
                 .disabled(!editable)
                 .on_click(move |_, _, cx| {
-                    let _ = remove.update(cx, |this, cx| this.delete_row_at(row, cx));
+                    let _ = remove.update(cx, |this, cx| this.delete_rows(&delete_rows, cx));
                 }),
         );
 
     let copy = multi_selected_tsv.unwrap_or_else(|| value.clone());
+    let copy_label = if multi {
+        trf(
+            "复制选中行（{count} 行）",
+            &[("count", target_rows.len().to_string())],
+        )
+    } else {
+        tr("复制").to_string()
+    };
     let copy_name = column.clone();
     menu = menu
         .separator()
-        .item(PopupMenuItem::new(tr("复制")).on_click(move |_, _, cx| {
+        .item(PopupMenuItem::new(copy_label).on_click(move |_, _, cx| {
             cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(copy.clone()));
         }))
         .item(
@@ -2154,7 +2242,11 @@ fn cell_context_menu(
 
     let copy_value = value.clone();
     let copy_data_type = data_type.clone();
-    menu = menu.submenu(tr("复制为"), window, cx, move |menu, _, _cx| {
+    let copy_rows = target_rows.clone();
+    let copy_table = table.clone();
+    let copy_app = weak.clone();
+    menu = menu.submenu(tr("复制为"), window, cx, move |menu, _, cx| {
+        let mut menu = app_menu(menu, cx);
         let csv = multi_selected_csv
             .clone()
             .unwrap_or_else(|| csv_field(&copy_value));
@@ -2162,15 +2254,73 @@ fn cell_context_menu(
             .clone()
             .unwrap_or_else(|| json_cell_text(&copy_value, &copy_data_type));
         let sql = sql_literal(&copy_value, &copy_data_type);
-        menu.item(PopupMenuItem::new("CSV").on_click(move |_, _, cx| {
-            cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(csv.clone()));
-        }))
-        .item(PopupMenuItem::new("JSON").on_click(move |_, _, cx| {
-            cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(json.clone()));
-        }))
-        .item(PopupMenuItem::new("SQL").on_click(move |_, _, cx| {
-            cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(sql.clone()));
-        }))
+        menu = menu
+            .item(PopupMenuItem::new("CSV").on_click(move |_, _, cx| {
+                cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(csv.clone()));
+            }))
+            .item(PopupMenuItem::new("JSON").on_click(move |_, _, cx| {
+                cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(json.clone()));
+            }));
+        if multi {
+            let insert_table = copy_table.clone();
+            let insert_app = copy_app.clone();
+            let insert_rows = copy_rows.clone();
+            menu = menu.item(PopupMenuItem::new(tr("Insert 语句")).on_click(move |_, _, cx| {
+                let result = rows_insert_sql(insert_table.read(cx).delegate(), &insert_rows);
+                match result {
+                    Ok(sql) => cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(sql)),
+                    Err(message) => {
+                        let _ = insert_app.update(cx, |this, cx| this.show_notice(&message, cx));
+                    }
+                }
+            }));
+            let update_table = copy_table.clone();
+            let update_app = copy_app.clone();
+            let update_rows = copy_rows.clone();
+            menu = menu.item(
+                PopupMenuItem::new(tr("Update 语句"))
+                    .disabled(!has_pk)
+                    .on_click(move |_, _, cx| {
+                        let result = rows_update_sql(update_table.read(cx).delegate(), &update_rows);
+                        match result {
+                            Ok(sql) => cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(sql)),
+                            Err(message) => {
+                                let _ = update_app
+                                    .update(cx, |this, cx| this.show_notice(&message, cx));
+                            }
+                        }
+                    }),
+            );
+        } else {
+            menu = menu.item(PopupMenuItem::new("SQL").on_click(move |_, _, cx| {
+                cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(sql.clone()));
+            }));
+        }
+        menu
+    });
+
+    let export_label = if multi {
+        trf(
+            "导出选中行（{count} 行）",
+            &[("count", target_rows.len().to_string())],
+        )
+    } else {
+        tr("导出选中行").to_string()
+    };
+    let export_app = weak.clone();
+    let export_rows = target_rows.clone();
+    menu = menu.submenu(export_label, window, cx, move |menu, _, cx| {
+        let mut menu = app_menu(menu, cx);
+        for format in ExportFormat::ALL {
+            let app = export_app.clone();
+            let rows = export_rows.clone();
+            menu = menu.item(PopupMenuItem::new(format.label()).on_click(move |_, _, cx| {
+                let _ = app.update(cx, |this, cx| {
+                    this.export_selected_rows(rows.clone(), format, cx)
+                });
+            }));
+        }
+        menu
     });
 
     let paste = weak.clone();
@@ -2336,41 +2486,61 @@ mod selection_tests {
     }
 
     #[test]
-    fn grid_selection_normalizes_reverse_sweep_and_row_mode() {
+    fn grid_selection_normalizes_reverse_sweep_and_whole_row_mode() {
         let mut sel = GridSelection::default();
-        sel.begin_cell(2, 3, false);
-        assert!(sel.extend_to(0, Some(2)));
-        assert_eq!(sel.normalized_bounds(3, 3), Some((0, 2, 2, 3)));
-        assert!(sel.is_multi_cell(3, 3));
-        assert!(sel.contains(1, 2, 3, 3));
-        assert!(!sel.contains(1, 1, 3, 3));
-        assert_eq!(sel.edge_flags(0, 2, 3, 3), (true, false, true, false));
-        assert_eq!(sel.edge_flags(2, 3, 3, 3), (false, true, false, true));
-
-        sel.begin_row(2, false);
-        assert!(sel.extend_to(1, None));
+        sel.begin_row(2, false, false, 0);
+        assert!(sel.extend_to(0));
         assert!(sel.finish_drag());
-        assert_eq!(sel.normalized_bounds(3, 3), Some((1, 2, 1, 3)));
+        assert_eq!(sel.selected_rows(3), vec![0, 1, 2]);
+        assert!(sel.is_multi_row(3));
+        assert!(sel.contains_row(1, 3));
+        assert!(!sel.contains_row(3, 3));
     }
 
     #[test]
-    fn grid_selection_shift_extends_and_serializes_tsv_csv_json() {
+    fn grid_selection_shift_and_toggle_serializes_whole_rows_and_target_rows() {
         let mut delegate = test_delegate();
-        delegate.selection.begin_cell(0, 2, false);
+        delegate.selection.begin_row(0, false, false, 0);
         delegate.selection.finish_drag();
-        delegate.selection.begin_cell(1, 3, true);
+        delegate.selection.begin_row(1, true, false, 0);
         delegate.selection.finish_drag();
 
-        assert_eq!(delegate.selected_tsv().as_deref(), Some("alice\ta,b\nbob\tNULL"));
+        assert_eq!(
+            delegate.selected_tsv().as_deref(),
+            Some("1\talice\ta,b\n2\tbob\tNULL")
+        );
         assert_eq!(
             delegate.selected_csv().as_deref(),
-            Some("alice,\"a,b\"\nbob,NULL")
+            Some("1,alice,\"a,b\"\n2,bob,NULL")
         );
         let json: serde_json::Value =
             serde_json::from_str(&delegate.selected_json().unwrap()).unwrap();
+        assert_eq!(json[0]["id"], 1);
         assert_eq!(json[0]["name"], "alice");
         assert_eq!(json[0]["note"], "a,b");
+        assert_eq!(json[1]["id"], 2);
         assert_eq!(json[1]["name"], "bob");
         assert_eq!(json[1]["note"], serde_json::Value::Null);
+
+        let conn = Connection {
+            id: "c1".into(),
+            name: "test".into(),
+            db_type: "mysql".into(),
+            driver_profile: None,
+            default_schema: None,
+            config: serde_json::json!({}),
+        };
+        delegate.connection = Some(conn);
+        delegate.table_name = Some("users".into());
+        let sql = rows_insert_sql(&delegate, &[0, 1]).unwrap();
+        assert_eq!(sql.lines().count(), 2);
+        assert!(sql.contains("alice") && sql.contains("bob"));
+
+        // Cmd/Ctrl+Click adds row 2 and removes row 1 -> [0, 2]
+        delegate.selection.begin_row(2, false, true, 1);
+        delegate.selection.begin_row(1, false, true, 2);
+        assert_eq!(delegate.effective_selected_rows(), vec![0, 2]);
+        assert_eq!(delegate.context_target_rows(2), vec![0, 2]);
+        assert_eq!(delegate.context_target_rows(1), vec![1]);
     }
 }
