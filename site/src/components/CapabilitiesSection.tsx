@@ -19,7 +19,6 @@ import {
   GlassAccordionPrevious,
   GlassAccordionTrigger,
 } from "@/components/liquid-glass/glass-accordion";
-import { GlassBadge } from "@/components/liquid-glass/glass-badge";
 import { GlassTabs } from "@/components/liquid-glass/glass-tabs";
 import { COPY, type Lang } from "@/data/content";
 
@@ -179,11 +178,10 @@ export function CapabilitiesSection({ lang }: CapabilitiesSectionProps) {
               key={panel.title}
               className="relative flex flex-col justify-between rounded-[28px] border border-black/[0.08] bg-white p-7 shadow-xs sm:p-8 dark:border-white/[0.08] dark:bg-[#141418]"
             >
-              {/* Single GlassBadge on the entire site — monochrome pill "New" on the v0.1.20 Table Designer card */}
               {panel.isNew && (
-                <GlassBadge className="absolute -top-2.5 right-6 bg-neutral-950 text-white dark:bg-white dark:text-neutral-950">
+                <span className="absolute -top-2.5 right-6 rounded-full bg-neutral-950 px-3 py-0.5 text-xs font-semibold text-white dark:bg-white dark:text-neutral-950">
                   New
-                </GlassBadge>
+                </span>
               )}
 
               <div>

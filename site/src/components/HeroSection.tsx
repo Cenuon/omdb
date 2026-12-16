@@ -1,9 +1,8 @@
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowUpRight01Icon, Download01Icon, GithubIcon } from "@hugeicons/core-free-icons";
 
+import { GlassBadge } from "@/components/liquid-glass/glass-badge";
 import { GlassButton } from "@/components/liquid-glass/glass-button";
-import { GlassCard } from "@/components/liquid-glass/glass-card";
-import type { GlassOptics } from "@/components/liquid-glass/glass-layer";
 import { GlassTabs } from "@/components/liquid-glass/glass-tabs";
 import {
   COPY,
@@ -28,26 +27,6 @@ const FEATURED_TAB_SHOTS: ShotId[] = [
   "theme-03",
   "theme-04",
 ];
-
-const CRYSTAL_CARD_OPTICS: GlassOptics = {
-  bendMode: "edge",
-  refraction: 1.25,
-  dispersion: 0.14,
-  light: 1,
-  cursorLight: true,
-  rim: 1,
-  fresnel: 0.9,
-  inner: 0.85,
-  reflection: 0.9,
-  borderColor: "#000000",
-  borderAlpha: 0.08,
-  borderWidth: 0.8,
-  dark: {
-    tint: 0.32,
-    borderColor: "#ffffff",
-    borderAlpha: 0.35,
-  },
-};
 
 export function HeroSection({
   lang,
@@ -86,22 +65,23 @@ export function HeroSection({
       <div className="relative z-10 mx-auto max-w-6xl px-5">
         <div className="relative isolate mx-auto max-w-3xl text-center">
 
-          <GlassButton
-            asChild
-            size="sm"
-            material="clear"
-            tint={0.38}
-            icon={<HugeiconsIcon icon={ArrowUpRight01Icon} />}
-            iconPosition="end"
-          >
+          <div className="relative inline-flex items-center gap-3">
+            <GlassBadge
+              className="bg-neutral-950 text-white dark:bg-white dark:text-neutral-950"
+              dotColor="#94a3b8"
+            >
+              {version}
+            </GlassBadge>
             <a
               href="https://github.com/Cenuon/omdb/releases/latest"
               target="_blank"
               rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-neutral-600 transition-colors hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-white"
             >
-              <span>v{version} · {c.hero.pillPrefix}</span>
+              <span>{c.hero.pillPrefix}</span>
+              <HugeiconsIcon icon={ArrowUpRight01Icon} className="size-3.5 opacity-60" />
             </a>
-          </GlassButton>
+          </div>
 
           <h1 className="mt-7 text-4xl font-semibold tracking-[-0.04em] leading-[1.06] text-neutral-950 sm:text-6xl dark:text-white">
             {c.hero.titleLine1}
@@ -145,68 +125,59 @@ export function HeroSection({
           </div>
         </div>
 
-        {/* 3 Floating Clear Glass Telemetry Cards staged over crisp architectural ruler + subtle monochrome watermark */}
-        <div className="relative isolate mx-auto mt-14 max-w-4xl py-4">
+        {/* Non-glass Apple Keynote typographic stat strip over oversized RUST · GPUI · METAL background text */}
+        <div className="relative isolate mx-auto mt-14 max-w-4xl py-7">
           <div
             aria-hidden
             className="pointer-events-none absolute inset-x-0 top-1/2 -z-10 flex -translate-y-1/2 items-center justify-center overflow-hidden select-none"
           >
-            <div className="w-full py-4 text-center font-mono text-[42px] font-bold tracking-[0.22em] whitespace-nowrap text-black/[0.08] uppercase sm:text-[68px] dark:text-white/[0.09]">
+            <div className="w-full py-2 text-center font-mono text-[44px] font-bold tracking-[0.22em] whitespace-nowrap text-black/[0.06] uppercase sm:text-[74px] dark:text-white/[0.07]">
               RUST · GPUI · METAL
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <GlassCard
-              className="flex flex-col justify-between p-5"
-              tint={0.28}
-              blur={1.2}
-              optics={CRYSTAL_CARD_OPTICS}
-            >
+          <div className="grid grid-cols-1 gap-8 text-center sm:grid-cols-3 sm:gap-0 sm:divide-x sm:divide-black/[0.08] dark:sm:divide-white/[0.1]">
+            <div className="px-6 py-1">
               <div className="text-[11px] font-semibold tracking-[0.14em] text-neutral-500 uppercase dark:text-neutral-400">
                 Metal GPU · 120Hz
               </div>
-              <div className="mt-3">
-                <p className="text-2xl font-semibold tracking-[-0.03em]">0 Electron</p>
-                <p className="mt-1 text-xs leading-snug opacity-70">{c.hero.metric1Label}</p>
-              </div>
-            </GlassCard>
+              <p className="mt-2.5 text-3xl font-semibold tracking-[-0.03em] text-neutral-950 sm:text-4xl dark:text-white">
+                0 Electron
+              </p>
+              <p className="mt-1.5 text-xs text-neutral-600 dark:text-neutral-400">
+                {c.hero.metric1Label}
+              </p>
+            </div>
 
-            <GlassCard
-              className="flex flex-col justify-between p-5"
-              tint={0.28}
-              blur={1.2}
-              optics={CRYSTAL_CARD_OPTICS}
-            >
+            <div className="px-6 py-1">
               <div className="text-[11px] font-semibold tracking-[0.14em] text-neutral-500 uppercase dark:text-neutral-400">
                 SQL · OLAP · KV · AI
               </div>
-              <div className="mt-3">
-                <p className="text-2xl font-semibold tracking-[-0.03em] tabular-nums">104</p>
-                <p className="mt-1 text-xs leading-snug opacity-70">{c.hero.metric2Label}</p>
-              </div>
-            </GlassCard>
+              <p className="mt-2.5 text-3xl font-semibold tracking-[-0.03em] text-neutral-950 tabular-nums sm:text-4xl dark:text-white">
+                104
+              </p>
+              <p className="mt-1.5 text-xs text-neutral-600 dark:text-neutral-400">
+                {c.hero.metric2Label}
+              </p>
+            </div>
 
-            <GlassCard
-              className="flex flex-col justify-between p-5"
-              tint={0.28}
-              blur={1.2}
-              optics={CRYSTAL_CARD_OPTICS}
-            >
+            <div className="px-6 py-1">
               <div className="text-[11px] font-semibold tracking-[0.14em] text-neutral-500 uppercase dark:text-neutral-400">
                 stdio + HTTP · 4-Tier
               </div>
-              <div className="mt-3">
-                <p className="text-2xl font-semibold tracking-[-0.03em]">Built-in MCP</p>
-                <p className="mt-1 text-xs leading-snug opacity-70">{c.hero.metric3Label}</p>
-              </div>
-            </GlassCard>
+              <p className="mt-2.5 text-3xl font-semibold tracking-[-0.03em] text-neutral-950 sm:text-4xl dark:text-white">
+                Built-in MCP
+              </p>
+              <p className="mt-1.5 text-xs text-neutral-600 dark:text-neutral-400">
+                {c.hero.metric3Label}
+              </p>
+            </div>
           </div>
         </div>
 
         {/* Real Application Screenshot Stage — Authentic App PNGs + Single Top GlassTabs Switcher */}
         <div className="relative z-10 mx-auto mt-10 max-w-5xl">
-          <div className="relative isolate mb-5 flex justify-center py-1">
+          <div className="mb-5 flex justify-center py-1">
             <GlassTabs
               aria-label={isZh ? "应用主题截图切换" : "Application theme preview"}
               size="md"
