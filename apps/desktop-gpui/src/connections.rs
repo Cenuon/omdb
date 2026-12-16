@@ -657,23 +657,6 @@ impl Omdb {
         );
     }
 
-    pub(crate) fn prompt_new_table(
-        &mut self,
-        connection_id: &str,
-        database: &str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.open_text_prompt(
-            tr("新建表"),
-            tr("输入新表的名称，将创建一个带自增主键的空表"),
-            tr("表名"),
-            PromptAction::NewTable(connection_id.to_string(), database.to_string()),
-            window,
-            cx,
-        );
-    }
-
     pub(crate) fn prompt_rename_table(
         &mut self,
         connection_id: &str,
@@ -720,9 +703,6 @@ impl Omdb {
             PromptAction::NewDatabase(id) => PromptAction::NewDatabase(id.clone()),
             PromptAction::FindInDatabase(id, database) => {
                 PromptAction::FindInDatabase(id.clone(), database.clone())
-            }
-            PromptAction::NewTable(id, database) => {
-                PromptAction::NewTable(id.clone(), database.clone())
             }
             PromptAction::RenameTable(id, database, table) => {
                 PromptAction::RenameTable(id.clone(), database.clone(), table.clone())
@@ -806,44 +786,6 @@ impl Omdb {
                         .update(cx, |state, cx| state.set_value(value.clone(), window, cx));
                     cx.notify();
                 }
-            }
-            PromptAction::NewTable(connection_id, database) => {
-                let Some(connection) = self
-                    .connections
-                    .iter()
-                    .find(|connection| connection.id == connection_id)
-                    .cloned()
-                else {
-                    return;
-                };
-                let schema = self.database_schema(&connection, &database);
-                let id_column = connection.quote("id");
-                let sql = format!(
-                    "CREATE TABLE {} ({id_column} BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, \
-                     PRIMARY KEY ({id_column}))",
-                    connection.quote(&value)
-                );
-                let call_id = connection_id.clone();
-                let call_database = database.clone();
-                let call_value = value.clone();
-                crate::api::run_sql(
-                    cx,
-                    connection,
-                    database,
-                    schema,
-                    sql,
-                    move |this, cx, result| {
-                        if let Err(message) = result {
-                            this.show_notice(&trf("操作失败: {message}", &[("message", message.to_string())]), cx);
-                            return;
-                        }
-                        this.open_connections.insert(call_id.clone());
-                        this.open_databases
-                            .insert(format!("{call_id}|{call_database}"));
-                        this.refresh_database(&call_id, &call_database, cx);
-                        this.show_notice(&trf("已创建表「{call_value}」", &[("call_value", call_value.to_string())]), cx);
-                    },
-                );
             }
             PromptAction::RenameTable(connection_id, database, table) => {
                 let Some(connection) = self

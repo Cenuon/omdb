@@ -209,6 +209,7 @@ impl Omdb {
             data_sync_tabs: HashMap::new(),
             er_diagram_tabs: HashMap::new(),
             redis_tabs: HashMap::new(),
+            table_designer_tabs: HashMap::new(),
             redis_db_key_counts: HashMap::new(),
             new_connection_folder: None,
             text_prompt: None,
@@ -4501,6 +4502,7 @@ impl Omdb {
         if self.tabs.len() != before {
             let kept: HashSet<String> = self.tabs.iter().map(|tab| tab.key.clone()).collect();
             self.table_results.retain(|key, _| kept.contains(key));
+            self.table_designer_tabs.retain(|key, _| kept.contains(key));
             self.active = active_key
                 .as_ref()
                 .and_then(|key| self.tabs.iter().position(|tab| tab.key == *key));
@@ -4547,8 +4549,7 @@ impl Omdb {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.open_table(connection_id, database, table, window, cx);
-        self.open_props(window, cx);
+        self.open_design_table_tab(connection_id, database, table, window, cx);
     }
 
     pub(crate) fn copy_table(
@@ -4917,6 +4918,7 @@ impl Omdb {
                 | TabKind::DataSync
                 | TabKind::ErDiagram
                 | TabKind::Redis
+                | TabKind::TableDesigner
         ) {
             self.grid = None;
             self.columns.clear();
@@ -8004,6 +8006,7 @@ impl Omdb {
                 | TabKind::DataSync
                 | TabKind::ErDiagram
                 | TabKind::Redis
+                | TabKind::TableDesigner
         ) {
             self.loading = false;
             self.hide_props_now(cx);
@@ -8477,7 +8480,8 @@ impl Omdb {
                     | TabKind::SchemaSync
                     | TabKind::DataSync
                     | TabKind::ErDiagram
-                    | TabKind::Redis => None,
+                    | TabKind::Redis
+                    | TabKind::TableDesigner => None,
                 }
             }
             CloseTarget::Query(index) => {
@@ -8578,8 +8582,19 @@ impl Omdb {
             return;
         }
         let was_active = !self.show_query && self.active == Some(index);
-        if !force && was_active && self.confirm_close_dirty_tab && self.has_pending_changes() {
+        let designer_dirty = self.tabs[index].kind == TabKind::TableDesigner
+            && self
+                .table_designer_tabs
+                .get(&self.tabs[index].key)
+                .is_some_and(|view| view.read(cx).is_dirty(cx));
+        let grid_dirty = was_active && self.has_pending_changes();
+        if !force && self.confirm_close_dirty_tab && (designer_dirty || grid_dirty) {
             let app = cx.entity().downgrade();
+            let prompt_msg = if designer_dirty {
+                tr("当前标签页有未保存的设计修改，确定丢弃并关闭吗？")
+            } else {
+                tr("当前标签页有未提交的数据修改，确定丢弃并关闭吗？")
+            };
             window.open_dialog(cx, move |dialog, _window, _cx| {
                 let confirm_app = app.clone();
                 let footer = gpui_kit::component::dialog::DialogFooter::new()
@@ -8598,7 +8613,9 @@ impl Omdb {
                             .on_click(move |_, window, cx| {
                                 window.close_dialog(cx);
                                 let _ = confirm_app.update(cx, |this, cx| {
-                                    this.discard_pending_changes(cx);
+                                    if grid_dirty {
+                                        this.discard_pending_changes(cx);
+                                    }
                                     this.close_tab_inner(index, true, window, cx);
                                 });
                             }),
@@ -8606,7 +8623,7 @@ impl Omdb {
                 dialog
                     .title(tr("未保存的修改"))
                     .w(px(380.))
-                    .child(div().text_sm().child(tr("当前标签页有未提交的数据修改，确定丢弃并关闭吗？")))
+                    .child(div().text_sm().child(prompt_msg))
                     .footer(footer)
             });
             return;
@@ -8625,6 +8642,7 @@ impl Omdb {
         self.data_sync_tabs.remove(&closed_key);
         self.er_diagram_tabs.remove(&closed_key);
         self.redis_tabs.remove(&closed_key);
+        self.table_designer_tabs.remove(&closed_key);
         // Closing a background table while a query is in front must not load
         // that table into the shared result fields; only forget its tab.
         if self.show_query {
@@ -8686,6 +8704,7 @@ impl Omdb {
                 let kept_key = tab.key.clone();
                 self.tabs = vec![tab];
                 self.table_results.retain(|key, _| key == &kept_key);
+                self.table_designer_tabs.retain(|key, _| key == &kept_key);
                 self.queries.clear();
                 self.active = Some(0);
                 self.active_query = None;
@@ -8733,6 +8752,7 @@ impl Omdb {
                 self.tabs.truncate(index + 1);
                 let kept: HashSet<String> = self.tabs.iter().map(|tab| tab.key.clone()).collect();
                 self.table_results.retain(|key, _| kept.contains(key));
+                self.table_designer_tabs.retain(|key, _| kept.contains(key));
                 self.queries.clear();
                 self.active_query = None;
                 if self.show_query || active_table.map_or(true, |active| active > index) {
@@ -8774,6 +8794,7 @@ impl Omdb {
         self.close_query_menus();
         self.tabs.clear();
         self.table_results.clear();
+        self.table_designer_tabs.clear();
         self.queries.clear();
         self.active = None;
         self.active_query = None;
@@ -8796,7 +8817,9 @@ impl Omdb {
             self.show_notice(tr("查询标签不在导航窗格中"), cx);
             return;
         };
-        if tab.kind == TabKind::Database {
+        if tab.kind == TabKind::Database
+            || (tab.kind == TabKind::TableDesigner && tab.table.is_empty())
+        {
             self.locate_database(&tab.connection_id, &tab.database, window, cx);
         } else {
             self.locate_table(tab, window, cx);

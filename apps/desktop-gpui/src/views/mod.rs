@@ -23,4 +23,5 @@ mod settings_mcp;
 pub(crate) mod sidebar;
 pub(crate) mod sync_common;
 pub(crate) mod table;
+pub(crate) mod table_designer;
 pub(crate) mod user_admin;

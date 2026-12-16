@@ -93,6 +93,14 @@ impl Omdb {
                                         })
                                 })
                                 .into_any_element(),
+                            TabKind::TableDesigner => Icon::new(AssetIcon::TableProperties)
+                                .with_size(px(16.))
+                                .text_color(if is_active {
+                                    colors.blue
+                                } else {
+                                    colors.muted_foreground
+                                })
+                                .into_any_element(),
                             TabKind::UserAdmin => Icon::new(AssetIcon::UserGroup)
                                 .with_size(px(16.))
                                 .text_color(if is_active {
@@ -207,6 +215,9 @@ impl Omdb {
         let is_redis_tab = tab
             .as_ref()
             .is_some_and(|tab| tab.kind == TabKind::Redis);
+        let is_table_designer_tab = tab
+            .as_ref()
+            .is_some_and(|tab| tab.kind == TabKind::TableDesigner);
 
         v_flex()
             .flex_1()
@@ -251,6 +262,7 @@ impl Omdb {
                     && !is_data_sync_tab
                     && !is_er_diagram_tab
                     && !is_redis_tab
+                    && !is_table_designer_tab
                     && tab.is_some(),
                 |this| this.child(self.table_filter_bar(cx)),
             )
@@ -290,6 +302,11 @@ impl Omdb {
             } else if is_redis_tab {
                 match &tab {
                     Some(tab) => self.redis_pane(tab, cx),
+                    None => div().into_any_element(),
+                }
+            } else if is_table_designer_tab {
+                match &tab {
+                    Some(tab) => self.table_designer_pane(tab, cx),
                     None => div().into_any_element(),
                 }
             } else if is_database_tab {

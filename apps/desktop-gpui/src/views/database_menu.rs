@@ -94,6 +94,16 @@ pub(crate) fn database_context_menu(
     let conn = connection_id.clone();
     let db = database.clone();
     menu = menu.item(
+        PopupMenuItem::new(tr("新建表")).on_click(move |_, window, cx| {
+            let _ = weak.update(cx, |this, cx| {
+                this.open_new_table_tab(&conn, &db, window, cx)
+            });
+        }),
+    );
+    let weak = app.clone();
+    let conn = connection_id.clone();
+    let db = database.clone();
+    menu = menu.item(
         PopupMenuItem::new(tr("新建查询"))
             .action(Box::new(NewQuery))
             .on_click(move |_, window, cx| {
@@ -323,12 +333,6 @@ pub(crate) fn table_context_menu(
         let _ = weak.update(cx, |this, cx| {
             this.design_table(&conn, &db, &name, window, cx)
         });
-    }));
-    let weak = app.clone();
-    let conn = connection_id.clone();
-    let db = database.clone();
-    menu = menu.item(PopupMenuItem::new(tr("新建表")).on_click(move |_, window, cx| {
-        let _ = weak.update(cx, |this, cx| this.prompt_new_table(&conn, &db, window, cx));
     }));
     let weak = app.clone();
     let conn = connection_id.clone();

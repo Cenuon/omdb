@@ -124,6 +124,7 @@ mod paths;
 mod redis_backend;
 mod sql_completion;
 mod sync_backend;
+mod table_design;
 mod theme;
 mod ui;
 mod views;
@@ -2943,7 +2944,6 @@ enum PromptAction {
     NewProfile(String),
     NewDatabase(String),
     FindInDatabase(String, String),
-    NewTable(String, String),
     RenameTable(String, String, String),
 }
 
@@ -2982,6 +2982,7 @@ enum TabKind {
     DataSync,
     ErDiagram,
     Redis,
+    TableDesigner,
 }
 
 /// What a newly opened shell window should show once its connection list has
@@ -3844,6 +3845,7 @@ struct Omdb {
     data_sync_tabs: HashMap<String, Entity<crate::views::data_sync::DataSyncView>>,
     er_diagram_tabs: HashMap<String, Entity<crate::views::er_diagram::ErDiagramView>>,
     redis_tabs: HashMap<String, Entity<crate::views::redis_browser::RedisBrowserView>>,
+    table_designer_tabs: HashMap<String, Entity<crate::views::table_designer::TableDesignerView>>,
     redis_db_key_counts: HashMap<String, Option<u64>>,
     /// Group that receives the next connection created from its “新建连接”.
     new_connection_folder: Option<String>,
