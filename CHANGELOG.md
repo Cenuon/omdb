@@ -6,6 +6,42 @@ entry corresponds to a `desktop-vX.Y.Z` GitHub tag and release.
 
 ## [Unreleased]
 
+## [0.1.18] - 2026-12-16
+
+### English
+
+#### Added
+
+- Enriched Settings window organized into 7 pages (`General`, `Appearance`,
+  `Data & Editor`, `MCP`, `Connections & Proxy`, `Drivers`, `About`) with
+  default page size, custom `NULL` placeholder, grid stripe/density/row height
+  controls, SQL editor and destructive-mutation confirmation settings, proxy mode
+  overrides (`System` / `Direct` / `Custom`), update channel/mirror selection,
+  and quick links to the data folder, themes folder, and changelog.
+- Native application menu bar (`Omdb`, `File`, `Edit`, `Query`, `Tools`,
+  `View`, `Window`, `Help`) with synced toggle checkmarks and shortcuts.
+- Sidebar connection tree drag-and-drop: reorder folders and connections, move
+  connections into or across groups, and drag connections out to the root list
+  with persisted ungrouped ordering.
+- Data grid mouse drag/sweep selection across cells and the row-number gutter,
+  `Shift + Click` range extension, highlight tint with perimeter borders, and
+  multi-cell copy (`Cmd+C` TSV and right-click Copy / Copy As CSV & JSON).
+
+### 中文
+
+#### 新增
+
+- 全面充实应用设置，拆分为 7 个页面（通用、外观、数据与编辑器、MCP、连接与代理、
+  驱动商店、关于），支持默认分页条数、`NULL` 占位文本、表格斑马纹/行高与紧凑度、
+  SQL 编辑器与危险写操作确认开关、代理模式覆盖（系统/直连/自定义）、更新通道与
+  下载源切换，以及数据目录、主题目录与更新日志快捷入口。
+- 新增桌面端顶部原生菜单栏（`Omdb`、文件、编辑、查询、工具、视图、窗口、帮助），
+  支持快捷键及视图勾选状态同步。
+- 左侧连接树支持鼠标拖拽排序（分组与连接）、拖入分组、跨组移动以及拖回未分组
+  根目录并持久化顺序。
+- 数据表格支持鼠标左键滑动框选单元格与行号列整行连选、`Shift + 单击` 扩展选区、
+  高亮外框绘制，以及多格矩阵复制（`Cmd+C` TSV 与右键「复制」「复制为 CSV / JSON」）。
+
 ## [0.1.17] - 2026-12-15
 
 ### English
