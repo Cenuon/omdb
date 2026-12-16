@@ -6,6 +6,55 @@ entry corresponds to a `desktop-vX.Y.Z` GitHub tag and release.
 
 ## [Unreleased]
 
+## [0.1.19] - 2026-12-16
+
+### English
+
+#### Added
+
+- Conditional version-colored update indicator beside the top-right Settings
+  button (`Patch` blue, `Minor` amber, `Major` red) that opens the release
+  notes and download dialog on click.
+- Batch row management for selected grid rows: `Cmd+C`, right-click Copy /
+  Copy As (TSV, CSV, JSON, Insert SQL, Update SQL), `Export Selected Rows` in
+  all export formats for both table and query results, batch row deletion, and
+  a status-bar selected-row count indicator.
+
+#### Changed
+
+- Switched update checking from upstream `t8y2/dbx` to `Cenuon/omdb` GitHub
+  Releases with `desktop-v` tag parsing, redirect fallback, and locale-aware
+  bilingual release notes extraction.
+- Converted grid drag selection (`Drag`, `Shift + Click`, `Cmd/Ctrl + Click`)
+  to whole-row selection using the same row selection background color as
+  single-row clicks.
+- Unified Settings window controls to `Size::Small` (`h_6`) with aligned
+  column widths across General, Appearance, Data & Editor, MCP, Connections,
+  Drivers, and About pages.
+
+#### Fixed
+
+- Enhanced sidebar group drag-and-drop reordering across group headers, sticky
+  headers, grouped/ungrouped connections, and the bottom drop zone with
+  direction-aware insertion borders.
+
+### 中文
+
+#### 新增
+
+- 右上角设置按钮旁新增条件显示的更新图标，仅在有新版本时出现，并按版本跨度显示不同颜色（补丁/默认蓝色、次版本黄色、主版本红色），点击可直接打开更新日志与下载弹窗。
+- 数据表格选中的多行支持批量管理：`Cmd+C` 与右键「复制」「复制为」（TSV / CSV / JSON / Insert 语句 / Update 语句）、「导出选中行」（覆盖全部导出格式，支持表浏览与查询结果）、批量删除行，以及底部状态栏「已选 N 行」计数提示。
+
+#### 优化
+
+- 将版本更新检查从上游 `t8y2/dbx` 切换至本仓库 `Cenuon/omdb` GitHub Releases，支持 `desktop-v` 标签解析、重定向回退及按界面语言自动提取中英文发行说明。
+- 将数据表格左键拖动、连选与多选改为整行选中，并与单击选中行统一使用相同的选中背景色。
+- 统一设置窗口内输入框、下拉选择框、开关与按钮的控件尺寸为 `Size::Small`，并对齐右栏控件宽度。
+
+#### 修复
+
+- 完善侧边栏分组拖拽排序，支持拖放至目标组标题（含吸顶组标题）、组内连接、未分组连接及底部放置区，按拖拽方向显示上下插入提示线并持久化排序。
+
 ## [0.1.18] - 2026-12-16
 
 ### English
