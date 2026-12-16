@@ -6,6 +6,46 @@ entry corresponds to a `desktop-vX.Y.Z` GitHub tag and release.
 
 ## [Unreleased]
 
+## [0.1.20] - 2026-12-16
+
+### English
+
+#### Added
+
+- Dedicated Navicat-style Table Designer tab (`TabKind::TableDesigner`) for
+  both **New Table** and **Design Table**, supporting inline column editing
+  (name, type/length/decimals, `Not Null`, primary key, comment, plus default
+  value presets, `AUTO_INCREMENT`, and `UNSIGNED` in the field inspector),
+  indexes, foreign keys, table options, and live `CREATE` / `ALTER` SQL preview
+  across MySQL, PostgreSQL, SQLite, SQL Server, and Oracle/Dameng dialects.
+- Static product website in `site/` (with real theme screenshots, 104 data
+  source explorer, bilingual ZH/EN UI, and smart release download links) plus
+  automated GitHub Pages deployment via `.github/workflows/pages.yml`.
+
+#### Changed
+
+- Moved **New Table** from the table context menu to the database context menu,
+  replacing the single-line prompt and read-only props sidebar flow with the
+  full Table Designer tab.
+
+### 中文
+
+#### 新增
+
+- 新增 Navicat 风格的独立 **表设计器** 标签页（`TabKind::TableDesigner`），统一承载
+  「新建表」与「设计表」，支持字段行内编辑（名称、类型/长度/小数点、非空、主键、
+  注释及底部默认值预设/自增/无符号属性面板）、索引、外键、表选项及实时
+  `CREATE` / `ALTER` SQL 预览（适配 MySQL、PostgreSQL、SQLite、SQL Server 与
+  Oracle/达梦方言）。
+- 新增 GitHub Pages 产品官网（`site/`，包含 6 套主题真实应用截图、104 种数据源
+  分类检索、中英双语与自动识别系统下载）及 `.github/workflows/pages.yml` 自动部署
+  工作流。
+
+#### 优化
+
+- 将「新建表」从表右键菜单移动至数据库右键菜单中，替代原先单行弹窗与只读属性面板，
+  新建表与设计表均在新开标签页中完成字段、索引与外键修改。
+
 ## [0.1.19] - 2026-12-16
 
 ### English
