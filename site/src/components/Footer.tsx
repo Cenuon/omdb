@@ -69,7 +69,18 @@ export function Footer({ lang }: FooterProps) {
           </a>
         </div>
 
-        <p>{c.footer.ack}</p>
+        <p>
+          {c.footer.ackPrefix}
+          <a
+            href="https://github.com/t8y2/dbx"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-medium text-neutral-800 underline decoration-neutral-400/70 underline-offset-4 transition-colors hover:text-neutral-950 dark:text-neutral-200 dark:hover:text-white"
+          >
+            t8y2/dbx
+          </a>
+          {c.footer.ackSuffix}
+        </p>
       </div>
     </footer>
   );

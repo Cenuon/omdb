@@ -3,6 +3,7 @@ import { ArrowUpRight01Icon, Download01Icon, GithubIcon } from "@hugeicons/core-
 
 import { GlassButton } from "@/components/liquid-glass/glass-button";
 import { GlassCard } from "@/components/liquid-glass/glass-card";
+import type { GlassOptics } from "@/components/liquid-glass/glass-layer";
 import { GlassTabs } from "@/components/liquid-glass/glass-tabs";
 import {
   COPY,
@@ -27,6 +28,26 @@ const FEATURED_TAB_SHOTS: ShotId[] = [
   "theme-03",
   "theme-04",
 ];
+
+const CRYSTAL_CARD_OPTICS: GlassOptics = {
+  bendMode: "edge",
+  refraction: 1.25,
+  dispersion: 0.14,
+  light: 1,
+  cursorLight: true,
+  rim: 1,
+  fresnel: 0.9,
+  inner: 0.85,
+  reflection: 0.9,
+  borderColor: "#000000",
+  borderAlpha: 0.08,
+  borderWidth: 0.8,
+  dark: {
+    tint: 0.32,
+    borderColor: "#ffffff",
+    borderAlpha: 0.35,
+  },
+};
 
 export function HeroSection({
   lang,
@@ -65,16 +86,22 @@ export function HeroSection({
       <div className="relative z-10 mx-auto max-w-6xl px-5">
         <div className="relative isolate mx-auto max-w-3xl text-center">
 
-          <a
-            href="https://github.com/Cenuon/omdb/releases/latest"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 rounded-full border border-black/10 bg-white/90 px-4 py-1.5 text-xs font-semibold text-neutral-800 transition-colors hover:border-black/25 dark:border-white/15 dark:bg-neutral-900/90 dark:text-neutral-200 dark:hover:border-white/30"
+          <GlassButton
+            asChild
+            size="sm"
+            material="clear"
+            tint={0.38}
+            icon={<HugeiconsIcon icon={ArrowUpRight01Icon} />}
+            iconPosition="end"
           >
-            <span className="size-1.5 rounded-full bg-neutral-900 dark:bg-white" />
-            <span>v{version} · {c.hero.pillPrefix}</span>
-            <HugeiconsIcon icon={ArrowUpRight01Icon} className="size-3.5 opacity-55" />
-          </a>
+            <a
+              href="https://github.com/Cenuon/omdb/releases/latest"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span>v{version} · {c.hero.pillPrefix}</span>
+            </a>
+          </GlassButton>
 
           <h1 className="mt-7 text-4xl font-semibold tracking-[-0.04em] leading-[1.06] text-neutral-950 sm:text-6xl dark:text-white">
             {c.hero.titleLine1}
@@ -124,13 +151,18 @@ export function HeroSection({
             aria-hidden
             className="pointer-events-none absolute inset-x-0 top-1/2 -z-10 flex -translate-y-1/2 items-center justify-center overflow-hidden select-none"
           >
-            <div className="w-full py-4 text-center font-mono text-[42px] font-bold tracking-[0.22em] whitespace-nowrap text-black/[0.045] uppercase sm:text-[68px] dark:text-white/[0.05]">
+            <div className="w-full py-4 text-center font-mono text-[42px] font-bold tracking-[0.22em] whitespace-nowrap text-black/[0.08] uppercase sm:text-[68px] dark:text-white/[0.09]">
               RUST · GPUI · METAL
             </div>
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <GlassCard className="flex flex-col justify-between p-5" tint={0.78}>
+            <GlassCard
+              className="flex flex-col justify-between p-5"
+              tint={0.28}
+              blur={1.2}
+              optics={CRYSTAL_CARD_OPTICS}
+            >
               <div className="text-[11px] font-semibold tracking-[0.14em] text-neutral-500 uppercase dark:text-neutral-400">
                 Metal GPU · 120Hz
               </div>
@@ -140,7 +172,12 @@ export function HeroSection({
               </div>
             </GlassCard>
 
-            <GlassCard className="flex flex-col justify-between p-5" tint={0.78}>
+            <GlassCard
+              className="flex flex-col justify-between p-5"
+              tint={0.28}
+              blur={1.2}
+              optics={CRYSTAL_CARD_OPTICS}
+            >
               <div className="text-[11px] font-semibold tracking-[0.14em] text-neutral-500 uppercase dark:text-neutral-400">
                 SQL · OLAP · KV · AI
               </div>
@@ -150,7 +187,12 @@ export function HeroSection({
               </div>
             </GlassCard>
 
-            <GlassCard className="flex flex-col justify-between p-5" tint={0.78}>
+            <GlassCard
+              className="flex flex-col justify-between p-5"
+              tint={0.28}
+              blur={1.2}
+              optics={CRYSTAL_CARD_OPTICS}
+            >
               <div className="text-[11px] font-semibold tracking-[0.14em] text-neutral-500 uppercase dark:text-neutral-400">
                 stdio + HTTP · 4-Tier
               </div>

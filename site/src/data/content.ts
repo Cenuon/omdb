@@ -145,7 +145,7 @@ export const COPY = {
       showcase: "界面展示",
       capabilities: "架构与功能",
       sources: "104 数据源",
-      shortcuts: "快捷键与问答",
+      shortcuts: "常见问题",
       download: "下载",
       cta: "下载",
     },
@@ -348,7 +348,8 @@ export const COPY = {
       },
     },
     footer: {
-      ack: "最初衍生自 t8y2/dbx，感谢原作者及所有开源贡献者。",
+      ackPrefix: "最初衍生自 ",
+      ackSuffix: "，感谢原作者及所有开源贡献者。",
     },
   },
   en: {
@@ -357,7 +358,7 @@ export const COPY = {
       showcase: "Showcase",
       capabilities: "Capabilities",
       sources: "104 Sources",
-      shortcuts: "Keys & FAQ",
+      shortcuts: "FAQ",
       download: "Download",
       cta: "Download",
     },
@@ -560,7 +561,8 @@ export const COPY = {
       },
     },
     footer: {
-      ack: "Originally derived from t8y2/dbx. Many thanks to its authors and contributors.",
+      ackPrefix: "Originally derived from ",
+      ackSuffix: ". Many thanks to its authors and contributors.",
     },
   },
 } as const;
