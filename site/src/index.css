@@ -1,0 +1,34 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    background-color: #f8fafc;
+    color: #0a0a0c;
+    overflow-x: hidden;
+  }
+
+  .dark body {
+    background-color: #09090b;
+    color: #fafafa;
+  }
+}
+
+.pattern {
+  background-color: #f8fafc;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='67.5' height='38.97114317029974' viewBox='0 0 67.5 38.97114317029974'%3E%3Cg opacity='0.25'%3E%3Cpath d='M0 19.485L11.25 0L33.75 0L45 19.485L33.75 38.971L11.25 38.971ZM33.75 0L45 -19.485L67.5 -19.485L78.75 0L67.5 19.485L45 19.485ZM33.75 38.971L45 19.485L67.5 19.485L78.75 38.971L67.5 58.456L45 58.456Z' stroke='%2394a3b8' stroke-width='0.5' fill='none'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 67.5px 38.97114317029974px;
+}
+
+.dark .pattern {
+  background-color: #09090b;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='67.5' height='38.97114317029974' viewBox='0 0 67.5 38.97114317029974'%3E%3Cg opacity='0.22'%3E%3Cpath d='M0 19.485L11.25 0L33.75 0L45 19.485L33.75 38.971L11.25 38.971ZM33.75 0L45 -19.485L67.5 -19.485L78.75 0L67.5 19.485L45 19.485ZM33.75 38.971L45 19.485L67.5 19.485L78.75 38.971L67.5 58.456L45 58.456Z' stroke='%2364748b' stroke-width='0.5' fill='none'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 67.5px 38.97114317029974px;
+}
