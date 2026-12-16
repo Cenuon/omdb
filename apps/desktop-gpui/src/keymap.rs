@@ -99,6 +99,42 @@ fn toggle_sidebar() -> Box<dyn gpui_kit::Action> {
     Box::new(crate::ToggleSidebar)
 }
 
+fn new_connection() -> Box<dyn gpui_kit::Action> {
+    Box::new(crate::NewConnection)
+}
+
+fn toggle_props_panel() -> Box<dyn gpui_kit::Action> {
+    Box::new(crate::TogglePropsPanel)
+}
+
+fn format_sql() -> Box<dyn gpui_kit::Action> {
+    Box::new(crate::FormatSql)
+}
+
+fn zoom_in() -> Box<dyn gpui_kit::Action> {
+    Box::new(crate::ZoomIn)
+}
+
+fn zoom_out() -> Box<dyn gpui_kit::Action> {
+    Box::new(crate::ZoomOut)
+}
+
+fn zoom_reset() -> Box<dyn gpui_kit::Action> {
+    Box::new(crate::ZoomReset)
+}
+
+fn hide_app() -> Box<dyn gpui_kit::Action> {
+    Box::new(crate::HideApp)
+}
+
+fn hide_other_apps() -> Box<dyn gpui_kit::Action> {
+    Box::new(crate::HideOtherApps)
+}
+
+fn minimize_window() -> Box<dyn gpui_kit::Action> {
+    Box::new(crate::MinimizeWindow)
+}
+
 /// Every binding the editor offers, in the order the window registers them.
 pub(crate) const BINDINGS: &[BindingSpec] = &[
     BindingSpec {
@@ -236,6 +272,78 @@ pub(crate) const BINDINGS: &[BindingSpec] = &[
         default_keys: "cmd-b",
         default_context: None,
         action: toggle_sidebar,
+    },
+    BindingSpec {
+        id: "omdb: new_connection",
+        name: "新建连接",
+        description: "打开新建连接窗口。",
+        default_keys: "shift-cmd-n",
+        default_context: None,
+        action: new_connection,
+    },
+    BindingSpec {
+        id: "omdb: toggle_props_panel",
+        name: "切换属性面板",
+        description: "展开或折叠右侧属性检查器。",
+        default_keys: "alt-cmd-i",
+        default_context: None,
+        action: toggle_props_panel,
+    },
+    BindingSpec {
+        id: "omdb: format_sql",
+        name: "格式化 SQL",
+        description: "格式化当前查询编辑器中的 SQL。",
+        default_keys: "shift-cmd-f",
+        default_context: None,
+        action: format_sql,
+    },
+    BindingSpec {
+        id: "omdb: zoom_in",
+        name: "放大界面",
+        description: "放大应用界面缩放比例。",
+        default_keys: "cmd-=",
+        default_context: None,
+        action: zoom_in,
+    },
+    BindingSpec {
+        id: "omdb: zoom_out",
+        name: "缩小界面",
+        description: "缩小应用界面缩放比例。",
+        default_keys: "cmd--",
+        default_context: None,
+        action: zoom_out,
+    },
+    BindingSpec {
+        id: "omdb: zoom_reset",
+        name: "重置缩放",
+        description: "将界面缩放恢复到 100%。",
+        default_keys: "cmd-0",
+        default_context: None,
+        action: zoom_reset,
+    },
+    BindingSpec {
+        id: "omdb: hide_app",
+        name: "隐藏 Omdb",
+        description: "隐藏主应用窗口。",
+        default_keys: "cmd-h",
+        default_context: None,
+        action: hide_app,
+    },
+    BindingSpec {
+        id: "omdb: hide_other_apps",
+        name: "隐藏其他",
+        description: "隐藏除 Omdb 以外的其他应用。",
+        default_keys: "alt-cmd-h",
+        default_context: None,
+        action: hide_other_apps,
+    },
+    BindingSpec {
+        id: "omdb: minimize_window",
+        name: "最小化窗口",
+        description: "最小化当前窗口。",
+        default_keys: "cmd-m",
+        default_context: None,
+        action: minimize_window,
     },
 ];
 

@@ -1,5 +1,42 @@
+use std::sync::{OnceLock, RwLock};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum ProxyMode {
+    #[default]
+    System,
+    Direct,
+    Custom,
+}
+
+static PROXY_OVERRIDE: OnceLock<RwLock<(ProxyMode, Option<String>)>> = OnceLock::new();
+
+fn proxy_override_store() -> &'static RwLock<(ProxyMode, Option<String>)> {
+    PROXY_OVERRIDE.get_or_init(|| RwLock::new((ProxyMode::System, None)))
+}
+
+pub fn set_proxy_override(mode: ProxyMode, custom_url: Option<String>) {
+    if let Ok(mut guard) = proxy_override_store().write() {
+        let cleaned = custom_url
+            .map(|url| url.trim().to_string())
+            .filter(|url| !url.is_empty());
+        *guard = (mode, cleaned);
+    }
+}
+
+pub fn proxy_override() -> (ProxyMode, Option<String>) {
+    proxy_override_store()
+        .read()
+        .map(|guard| guard.clone())
+        .unwrap_or((ProxyMode::System, None))
+}
+
 pub fn system_proxy_url() -> Option<String> {
-    system_proxy_url_from_platform()
+    let (mode, custom_url) = proxy_override();
+    match mode {
+        ProxyMode::Direct => None,
+        ProxyMode::Custom => custom_url,
+        ProxyMode::System => system_proxy_url_from_platform(),
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -173,5 +210,22 @@ HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Internet Settings
         let server = "ProxyServer    REG_SZ    127.0.0.1:7890";
 
         assert_eq!(system_proxy_url_from_windows_registry_output(disabled, server), None);
+    }
+
+    #[test]
+    fn proxy_override_controls_effective_proxy_url() {
+        super::set_proxy_override(super::ProxyMode::Direct, Some("http://127.0.0.1:7890".into()));
+        assert_eq!(super::system_proxy_url(), None);
+
+        super::set_proxy_override(super::ProxyMode::Custom, Some("  http://127.0.0.1:7891  ".into()));
+        assert_eq!(
+            super::system_proxy_url(),
+            Some("http://127.0.0.1:7891".to_string())
+        );
+
+        super::set_proxy_override(super::ProxyMode::Custom, Some("   ".into()));
+        assert_eq!(super::system_proxy_url(), None);
+
+        super::set_proxy_override(super::ProxyMode::System, None);
     }
 }

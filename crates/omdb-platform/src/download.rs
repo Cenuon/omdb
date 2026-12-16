@@ -20,7 +20,7 @@ pub fn with_system_proxy(builder: reqwest::ClientBuilder) -> Result<reqwest::Cli
     Ok(builder.proxy(proxy))
 }
 
-#[derive(Clone, Copy, Debug, Default, serde::Deserialize, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, serde::Deserialize, serde::Serialize, PartialEq, Eq, Hash)]
 #[serde(rename_all = "lowercase")]
 pub enum DownloadSource {
     #[default]

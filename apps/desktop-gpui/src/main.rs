@@ -47,7 +47,65 @@ use gpui_kit::{
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-gpui_kit::actions!(omdb, [RefreshConnections, CloseTab, Quit, NewQuery, RunQuery, OpenSettings, OpenKeymap, OpenThemeSettings, ConfirmTab, ConfirmEnter, SuggestUp, SuggestDown, UserAdminEdit, UserAdminCreate, UserAdminDuplicate, ToggleSidebar]);
+gpui_kit::actions!(
+    omdb,
+    [
+        RefreshConnections,
+        CloseTab,
+        Quit,
+        NewQuery,
+        RunQuery,
+        OpenSettings,
+        OpenKeymap,
+        OpenThemeSettings,
+        ConfirmTab,
+        ConfirmEnter,
+        SuggestUp,
+        SuggestDown,
+        UserAdminEdit,
+        UserAdminCreate,
+        UserAdminDuplicate,
+        ToggleSidebar,
+        NewConnection,
+        OpenSqlFile,
+        OpenImportWizard,
+        ExportCsvAction,
+        ExportJsonAction,
+        ExportXlsxAction,
+        ExportSqlAction,
+        ExportMarkdownAction,
+        StopQuery,
+        FormatSql,
+        ExplainQuery,
+        OpenSchemaSync,
+        OpenDataSync,
+        OpenErDiagram,
+        OpenDriversSettings,
+        OpenMcpSettings,
+        OpenMcpHistory,
+        TogglePropsPanel,
+        ToggleGridTypes,
+        ToggleGridComments,
+        ToggleEmptyDatabases,
+        ZoomIn,
+        ZoomOut,
+        ZoomReset,
+        OpenAbout,
+        CheckForUpdates,
+        OpenChangelog,
+        OpenDataFolder,
+        OpenThemesFolder,
+        OpenGitHubRepo,
+        OpenGitHubIssues,
+        HideApp,
+        HideOtherApps,
+        ShowAllApps,
+        MinimizeWindow,
+        ZoomWindow,
+        ToggleFullscreen,
+        BringAllToFront,
+    ]
+);
 
 #[macro_use]
 mod actions;
@@ -61,6 +119,7 @@ mod fonts;
 mod grid;
 mod keymap;
 mod mcp;
+mod menu;
 mod paths;
 mod redis_backend;
 mod sql_completion;
@@ -166,8 +225,8 @@ fn resolved_language(choice: &str) -> String {
     }
 }
 
-#[derive(Deserialize)]
-struct AppSettings {
+#[derive(Clone, Deserialize, Serialize)]
+pub(crate) struct AppSettings {
     #[serde(default = "default_language")]
     language: String,
     #[serde(default)]
@@ -214,6 +273,160 @@ struct AppSettings {
     window_width: f32,
     #[serde(default = "default_window_height")]
     window_height: f32,
+    // ---- Extended preferences ----
+    #[serde(default = "default_download_source")]
+    pub(crate) download_source: String,
+    #[serde(default = "default_proxy_mode")]
+    pub(crate) proxy_mode: String,
+    #[serde(default)]
+    pub(crate) custom_proxy_url: String,
+    #[serde(default = "default_true")]
+    pub(crate) auto_check_updates: bool,
+    #[serde(default = "default_update_channel")]
+    pub(crate) update_channel: String,
+    #[serde(default = "default_true")]
+    pub(crate) confirm_close_dirty_tab: bool,
+    #[serde(default = "default_table_page_size")]
+    pub(crate) table_page_size: usize,
+    #[serde(default = "default_grid_row_density")]
+    pub(crate) grid_row_density: String,
+    #[serde(default)]
+    pub(crate) grid_stripe: bool,
+    #[serde(default = "default_null_display_text")]
+    pub(crate) null_display_text: String,
+    #[serde(default)]
+    pub(crate) show_empty_databases_default: bool,
+    #[serde(default = "default_editor_tab_size")]
+    pub(crate) editor_tab_size: usize,
+    #[serde(default)]
+    pub(crate) editor_soft_wrap: bool,
+    #[serde(default = "default_true")]
+    pub(crate) editor_line_numbers: bool,
+    #[serde(default = "default_true")]
+    pub(crate) editor_auto_complete: bool,
+    #[serde(default = "default_query_run_mode")]
+    pub(crate) query_run_mode: String,
+    #[serde(default = "default_true")]
+    pub(crate) confirm_dangerous_sql: bool,
+    #[serde(default)]
+    pub(crate) preview_sql_before_save: bool,
+    #[serde(default = "default_export_max_rows")]
+    pub(crate) export_max_rows: usize,
+    #[serde(default = "default_csv_delimiter")]
+    pub(crate) csv_delimiter: String,
+    #[serde(default = "default_true")]
+    pub(crate) csv_include_bom: bool,
+    #[serde(default = "default_true")]
+    pub(crate) csv_include_headers: bool,
+    #[serde(default)]
+    pub(crate) csv_null_text: String,
+    #[serde(default = "default_true")]
+    pub(crate) connection_keepalive_enabled: bool,
+    #[serde(default = "default_connection_keepalive_secs")]
+    pub(crate) connection_keepalive_secs: u64,
+    #[serde(default = "default_ssh_connect_timeout_secs")]
+    pub(crate) ssh_connect_timeout_secs: u64,
+    #[serde(default = "default_true")]
+    pub(crate) skip_empty_db_probe_non_sql: bool,
+}
+
+fn default_download_source() -> String {
+    "official".to_string()
+}
+
+fn default_proxy_mode() -> String {
+    "system".to_string()
+}
+
+fn default_update_channel() -> String {
+    "stable".to_string()
+}
+
+fn default_table_page_size() -> usize {
+    TABLE_PAGE_SIZE
+}
+
+fn default_grid_row_density() -> String {
+    "normal".to_string()
+}
+
+fn default_null_display_text() -> String {
+    "NULL".to_string()
+}
+
+fn default_editor_tab_size() -> usize {
+    4
+}
+
+fn default_query_run_mode() -> String {
+    "current".to_string()
+}
+
+fn default_export_max_rows() -> usize {
+    EXPORT_MAX_ROWS
+}
+
+fn default_csv_delimiter() -> String {
+    ",".to_string()
+}
+
+fn default_connection_keepalive_secs() -> u64 {
+    60
+}
+
+fn default_ssh_connect_timeout_secs() -> u64 {
+    15
+}
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        Self {
+            language: default_language(),
+            theme: theme::ThemeChoice::default(),
+            theme_name: None,
+            ui_font_family: default_ui_font_family(),
+            ui_font_size: default_ui_font_size(),
+            data_font_family: default_data_font_family(),
+            data_font_size: default_data_font_size(),
+            query_font_family: default_query_font_family(),
+            query_font_size: default_query_font_size(),
+            ui_zoom: default_ui_zoom(),
+            grid_show_types: true,
+            show_comments: true,
+            grid_zoom: 1.0,
+            global_connect_timeout_secs: default_global_connect_timeout_secs(),
+            global_query_timeout_secs: default_global_query_timeout_secs(),
+            window_width: default_window_width(),
+            window_height: default_window_height(),
+            download_source: default_download_source(),
+            proxy_mode: default_proxy_mode(),
+            custom_proxy_url: String::new(),
+            auto_check_updates: true,
+            update_channel: default_update_channel(),
+            confirm_close_dirty_tab: true,
+            table_page_size: default_table_page_size(),
+            grid_row_density: default_grid_row_density(),
+            grid_stripe: false,
+            null_display_text: default_null_display_text(),
+            show_empty_databases_default: false,
+            editor_tab_size: default_editor_tab_size(),
+            editor_soft_wrap: false,
+            editor_line_numbers: true,
+            editor_auto_complete: true,
+            query_run_mode: default_query_run_mode(),
+            confirm_dangerous_sql: true,
+            preview_sql_before_save: false,
+            export_max_rows: default_export_max_rows(),
+            csv_delimiter: default_csv_delimiter(),
+            csv_include_bom: true,
+            csv_include_headers: true,
+            csv_null_text: String::new(),
+            connection_keepalive_enabled: true,
+            connection_keepalive_secs: default_connection_keepalive_secs(),
+            ssh_connect_timeout_secs: default_ssh_connect_timeout_secs(),
+            skip_empty_db_probe_non_sql: true,
+        }
+    }
 }
 
 fn default_global_connect_timeout_secs() -> u64 {
@@ -287,26 +500,8 @@ fn settings_path() -> Option<PathBuf> {
     crate::paths::settings_file()
 }
 
-fn load_settings() -> AppSettings {
-    let fallback = AppSettings {
-        language: default_language(),
-        theme: theme::ThemeChoice::default(),
-        theme_name: None,
-        ui_font_family: default_ui_font_family(),
-        ui_font_size: default_ui_font_size(),
-        data_font_family: default_data_font_family(),
-        data_font_size: default_data_font_size(),
-        query_font_family: default_query_font_family(),
-        query_font_size: default_query_font_size(),
-        ui_zoom: default_ui_zoom(),
-        grid_show_types: true,
-        show_comments: true,
-        grid_zoom: 1.0,
-        global_connect_timeout_secs: default_global_connect_timeout_secs(),
-        global_query_timeout_secs: default_global_query_timeout_secs(),
-        window_width: default_window_width(),
-        window_height: default_window_height(),
-    };
+pub(crate) fn load_settings() -> AppSettings {
+    let fallback = AppSettings::default();
     let Some(text) = settings_path().and_then(|path| std::fs::read_to_string(path).ok()) else {
         return fallback;
     };
@@ -338,6 +533,54 @@ fn load_language() -> String {
     resolved_language(&load_settings().language)
 }
 
+pub(crate) fn apply_network_settings(settings: &AppSettings) {
+    let mode = match settings.proxy_mode.as_str() {
+        "direct" => omdb_core::ProxyMode::Direct,
+        "custom" => omdb_core::ProxyMode::Custom,
+        _ => omdb_core::ProxyMode::System,
+    };
+    let custom = (!settings.custom_proxy_url.trim().is_empty())
+        .then(|| settings.custom_proxy_url.trim().to_string());
+    omdb_core::set_proxy_override(mode, custom);
+}
+
+pub(crate) fn configured_download_source() -> omdb_core::DownloadSource {
+    if load_settings().download_source == "cnb" {
+        omdb_core::DownloadSource::Cnb
+    } else {
+        omdb_core::DownloadSource::Official
+    }
+}
+
+pub(crate) fn configured_update_channel() -> omdb_core::update::UpdateChannel {
+    if load_settings().update_channel == "beta" {
+        omdb_core::update::UpdateChannel::Beta
+    } else {
+        omdb_core::update::UpdateChannel::Stable
+    }
+}
+
+pub(crate) fn grid_density_multiplier(density: &str) -> f32 {
+    match density {
+        "compact" => 0.85,
+        "comfortable" => 1.22,
+        _ => 1.0,
+    }
+}
+
+pub(crate) fn update_settings(mutate: impl FnOnce(&mut AppSettings)) -> AppSettings {
+    let mut settings = load_settings();
+    mutate(&mut settings);
+    apply_network_settings(&settings);
+    if let Some(path) = settings_path() {
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let _ = std::fs::write(path, serde_json::to_string_pretty(&settings).unwrap_or_default());
+    }
+    settings
+}
+
 fn save_settings(
     language: &str,
     theme: theme::ThemeChoice,
@@ -347,52 +590,28 @@ fn save_settings(
     show_comments: bool,
     grid_zoom: f32,
 ) {
-    let Some(path) = settings_path() else {
-        return;
-    };
-    if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    let existing = load_settings();
-    let _ = std::fs::write(
-        path,
-        serde_json::to_string_pretty(&json!({
-            "language": language,
-            "theme": theme,
-            "theme_name": theme_name,
-            "ui_font_family": fonts.ui_family.to_string(),
-            "ui_font_size": fonts.ui_size,
-            "data_font_family": fonts.data_family.to_string(),
-            "data_font_size": fonts.data_size,
-            "query_font_family": fonts.query_family.to_string(),
-            "query_font_size": fonts.query_size,
-            "ui_zoom": fonts.ui_zoom,
-            "grid_show_types": grid_show_types,
-            "show_comments": show_comments,
-            "grid_zoom": grid_zoom,
-            "global_connect_timeout_secs": existing.global_connect_timeout_secs,
-            "global_query_timeout_secs": existing.global_query_timeout_secs,
-            "window_width": existing.window_width,
-            "window_height": existing.window_height,
-        }))
-        .unwrap_or_default(),
-    );
+    update_settings(|settings| {
+        settings.language = language.to_string();
+        settings.theme = theme;
+        settings.theme_name = theme_name.map(str::to_string);
+        settings.ui_font_family = fonts.ui_family.to_string();
+        settings.ui_font_size = fonts.ui_size;
+        settings.data_font_family = fonts.data_family.to_string();
+        settings.data_font_size = fonts.data_size;
+        settings.query_font_family = fonts.query_family.to_string();
+        settings.query_font_size = fonts.query_size;
+        settings.ui_zoom = fonts.ui_zoom;
+        settings.grid_show_types = grid_show_types;
+        settings.show_comments = show_comments;
+        settings.grid_zoom = grid_zoom;
+    });
 }
 
 fn save_global_timeouts(connect_timeout_secs: u64, query_timeout_secs: u64) {
-    let Some(path) = settings_path() else {
-        return;
-    };
-    let mut value: serde_json::Value = std::fs::read_to_string(&path)
-        .ok()
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_else(|| json!({}));
-    value["global_connect_timeout_secs"] = json!(connect_timeout_secs);
-    value["global_query_timeout_secs"] = json!(query_timeout_secs);
-    if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    let _ = std::fs::write(path, serde_json::to_string_pretty(&value).unwrap_or_default());
+    update_settings(|settings| {
+        settings.global_connect_timeout_secs = connect_timeout_secs;
+        settings.global_query_timeout_secs = query_timeout_secs;
+    });
 }
 
 /// Persist the main window's size without touching the rest of the settings.
@@ -746,10 +965,20 @@ impl Connection {
     }
 
     fn skip_empty_database_probe(&self) -> bool {
-        matches!(
-            self.db_type.to_ascii_lowercase().as_str(),
-            "redis" | "mq" | "mqtt" | "etcd" | "zookeeper" | "nacos" | "consul" | "victoriametrics" | "salesforce"
-        )
+        if self.db_type.eq_ignore_ascii_case("redis") {
+            return true;
+        }
+        load_settings().skip_empty_db_probe_non_sql
+            && matches!(
+                self.db_type.to_ascii_lowercase().as_str(),
+                "mq" | "mqtt"
+                    | "etcd"
+                    | "zookeeper"
+                    | "nacos"
+                    | "consul"
+                    | "victoriametrics"
+                    | "salesforce"
+            )
     }
 
     fn sidebar_object_group_label(&self) -> &'static str {
@@ -1527,6 +1756,7 @@ fn fetch_all_rows(
     where_clause: &str,
     order_clause: &str,
 ) -> Result<TableData, String> {
+    let max_rows = load_settings().export_max_rows.clamp(1, 5_000_000);
     if connection.uses_structured_table_data() {
         return fetch_structured_table_data(
             connection,
@@ -1536,7 +1766,7 @@ fn fetch_all_rows(
             where_clause,
             order_clause,
             0,
-            EXPORT_MAX_ROWS,
+            max_rows,
         );
     }
     let sql = table_data_select_sql(
@@ -1547,14 +1777,124 @@ fn fetch_all_rows(
         columns,
         where_clause,
         order_clause,
-        EXPORT_MAX_ROWS + 1,
+        max_rows + 1,
         0,
     );
-    let mut data = run_sql(connection, database, schema, &sql, EXPORT_MAX_ROWS + 1, None)?;
-    if data.rows.len() > EXPORT_MAX_ROWS {
-        data.rows.truncate(EXPORT_MAX_ROWS);
+    let mut data = run_sql(connection, database, schema, &sql, max_rows + 1, None)?;
+    if data.rows.len() > max_rows {
+        data.rows.truncate(max_rows);
     }
     Ok(data)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DangerousSqlKind {
+    Drop,
+    Truncate,
+    DeleteWithoutWhere,
+    UpdateWithoutWhere,
+}
+
+impl DangerousSqlKind {
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Drop => tr("检测到 DROP 语句，可能永久删除对象或数据"),
+            Self::Truncate => tr("检测到 TRUNCATE 语句，将清空整张表"),
+            Self::DeleteWithoutWhere => tr("检测到无 WHERE 条件的 DELETE 语句，将删除全部行"),
+            Self::UpdateWithoutWhere => tr("检测到无 WHERE 条件的 UPDATE 语句，将更新全部行"),
+        }
+    }
+}
+
+pub(crate) fn detect_dangerous_sql(sql: &str) -> Option<DangerousSqlKind> {
+    let bytes = sql.as_bytes();
+    let mut sanitized = String::with_capacity(sql.len());
+    let mut i = 0usize;
+    let mut quote: Option<u8> = None;
+    let mut line_comment = false;
+    let mut block_comment = false;
+    while i < bytes.len() {
+        let ch = bytes[i];
+        if line_comment {
+            if ch == b'\n' {
+                line_comment = false;
+                sanitized.push('\n');
+            }
+            i += 1;
+            continue;
+        }
+        if block_comment {
+            if ch == b'*' && bytes.get(i + 1) == Some(&b'/') {
+                block_comment = false;
+                sanitized.push(' ');
+                i += 2;
+            } else {
+                i += 1;
+            }
+            continue;
+        }
+        if let Some(delim) = quote {
+            if ch == b'\\' {
+                i = (i + 2).min(bytes.len());
+                continue;
+            }
+            if ch == delim {
+                if bytes.get(i + 1) == Some(&delim) {
+                    i += 2;
+                    continue;
+                }
+                quote = None;
+            }
+            i += 1;
+            continue;
+        }
+        match ch {
+            b'\'' | b'"' | b'`' => {
+                quote = Some(ch);
+                sanitized.push(' ');
+                i += 1;
+            }
+            b'-' if bytes.get(i + 1) == Some(&b'-') => {
+                line_comment = true;
+                i += 2;
+            }
+            b'#' => {
+                line_comment = true;
+                i += 1;
+            }
+            b'/' if bytes.get(i + 1) == Some(&b'*') => {
+                block_comment = true;
+                i += 2;
+            }
+            _ => {
+                sanitized.push(ch as char);
+                i += 1;
+            }
+        }
+    }
+
+    for statement in sanitized.split(';') {
+        let tokens: Vec<String> = statement
+            .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+            .filter(|part| !part.is_empty())
+            .map(|part| part.to_ascii_uppercase())
+            .collect();
+        let Some(first) = tokens.first().map(String::as_str) else {
+            continue;
+        };
+        match first {
+            "DROP" => return Some(DangerousSqlKind::Drop),
+            "TRUNCATE" => return Some(DangerousSqlKind::Truncate),
+            "DELETE" if !tokens.iter().any(|token| token == "WHERE") => {
+                return Some(DangerousSqlKind::DeleteWithoutWhere);
+            }
+            "UPDATE" if !tokens.iter().any(|token| token == "WHERE") => {
+                return Some(DangerousSqlKind::UpdateWithoutWhere);
+            }
+            _ => {}
+        }
+    }
+    None
 }
 
 fn explain_sql(connection: &Connection, sql: &str) -> String {
@@ -1880,14 +2220,6 @@ fn cell_text(value: &serde_json::Value) -> String {
     }
 }
 
-fn csv_field(value: &str) -> String {
-    if value.contains([',', '"', '\n', '\r']) {
-        format!("\"{}\"", value.replace('"', "\"\""))
-    } else {
-        value.to_string()
-    }
-}
-
 /// Format a single database cell as a JSON value for the cell context menu.
 fn json_cell_text(value: &str, data_type: &str) -> String {
     if value == "NULL" {
@@ -1914,27 +2246,71 @@ fn json_cell_text(value: &str, data_type: &str) -> String {
     serde_json::to_string(value).unwrap_or_default()
 }
 
-fn export_csv(data: &TableData) -> String {
-    let mut out = String::from("\u{feff}");
-    out.push_str(
-        &data
-            .columns
-            .iter()
-            .map(|value| csv_field(value))
-            .collect::<Vec<_>>()
-            .join(","),
-    );
-    out.push('\n');
+struct CsvExportOptions<'a> {
+    delimiter: &'a str,
+    include_bom: bool,
+    include_headers: bool,
+    null_text: &'a str,
+}
+
+fn csv_field(value: &str) -> String {
+    csv_field_with_delimiter(value, ",")
+}
+
+fn csv_field_with_delimiter(value: &str, delimiter: &str) -> String {
+    if value.contains(['"', '\n', '\r']) || value.contains(delimiter) {
+        format!("\"{}\"", value.replace('"', "\"\""))
+    } else {
+        value.to_string()
+    }
+}
+
+fn export_csv_with_options(data: &TableData, options: &CsvExportOptions<'_>) -> String {
+    let mut out = if options.include_bom {
+        String::from("\u{feff}")
+    } else {
+        String::new()
+    };
+    if options.include_headers {
+        out.push_str(
+            &data
+                .columns
+                .iter()
+                .map(|value| csv_field_with_delimiter(value, options.delimiter))
+                .collect::<Vec<_>>()
+                .join(options.delimiter),
+        );
+        out.push('\n');
+    }
     for row in &data.rows {
         out.push_str(
             &row.iter()
-                .map(|value| csv_field(value))
+                .map(|value| {
+                    let text = if value == "NULL" {
+                        options.null_text
+                    } else {
+                        value.as_str()
+                    };
+                    csv_field_with_delimiter(text, options.delimiter)
+                })
                 .collect::<Vec<_>>()
-                .join(","),
+                .join(options.delimiter),
         );
         out.push('\n');
     }
     out
+}
+
+fn export_csv(data: &TableData) -> String {
+    export_csv_with_options(
+        data,
+        &CsvExportOptions {
+            delimiter: ",",
+            include_bom: true,
+            include_headers: true,
+            null_text: "NULL",
+        },
+    )
 }
 
 fn export_json(data: &TableData) -> Result<String, String> {
@@ -2260,8 +2636,22 @@ fn write_export(
     if format == ExportFormat::Xlsx {
         return write_xlsx(path, data, table);
     }
+    let settings = load_settings();
+    let delimiter = match settings.csv_delimiter.as_str() {
+        "semicolon" | ";" => ";",
+        "tab" | "\t" => "\t",
+        _ => ",",
+    };
     let text = match format {
-        ExportFormat::Csv => export_csv(data),
+        ExportFormat::Csv => export_csv_with_options(
+            data,
+            &CsvExportOptions {
+                delimiter,
+                include_bom: settings.csv_include_bom,
+                include_headers: settings.csv_include_headers,
+                null_text: &settings.csv_null_text,
+            },
+        ),
         ExportFormat::Json => export_json(data)?,
         ExportFormat::Markdown => export_markdown(data),
         ExportFormat::Html => export_html(data),
@@ -2543,6 +2933,8 @@ struct OmdbSidebarSettings {
     #[serde(default)]
     folders: Vec<SidebarFolder>,
     #[serde(default)]
+    connection_order: Vec<String>,
+    #[serde(default)]
     stars: Vec<String>,
     #[serde(default)]
     profiles: HashMap<String, Vec<ConnectionProfile>>,
@@ -2556,12 +2948,25 @@ impl Default for OmdbSidebarSettings {
     fn default() -> Self {
         Self {
             folders: Vec::new(),
+            connection_order: Vec::new(),
             stars: Vec::new(),
             profiles: HashMap::new(),
             active_profiles: HashMap::new(),
             show_empty_databases: true,
         }
     }
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct DragConnection {
+    pub(crate) id: String,
+    pub(crate) label: String,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct DragFolder {
+    pub(crate) id: String,
+    pub(crate) name: String,
 }
 
 enum PromptAction {
@@ -3340,6 +3745,7 @@ struct NewConnectionDialog {
 struct Omdb {
     connections: Vec<Connection>,
     folders: Vec<SidebarFolder>,
+    connection_order: Vec<String>,
     open_folders: HashSet<String>,
     stars: Vec<String>,
     connection_profiles: HashMap<String, Vec<ConnectionProfile>>,
@@ -3419,6 +3825,13 @@ struct Omdb {
     show_comments: bool,
     grid_show_types: bool,
     grid_zoom: f32,
+    grid_stripe: bool,
+    grid_row_density: String,
+    null_display_text: String,
+    confirm_close_dirty_tab: bool,
+    confirm_dangerous_sql: bool,
+    preview_sql_before_save: bool,
+    query_run_mode: String,
     grid_row_height: f32,
     /// Header height follows the data font, not the user's row-height choice.
     grid_header_height: f32,
@@ -3473,6 +3886,7 @@ struct Omdb {
     pending_deletes: HashMap<usize, Vec<(String, String, String)>>,
     saving: bool,
     update: Option<UpdateInfo>,
+    latest_update: Option<omdb_core::update::UpdateInfo>,
     search_open: bool,
     filters_visible: bool,
     filter_split: f32,
@@ -3757,6 +4171,11 @@ impl Omdb {
                     this.close_active_tab(window, cx);
                 }),
             )
+            .on_action(cx.listener(|this, _: &gpui_kit::component::input::Copy, window, cx| {
+                if gpui_kit::component::WindowExt::focused_input(window, cx).is_none() {
+                    let _ = this.copy_grid_selection(cx);
+                }
+            }))
             .child(
                 h_flex()
                     .id("detached-titlebar")
@@ -4000,26 +4419,99 @@ impl Render for Omdb {
                 }
             }))
             .on_action(cx.listener(|this, _: &NewQuery, window, cx| this.open_query(window, cx)))
+            .on_action(cx.listener(|this, _: &NewConnection, window, cx| {
+                this.open_connection_dialog(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &OpenSqlFile, window, cx| {
+                this.open_sql_file_from_menu(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &OpenImportWizard, window, cx| {
+                this.open_import_wizard(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ExportCsvAction, _, cx| {
+                this.export_active(ExportFormat::Csv, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ExportJsonAction, _, cx| {
+                this.export_active(ExportFormat::Json, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ExportXlsxAction, _, cx| {
+                this.export_active(ExportFormat::Xlsx, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ExportSqlAction, _, cx| {
+                this.export_active(ExportFormat::SqlInsert, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ExportMarkdownAction, _, cx| {
+                this.export_active(ExportFormat::Markdown, cx);
+            }))
             .on_action(cx.listener(|this, _: &RunQuery, window, cx| {
                 if this.show_query {
                     this.run_query(window, cx);
                 }
             }))
-            .on_action(cx.listener(|this, _: &OpenSettings, window, cx| {
-                let app = cx.entity().downgrade();
-                crate::views::settings::open_settings(
-                    cx,
-                    app,
-                    window.window_handle().window_id(),
-                    this.settings_window,
-                    crate::views::settings::PAGE_GENERAL,
-                );
+            .on_action(cx.listener(|this, _: &StopQuery, _, cx| this.stop_query(cx)))
+            .on_action(cx.listener(|this, _: &FormatSql, window, cx| {
+                this.format_query_sql(window, cx);
             }))
+            .on_action(cx.listener(|this, _: &ExplainQuery, window, cx| {
+                if this.show_query {
+                    this.explain_query(window, cx);
+                }
+            }))
+            .on_action(cx.listener(|this, _: &OpenSchemaSync, window, cx| {
+                this.open_schema_sync_tab(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &OpenDataSync, window, cx| {
+                this.open_data_sync_tab(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &OpenErDiagram, window, cx| {
+                this.open_active_er_diagram_tab(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &OpenSettings, window, cx| {
+                this.open_settings_page(crate::views::settings::PAGE_GENERAL, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &OpenDriversSettings, window, cx| {
+                this.open_settings_page(crate::views::settings::PAGE_DRIVERS, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &OpenMcpSettings, window, cx| {
+                this.open_settings_page(crate::views::settings::PAGE_MCP, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &OpenAbout, window, cx| {
+                this.open_settings_page(crate::views::settings::PAGE_ABOUT, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &OpenMcpHistory, window, cx| {
+                this.open_mcp_history_tab(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &CheckForUpdates, window, cx| {
+                this.check_for_updates_interactive(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &OpenChangelog, window, cx| {
+                this.open_changelog_dialog(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &TogglePropsPanel, window, cx| {
+                this.toggle_props(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ToggleGridTypes, _, cx| {
+                this.toggle_grid_types(cx);
+            }))
+            .on_action(cx.listener(|this, _: &ToggleGridComments, _, cx| {
+                this.toggle_grid_comments(cx);
+            }))
+            .on_action(cx.listener(|this, _: &ToggleEmptyDatabases, _, cx| {
+                this.toggle_empty_databases(cx);
+            }))
+            .on_action(cx.listener(|this, _: &ZoomIn, _, cx| this.step_ui_zoom(1, cx)))
+            .on_action(cx.listener(|this, _: &ZoomOut, _, cx| this.step_ui_zoom(-1, cx)))
+            .on_action(cx.listener(|this, _: &ZoomReset, _, cx| this.reset_ui_zoom(cx)))
             .on_action(
                 cx.listener(|this, _: &OpenKeymap, window, cx| this.open_keymap_tab(window, cx)),
             )
             .on_action(cx.listener(|this, _: &OpenThemeSettings, window, cx| {
                 this.open_theme_picker(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &gpui_kit::component::input::Copy, window, cx| {
+                if gpui_kit::component::WindowExt::focused_input(window, cx).is_none() {
+                    let _ = this.copy_grid_selection(cx);
+                }
             }))
             .on_action(cx.listener(|_, _: &ConfirmEnter, window, cx| {
                 window.dispatch_action(
@@ -4251,15 +4743,59 @@ fn quit(_: &Quit, cx: &mut App) {
     cx.quit();
 }
 
-/// A minimal main menu. Its Cmd+W item is what lets the tab action win over
-/// AppKit's window-close key equivalent; Cmd+Q is bound beside it so the menu
-/// remains a complete way out of the app.
-fn install_app_menus(cx: &mut App) {
-    cx.set_menus([gpui_kit::Menu::new("Omdb").items([
-        gpui_kit::MenuItem::action("关闭标签页", CloseTab),
-        gpui_kit::MenuItem::separator(),
-        gpui_kit::MenuItem::action("退出 Omdb", Quit),
-    ])]);
+fn hide_app(_: &HideApp, cx: &mut App) {
+    cx.hide();
+}
+
+fn hide_other_apps(_: &HideOtherApps, cx: &mut App) {
+    cx.hide_other_apps();
+}
+
+fn show_all_apps(_: &ShowAllApps, cx: &mut App) {
+    cx.unhide_other_apps();
+}
+
+fn bring_all_to_front(_: &BringAllToFront, cx: &mut App) {
+    cx.activate(true);
+}
+
+fn minimize_window(_: &MinimizeWindow, cx: &mut App) {
+    if let Some(handle) = cx.active_window() {
+        let _ = handle.update(cx, |_, window, _| window.minimize_window());
+    }
+}
+
+fn zoom_window(_: &ZoomWindow, cx: &mut App) {
+    if let Some(handle) = cx.active_window() {
+        let _ = handle.update(cx, |_, window, _| window.zoom_window());
+    }
+}
+
+fn toggle_fullscreen(_: &ToggleFullscreen, cx: &mut App) {
+    if let Some(handle) = cx.active_window() {
+        let _ = handle.update(cx, |_, window, _| window.toggle_fullscreen());
+    }
+}
+
+fn open_data_folder(_: &OpenDataFolder, _: &mut App) {
+    let dir = crate::paths::data_dir();
+    let _ = std::fs::create_dir_all(&dir);
+    let _ = ui::platform::open_external(&dir);
+}
+
+fn open_themes_folder(_: &OpenThemesFolder, _: &mut App) {
+    if let Some(dir) = crate::theme::user::themes_dir() {
+        let _ = std::fs::create_dir_all(&dir);
+        let _ = ui::platform::open_external(&dir);
+    }
+}
+
+fn open_github_repo(_: &OpenGitHubRepo, _: &mut App) {
+    let _ = ui::platform::open_external("https://github.com/Cenuon/omdb");
+}
+
+fn open_github_issues(_: &OpenGitHubIssues, _: &mut App) {
+    let _ = ui::platform::open_external("https://github.com/Cenuon/omdb/issues");
 }
 
 fn main() {
@@ -4309,8 +4845,21 @@ fn main() {
         // The app's own bindings, with the user's keymap.json overrides on top.
         keymap::install(cx);
         cx.on_action(quit);
-        install_app_menus(cx);
+        cx.on_action(hide_app);
+        cx.on_action(hide_other_apps);
+        cx.on_action(show_all_apps);
+        cx.on_action(bring_all_to_front);
+        cx.on_action(minimize_window);
+        cx.on_action(zoom_window);
+        cx.on_action(toggle_fullscreen);
+        cx.on_action(open_data_folder);
+        cx.on_action(open_themes_folder);
+        cx.on_action(open_github_repo);
+        cx.on_action(open_github_issues);
         let settings = load_settings();
+        apply_network_settings(&settings);
+        gpui_kit::component::set_locale(&resolved_language(&settings.language));
+        menu::install(cx, menu::MenuState::from_settings(&settings));
         fonts::set(cx, settings.fonts());
         let system_is_light = matches!(
             cx.window_appearance(),
@@ -5021,5 +5570,65 @@ mod export_tests {
         assert!((reduced_open.size.width - default_width).abs() < px(0.5));
 
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn detect_dangerous_sql_catches_unbounded_mutations_and_ignores_literals() {
+        assert_eq!(
+            detect_dangerous_sql("DROP TABLE users;"),
+            Some(DangerousSqlKind::Drop)
+        );
+        assert_eq!(
+            detect_dangerous_sql("-- header\nTRUNCATE TABLE audit_log"),
+            Some(DangerousSqlKind::Truncate)
+        );
+        assert_eq!(
+            detect_dangerous_sql("DELETE FROM orders"),
+            Some(DangerousSqlKind::DeleteWithoutWhere)
+        );
+        assert_eq!(
+            detect_dangerous_sql("UPDATE users SET active = 0"),
+            Some(DangerousSqlKind::UpdateWithoutWhere)
+        );
+        assert_eq!(
+            detect_dangerous_sql("DELETE FROM orders WHERE id = 1"),
+            None
+        );
+        assert_eq!(
+            detect_dangerous_sql("UPDATE users SET active = 0 WHERE id = 2"),
+            None
+        );
+        assert_eq!(
+            detect_dangerous_sql("SELECT 'DROP TABLE x; DELETE FROM y' AS msg"),
+            None
+        );
+    }
+
+    #[test]
+    fn export_csv_with_options_applies_delimiter_bom_headers_and_null_text() {
+        let custom = export_csv_with_options(
+            &data(),
+            &CsvExportOptions {
+                delimiter: ";",
+                include_bom: false,
+                include_headers: false,
+                null_text: "-",
+            },
+        );
+        assert!(!custom.starts_with('\u{feff}'));
+        assert!(!custom.contains("id;name;note"));
+        assert!(custom.contains("1;\"Ann, \"\"A\"\"\";-\n"));
+    }
+
+    #[test]
+    fn app_settings_deserializes_legacy_minimal_json_with_defaults() {
+        let legacy: AppSettings = serde_json::from_str(r#"{"language":"en"}"#).unwrap();
+        assert_eq!(legacy.language, "en");
+        assert_eq!(legacy.table_page_size, TABLE_PAGE_SIZE);
+        assert_eq!(legacy.proxy_mode, "system");
+        assert_eq!(legacy.download_source, "official");
+        assert!(legacy.confirm_dangerous_sql);
+        assert!(legacy.confirm_close_dirty_tab);
+        assert_eq!(legacy.csv_delimiter, ",");
     }
 }

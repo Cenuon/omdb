@@ -26,16 +26,24 @@ pub(crate) fn new_state(
     window: &mut Window,
     cx: &mut App,
 ) -> Entity<EditorState> {
-    let provider: Option<Rc<dyn CompletionProvider>> = suggestions
-        .map(|items| Rc::new(SqlCompletionProvider::new(items)) as Rc<dyn CompletionProvider>);
+    let settings = crate::load_settings();
+    let provider: Option<Rc<dyn CompletionProvider>> = if settings.editor_auto_complete {
+        suggestions
+            .map(|items| Rc::new(SqlCompletionProvider::new(items)) as Rc<dyn CompletionProvider>)
+    } else {
+        None
+    };
+    let line_numbers = settings.editor_line_numbers;
+    let soft_wrap = settings.editor_soft_wrap;
+    let tab_size = settings.editor_tab_size.clamp(2, 8);
     cx.new(move |cx| {
         let mut state = EditorState::new(window, cx)
             .language("sql")
-            .line_number(true)
+            .line_number(line_numbers)
             .folding(false)
-            .soft_wrap(false)
+            .soft_wrap(soft_wrap)
             .tab_size(TabSize {
-                tab_size: 4,
+                tab_size,
                 hard_tabs: false,
             })
             .placeholder(placeholder)
@@ -92,8 +100,8 @@ pub(crate) fn tables_for_editor(editor: &Entity<EditorState>, cx: &App) -> Vec<S
 }
 
 /// The SQL a run or an EXPLAIN should send: the selection when there is one,
-/// otherwise the statement holding the caret.
-pub(crate) fn sql_for_run(editor: &Entity<EditorState>, cx: &App) -> String {
+/// otherwise either the whole buffer (`run_all`) or the statement holding the caret.
+pub(crate) fn sql_for_run(editor: &Entity<EditorState>, run_all: bool, cx: &App) -> String {
     let state = editor.read(cx);
     let text = state.value();
     let selection = state.selected_range();
@@ -103,6 +111,9 @@ pub(crate) fn sql_for_run(editor: &Entity<EditorState>, cx: &App) -> String {
             .unwrap_or_default()
             .trim()
             .to_string();
+    }
+    if run_all {
+        return text.trim().to_string();
     }
     statement_at(text.as_str(), state.cursor())
 }

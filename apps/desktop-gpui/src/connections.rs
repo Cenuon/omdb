@@ -56,6 +56,7 @@ impl Omdb {
         };
         let settings = OmdbSidebarSettings {
             folders: self.folders.clone(),
+            connection_order: self.connection_order.clone(),
             stars: self.stars.clone(),
             profiles: self.connection_profiles.clone(),
             active_profiles: self.active_profiles.clone(),
@@ -276,28 +277,122 @@ impl Omdb {
         folder_id: Option<&str>,
         cx: &mut Context<Self>,
     ) {
-        for folder in &mut self.folders {
-            folder.connections.retain(|id| id != connection_id);
-        }
+        let outcome = match folder_id {
+            Some(folder_id) => move_or_reorder_connection(
+                &mut self.folders,
+                &mut self.connection_order,
+                &self.connections,
+                connection_id,
+                ConnectionDropTarget::Folder(folder_id),
+            ),
+            None => move_or_reorder_connection(
+                &mut self.folders,
+                &mut self.connection_order,
+                &self.connections,
+                connection_id,
+                ConnectionDropTarget::Root,
+            ),
+        };
         if let Some(folder_id) = folder_id {
-            if let Some(folder) = self
-                .folders
-                .iter_mut()
-                .find(|folder| folder.id == folder_id)
-            {
-                folder.connections.push(connection_id.to_string());
+            if self.folders.iter().any(|folder| folder.id == folder_id) {
                 self.open_folders.insert(folder_id.to_string());
             }
         }
         self.persist_sidebar_layout(cx);
-        self.show_notice(
-            if folder_id.is_some() {
-                tr("已移动到组")
-            } else {
-                tr("已移出组")
-            },
-            cx,
+        match outcome {
+            ConnectionMoveOutcome::MovedToFolder => self.show_notice(tr("已移动到组"), cx),
+            ConnectionMoveOutcome::MovedToRoot => self.show_notice(tr("已移出组"), cx),
+            ConnectionMoveOutcome::Reordered | ConnectionMoveOutcome::NoOp => {
+                if folder_id.is_some() {
+                    self.show_notice(tr("已移动到组"), cx);
+                } else {
+                    self.show_notice(tr("已移出组"), cx);
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn reorder_folder(
+        &mut self,
+        dragged_folder_id: &str,
+        target_folder_id: &str,
+        cx: &mut Context<Self>,
+    ) {
+        if reorder_folder_list(&mut self.folders, dragged_folder_id, target_folder_id) {
+            self.persist_sidebar_layout(cx);
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn drop_connection_on_folder(
+        &mut self,
+        connection_id: &str,
+        folder_id: &str,
+        cx: &mut Context<Self>,
+    ) {
+        let outcome = move_or_reorder_connection(
+            &mut self.folders,
+            &mut self.connection_order,
+            &self.connections,
+            connection_id,
+            ConnectionDropTarget::Folder(folder_id),
         );
+        if outcome == ConnectionMoveOutcome::NoOp {
+            return;
+        }
+        self.open_folders.insert(folder_id.to_string());
+        self.persist_sidebar_layout(cx);
+        if outcome == ConnectionMoveOutcome::MovedToFolder {
+            self.show_notice(tr("已移动到组"), cx);
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn drop_connection_on_connection(
+        &mut self,
+        connection_id: &str,
+        target_connection_id: &str,
+        cx: &mut Context<Self>,
+    ) {
+        let outcome = move_or_reorder_connection(
+            &mut self.folders,
+            &mut self.connection_order,
+            &self.connections,
+            connection_id,
+            ConnectionDropTarget::Connection(target_connection_id),
+        );
+        if outcome == ConnectionMoveOutcome::NoOp {
+            return;
+        }
+        self.persist_sidebar_layout(cx);
+        match outcome {
+            ConnectionMoveOutcome::MovedToFolder => self.show_notice(tr("已移动到组"), cx),
+            ConnectionMoveOutcome::MovedToRoot => self.show_notice(tr("已移出组"), cx),
+            ConnectionMoveOutcome::Reordered | ConnectionMoveOutcome::NoOp => {}
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn drop_connection_to_root(
+        &mut self,
+        connection_id: &str,
+        cx: &mut Context<Self>,
+    ) {
+        let outcome = move_or_reorder_connection(
+            &mut self.folders,
+            &mut self.connection_order,
+            &self.connections,
+            connection_id,
+            ConnectionDropTarget::Root,
+        );
+        if outcome == ConnectionMoveOutcome::NoOp {
+            return;
+        }
+        self.persist_sidebar_layout(cx);
+        if outcome == ConnectionMoveOutcome::MovedToRoot {
+            self.show_notice(tr("已移出组"), cx);
+        }
         cx.notify();
     }
 
@@ -1092,5 +1187,331 @@ impl Omdb {
         self.reload(cx);
         self.refresh_empty_database_status(cx);
         self.show_notice(&trf("已刷新 {name}", &[("name", name.to_string())]), cx);
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ConnectionDropTarget<'a> {
+    Folder(&'a str),
+    Connection(&'a str),
+    Root,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ConnectionMoveOutcome {
+    MovedToFolder,
+    MovedToRoot,
+    Reordered,
+    NoOp,
+}
+
+pub(crate) fn ordered_ungrouped_connections<'a>(
+    connections: &'a [Connection],
+    placed: &HashSet<String>,
+    connection_order: &[String],
+) -> Vec<&'a Connection> {
+    let mut by_id: HashMap<&str, &'a Connection> = connections
+        .iter()
+        .filter(|connection| !placed.contains(&connection.id))
+        .map(|connection| (connection.id.as_str(), connection))
+        .collect();
+    let mut ordered = Vec::with_capacity(by_id.len());
+    for id in connection_order {
+        if let Some(connection) = by_id.remove(id.as_str()) {
+            ordered.push(connection);
+        }
+    }
+    for connection in connections {
+        if let Some(connection) = by_id.remove(connection.id.as_str()) {
+            ordered.push(connection);
+        }
+    }
+    ordered
+}
+
+pub(crate) fn reorder_folder_list(
+    folders: &mut Vec<SidebarFolder>,
+    dragged_id: &str,
+    target_id: &str,
+) -> bool {
+    if dragged_id == target_id {
+        return false;
+    }
+    let Some(from_idx) = folders.iter().position(|folder| folder.id == dragged_id) else {
+        return false;
+    };
+    let Some(to_idx) = folders.iter().position(|folder| folder.id == target_id) else {
+        return false;
+    };
+    let item = folders.remove(from_idx);
+    folders.insert(to_idx, item);
+    true
+}
+
+fn current_ungrouped_ids(
+    folders: &[SidebarFolder],
+    connection_order: &[String],
+    all_connections: &[Connection],
+) -> Vec<String> {
+    let mut placed = HashSet::new();
+    for folder in folders {
+        for id in &folder.connections {
+            placed.insert(id.clone());
+        }
+    }
+    ordered_ungrouped_connections(all_connections, &placed, connection_order)
+        .into_iter()
+        .map(|connection| connection.id.clone())
+        .collect()
+}
+
+pub(crate) fn move_or_reorder_connection(
+    folders: &mut [SidebarFolder],
+    connection_order: &mut Vec<String>,
+    all_connections: &[Connection],
+    dragged_id: &str,
+    target: ConnectionDropTarget<'_>,
+) -> ConnectionMoveOutcome {
+    if let ConnectionDropTarget::Connection(target_id) = target {
+        if target_id == dragged_id {
+            return ConnectionMoveOutcome::NoOp;
+        }
+    }
+    let prev_folder = folders
+        .iter()
+        .find(|folder| folder.connections.iter().any(|id| id == dragged_id))
+        .map(|folder| folder.id.clone());
+
+    match target {
+        ConnectionDropTarget::Folder(folder_id) => {
+            let Some(target_folder_idx) = folders.iter().position(|folder| folder.id == folder_id)
+            else {
+                return ConnectionMoveOutcome::NoOp;
+            };
+            if prev_folder.as_deref() == Some(folder_id)
+                && folders[target_folder_idx].connections.last().map(String::as_str)
+                    == Some(dragged_id)
+            {
+                return ConnectionMoveOutcome::NoOp;
+            }
+            for folder in folders.iter_mut() {
+                folder.connections.retain(|id| id != dragged_id);
+            }
+            connection_order.retain(|id| id != dragged_id);
+            folders[target_folder_idx]
+                .connections
+                .push(dragged_id.to_string());
+            if prev_folder.as_deref() == Some(folder_id) {
+                ConnectionMoveOutcome::Reordered
+            } else {
+                ConnectionMoveOutcome::MovedToFolder
+            }
+        }
+        ConnectionDropTarget::Root => {
+            let mut order = current_ungrouped_ids(folders, connection_order, all_connections);
+            if prev_folder.is_none() && order.last().map(String::as_str) == Some(dragged_id) {
+                return ConnectionMoveOutcome::NoOp;
+            }
+            for folder in folders.iter_mut() {
+                folder.connections.retain(|id| id != dragged_id);
+            }
+            order.retain(|id| id != dragged_id);
+            order.push(dragged_id.to_string());
+            *connection_order = order;
+            if prev_folder.is_some() {
+                ConnectionMoveOutcome::MovedToRoot
+            } else {
+                ConnectionMoveOutcome::Reordered
+            }
+        }
+        ConnectionDropTarget::Connection(target_id) => {
+            let target_folder_idx = folders
+                .iter()
+                .position(|folder| folder.connections.iter().any(|id| id == target_id));
+            if let Some(tf_idx) = target_folder_idx {
+                let target_folder_id = folders[tf_idx].id.clone();
+                let same_folder = prev_folder.as_deref() == Some(target_folder_id.as_str());
+                let from_idx = folders[tf_idx]
+                    .connections
+                    .iter()
+                    .position(|id| id == dragged_id);
+                let orig_to_idx = folders[tf_idx]
+                    .connections
+                    .iter()
+                    .position(|id| id == target_id)
+                    .unwrap_or(0);
+                for folder in folders.iter_mut() {
+                    folder.connections.retain(|id| id != dragged_id);
+                }
+                connection_order.retain(|id| id != dragged_id);
+                let new_target_idx = folders[tf_idx]
+                    .connections
+                    .iter()
+                    .position(|id| id == target_id)
+                    .unwrap_or(folders[tf_idx].connections.len());
+                let insert_at = if same_folder && from_idx.is_some_and(|from| from < orig_to_idx) {
+                    (new_target_idx + 1).min(folders[tf_idx].connections.len())
+                } else {
+                    new_target_idx
+                };
+                folders[tf_idx]
+                    .connections
+                    .insert(insert_at, dragged_id.to_string());
+                if same_folder {
+                    ConnectionMoveOutcome::Reordered
+                } else {
+                    ConnectionMoveOutcome::MovedToFolder
+                }
+            } else {
+                let mut order = current_ungrouped_ids(folders, connection_order, all_connections);
+                let same_root = prev_folder.is_none();
+                let from_idx = order.iter().position(|id| id == dragged_id);
+                let orig_to_idx = order.iter().position(|id| id == target_id);
+                for folder in folders.iter_mut() {
+                    folder.connections.retain(|id| id != dragged_id);
+                }
+                order.retain(|id| id != dragged_id);
+                let new_target_idx = order
+                    .iter()
+                    .position(|id| id == target_id)
+                    .unwrap_or(order.len());
+                let insert_at =
+                    if same_root && from_idx.is_some() && orig_to_idx.is_some() && from_idx < orig_to_idx {
+                        (new_target_idx + 1).min(order.len())
+                    } else {
+                        new_target_idx
+                    };
+                order.insert(insert_at, dragged_id.to_string());
+                *connection_order = order;
+                if prev_folder.is_some() {
+                    ConnectionMoveOutcome::MovedToRoot
+                } else {
+                    ConnectionMoveOutcome::Reordered
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn conn(id: &str) -> Connection {
+        Connection {
+            id: id.to_string(),
+            name: id.to_string(),
+            db_type: "mysql".to_string(),
+            driver_profile: None,
+            default_schema: None,
+            config: serde_json::json!({}),
+        }
+    }
+
+    fn folder(id: &str, connections: &[&str]) -> SidebarFolder {
+        SidebarFolder {
+            id: id.to_string(),
+            name: id.to_string(),
+            connections: connections.iter().map(|s| s.to_string()).collect(),
+        }
+    }
+
+    #[test]
+    fn reorder_folders_moves_forward_and_backward() {
+        let mut folders = vec![folder("f1", &[]), folder("f2", &[]), folder("f3", &[])];
+        assert!(reorder_folder_list(&mut folders, "f1", "f3"));
+        let ids: Vec<&str> = folders.iter().map(|f| f.id.as_str()).collect();
+        assert_eq!(ids, vec!["f2", "f3", "f1"]);
+
+        assert!(reorder_folder_list(&mut folders, "f1", "f2"));
+        let ids: Vec<&str> = folders.iter().map(|f| f.id.as_str()).collect();
+        assert_eq!(ids, vec!["f1", "f2", "f3"]);
+
+        assert!(!reorder_folder_list(&mut folders, "f2", "f2"));
+    }
+
+    #[test]
+    fn ordered_ungrouped_respects_saved_order_and_appends_new() {
+        let conns = vec![conn("c1"), conn("c2"), conn("c3"), conn("c4")];
+        let mut placed = HashSet::new();
+        placed.insert("c2".to_string());
+        let order = vec!["c4".to_string(), "c1".to_string()];
+        let ordered = ordered_ungrouped_connections(&conns, &placed, &order);
+        let ids: Vec<&str> = ordered.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(ids, vec!["c4", "c1", "c3"]);
+    }
+
+    #[test]
+    fn move_and_reorder_connections_across_groups_and_root() {
+        let conns = vec![conn("c1"), conn("c2"), conn("c3"), conn("c4")];
+        let mut folders = vec![folder("f1", &["c1", "c2"]), folder("f2", &[])];
+        let mut order = Vec::new();
+
+        // Reorder c1 after c2 inside f1.
+        assert_eq!(
+            move_or_reorder_connection(
+                &mut folders,
+                &mut order,
+                &conns,
+                "c1",
+                ConnectionDropTarget::Connection("c2"),
+            ),
+            ConnectionMoveOutcome::Reordered
+        );
+        assert_eq!(folders[0].connections, vec!["c2", "c1"]);
+
+        // Move c3 into f1 before c1.
+        assert_eq!(
+            move_or_reorder_connection(
+                &mut folders,
+                &mut order,
+                &conns,
+                "c3",
+                ConnectionDropTarget::Connection("c1"),
+            ),
+            ConnectionMoveOutcome::MovedToFolder
+        );
+        assert_eq!(folders[0].connections, vec!["c2", "c3", "c1"]);
+
+        // Move c2 out of f1 to root.
+        assert_eq!(
+            move_or_reorder_connection(
+                &mut folders,
+                &mut order,
+                &conns,
+                "c2",
+                ConnectionDropTarget::Root,
+            ),
+            ConnectionMoveOutcome::MovedToRoot
+        );
+        assert_eq!(folders[0].connections, vec!["c3", "c1"]);
+        assert_eq!(order, vec!["c4", "c2"]);
+
+        // Reorder c2 before c4 at root.
+        assert_eq!(
+            move_or_reorder_connection(
+                &mut folders,
+                &mut order,
+                &conns,
+                "c2",
+                ConnectionDropTarget::Connection("c4"),
+            ),
+            ConnectionMoveOutcome::Reordered
+        );
+        assert_eq!(order, vec!["c2", "c4"]);
+
+        // Drop c3 onto folder f2.
+        assert_eq!(
+            move_or_reorder_connection(
+                &mut folders,
+                &mut order,
+                &conns,
+                "c3",
+                ConnectionDropTarget::Folder("f2"),
+            ),
+            ConnectionMoveOutcome::MovedToFolder
+        );
+        assert_eq!(folders[0].connections, vec!["c1"]);
+        assert_eq!(folders[1].connections, vec!["c3"]);
     }
 }

@@ -217,9 +217,25 @@ impl Omdb {
                 .size_full()
                 .bg(crate::theme::grid_surface(cx))
                 .overflow_hidden()
-                .child(
+                .child({
+                    let grid_for_mouse_up = grid.clone();
+                    let grid_for_mouse_up_out = grid.clone();
                     div()
                         .size_full()
+                        .on_mouse_up(MouseButton::Left, move |_, _, cx| {
+                            grid_for_mouse_up.update(cx, |table, cx| {
+                                if table.delegate_mut().selection.finish_drag() {
+                                    cx.notify();
+                                }
+                            });
+                        })
+                        .on_mouse_up_out(MouseButton::Left, move |_, _, cx| {
+                            grid_for_mouse_up_out.update(cx, |table, cx| {
+                                if table.delegate_mut().selection.finish_drag() {
+                                    cx.notify();
+                                }
+                            });
+                        })
                         .on_prepaint(move |bounds, window, _| {
                             let width = f32::from(bounds.size.width);
                             if (viewport.get() - width).abs() > 0.5 {
@@ -234,13 +250,14 @@ impl Omdb {
                         .child(
                             DataTable::new(grid)
                                 .bordered(false)
-                                .stripe(false)
+                                .stripe(self.grid_stripe)
                                 .with_size(gpui_kit::component::Size::Size(px(self
                                     .grid_row_height
+                                    * crate::grid_density_multiplier(&self.grid_row_density)
                                     * self.grid_zoom)))
                                 .header_row_height(header_height),
-                        ),
-                ),
+                        )
+                }),
         )
     }
 

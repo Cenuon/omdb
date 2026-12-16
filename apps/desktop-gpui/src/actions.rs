@@ -115,11 +115,12 @@ impl Omdb {
                 .map(|folder| folder.id.clone())
                 .collect(),
             folders: sidebar.folders,
+            connection_order: sidebar.connection_order,
             stars: sidebar.stars,
             connection_profiles: sidebar.profiles,
             active_profiles: sidebar.active_profiles,
             sidebar_layout_root,
-            show_empty_databases: sidebar.show_empty_databases,
+            show_empty_databases: initial_settings.show_empty_databases_default,
             database_has_tables: HashMap::new(),
             table_sizes: HashMap::new(),
             error: None,
@@ -178,6 +179,13 @@ impl Omdb {
             show_comments: initial_settings.show_comments,
             grid_show_types: initial_settings.grid_show_types,
             grid_zoom: initial_settings.grid_zoom.clamp(0.25, 4.0),
+            grid_stripe: initial_settings.grid_stripe,
+            grid_row_density: initial_settings.grid_row_density.clone(),
+            null_display_text: initial_settings.null_display_text.clone(),
+            confirm_close_dirty_tab: initial_settings.confirm_close_dirty_tab,
+            confirm_dangerous_sql: initial_settings.confirm_dangerous_sql,
+            preview_sql_before_save: initial_settings.preview_sql_before_save,
+            query_run_mode: initial_settings.query_run_mode.clone(),
             grid_row_height: crate::fonts::active(cx).data_row_height(),
             grid_header_height: crate::fonts::active(cx).data_row_height(),
             grid_viewport: Rc::new(Cell::new(0.)),
@@ -186,7 +194,7 @@ impl Omdb {
             table_columns_loading: HashSet::new(),
             sql_suggestions_signature: std::cell::Cell::new((usize::MAX, usize::MAX, usize::MAX, 0)),
             query_limit: ROW_LIMIT,
-            table_page_size: TABLE_PAGE_SIZE,
+            table_page_size: initial_settings.table_page_size.clamp(10, 10_000),
             main_window: Some(window.window_handle()),
             settings_window: None,
             connection_window: None,
@@ -210,6 +218,7 @@ impl Omdb {
             pending_deletes: HashMap::new(),
             saving: false,
             update: None,
+            latest_update: None,
             search_open: false,
             filters_visible: true,
             filter_split: 2.0 / 3.0,
@@ -275,7 +284,31 @@ impl Omdb {
         })
         .detach();
         this.startup(cx);
-        this.check_for_update(cx);
+        if initial_settings.auto_check_updates {
+            this.check_for_update(cx);
+            let channel = crate::configured_update_channel();
+            let source = crate::configured_download_source();
+            let locale = this.language.clone();
+            let task = cx.background_executor().spawn(async move {
+                crate::backend::check_for_updates(&locale, source, channel)
+            });
+            cx.spawn(async move |weak, cx| {
+                if let Ok(info) = task.await {
+                    let _ = weak.update(cx, |this, cx| {
+                        let available = info.update_available;
+                        let version = info.latest_version.clone();
+                        this.latest_update = Some(info);
+                        if available {
+                            this.show_notice(
+                                &trf("发现新版本 v{version}，可在“关于”或菜单中查看更新", &[("version", version)]),
+                                cx,
+                            );
+                        }
+                    });
+                }
+            })
+            .detach();
+        }
         window.focus(&this.focus_handle, cx);
         this
     }
@@ -291,6 +324,7 @@ impl Omdb {
                 .and_then(|value| serde_json::from_value(value).ok())
                 .unwrap_or_default();
             this.folders = sidebar.folders;
+            this.connection_order = sidebar.connection_order;
             this.open_folders = this
                 .folders
                 .iter()
@@ -299,7 +333,13 @@ impl Omdb {
             this.stars = sidebar.stars;
             this.connection_profiles = sidebar.profiles;
             this.active_profiles = sidebar.active_profiles;
-            this.show_empty_databases = sidebar.show_empty_databases;
+            if root
+                .get("omdb")
+                .and_then(|value| value.get("show_empty_databases"))
+                .is_some()
+            {
+                this.show_empty_databases = sidebar.show_empty_databases;
+            }
             if crate::connections::ensure_default_connection_profiles(
                 &this.connections,
                 &mut this.connection_profiles,
@@ -409,8 +449,451 @@ impl Omdb {
                 input.update(cx, |state, cx| state.set_placeholder(tr(text), window, cx));
             }
         }
+        crate::menu::install(
+            cx,
+            crate::menu::MenuState {
+                grid_show_types: self.grid_show_types,
+                show_comments: self.show_comments,
+                show_empty_databases: self.show_empty_databases,
+            },
+        );
         cx.refresh_windows();
         cx.notify();
+    }
+
+    pub(crate) fn refresh_app_menus(&self, cx: &mut App) {
+        crate::menu::install(
+            cx,
+            crate::menu::MenuState {
+                grid_show_types: self.grid_show_types,
+                show_comments: self.show_comments,
+                show_empty_databases: self.show_empty_databases,
+            },
+        );
+    }
+
+    pub(crate) fn apply_preferences(&mut self, settings: &AppSettings, cx: &mut Context<Self>) {
+        self.grid_stripe = settings.grid_stripe;
+        self.grid_row_density = settings.grid_row_density.clone();
+        self.null_display_text = settings.null_display_text.clone();
+        self.grid_show_types = settings.grid_show_types;
+        self.show_comments = settings.show_comments;
+        self.table_page_size = settings.table_page_size.clamp(10, 10_000);
+        self.confirm_close_dirty_tab = settings.confirm_close_dirty_tab;
+        self.confirm_dangerous_sql = settings.confirm_dangerous_sql;
+        self.preview_sql_before_save = settings.preview_sql_before_save;
+        self.query_run_mode = settings.query_run_mode.clone();
+        if let Some(grid) = self.grid.clone() {
+            let show_types = self.grid_show_types;
+            let show_comments = self.show_comments;
+            let null_display_text = self.null_display_text.clone();
+            grid.update(cx, |state, cx| {
+                let delegate = state.delegate_mut();
+                delegate.show_types = show_types;
+                delegate.show_comments = show_comments;
+                delegate.null_display_text = null_display_text;
+                state.refresh(cx);
+            });
+        }
+        self.refresh_app_menus(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn open_settings_page(
+        &mut self,
+        page_ix: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let app = cx.entity().downgrade();
+        crate::views::settings::open_settings(
+            cx,
+            app,
+            window.window_handle().window_id(),
+            self.settings_window,
+            page_ix,
+        );
+    }
+
+    pub(crate) fn toggle_grid_types(&mut self, cx: &mut Context<Self>) {
+        self.grid_show_types = !self.grid_show_types;
+        if let Some(grid) = self.grid.clone() {
+            let next = self.grid_show_types;
+            grid.update(cx, |state, cx| {
+                state.delegate_mut().show_types = next;
+                state.refresh(cx);
+            });
+        }
+        self.persist_grid_settings(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn toggle_grid_comments(&mut self, cx: &mut Context<Self>) {
+        self.show_comments = !self.show_comments;
+        if let Some(grid) = self.grid.clone() {
+            let next = self.show_comments;
+            grid.update(cx, |state, cx| {
+                state.delegate_mut().show_comments = next;
+                state.refresh(cx);
+            });
+        }
+        self.persist_grid_settings(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn toggle_empty_databases(&mut self, cx: &mut Context<Self>) {
+        self.show_empty_databases = !self.show_empty_databases;
+        let show = self.show_empty_databases;
+        crate::update_settings(|settings| {
+            settings.show_empty_databases_default = show;
+        });
+        self.persist_sidebar_layout(cx);
+        if !show {
+            self.refresh_empty_database_status(cx);
+        }
+        self.refresh_app_menus(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn step_ui_zoom(&mut self, delta: i32, cx: &mut Context<Self>) {
+        const LEVELS: &[i32] = &[75, 90, 95, 100, 105, 110, 115, 120, 125, 150, 175];
+        let current = (crate::fonts::active(cx).ui_zoom * 100.0).round() as i32;
+        let current_idx = LEVELS
+            .iter()
+            .enumerate()
+            .min_by_key(|(_, level)| (*level - current).abs())
+            .map(|(index, _)| index)
+            .unwrap_or(3);
+        let next_idx = if delta > 0 {
+            (current_idx + 1).min(LEVELS.len() - 1)
+        } else {
+            current_idx.saturating_sub(1)
+        };
+        self.set_ui_zoom(LEVELS[next_idx] as f32 / 100.0, cx);
+    }
+
+    pub(crate) fn reset_ui_zoom(&mut self, cx: &mut Context<Self>) {
+        self.set_ui_zoom(1.0, cx);
+    }
+
+    pub(crate) fn export_active(&mut self, format: ExportFormat, cx: &mut Context<Self>) {
+        if self.show_query {
+            self.export_query(format, cx);
+        } else {
+            self.export_table(format, false, cx);
+        }
+    }
+
+    pub(crate) fn open_sql_file_from_menu(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let target = self
+            .query_target()
+            .map(|(conn, db, _)| (conn.id, db))
+            .or_else(|| {
+                self.active
+                    .and_then(|index| self.tabs.get(index))
+                    .map(|tab| (tab.connection_id.clone(), tab.database.clone()))
+            })
+            .or_else(|| {
+                self.connections.first().map(|conn| {
+                    let db = self
+                        .databases
+                        .get(&conn.id)
+                        .and_then(|dbs| dbs.first())
+                        .cloned()
+                        .unwrap_or_default();
+                    (conn.id.clone(), db)
+                })
+            });
+        let Some((connection_id, database)) = target else {
+            self.show_notice(tr("请先新建或选择一个连接"), cx);
+            return;
+        };
+        self.run_sql_file_dialog(&connection_id, &database, window, cx);
+    }
+
+    pub(crate) fn check_for_updates_interactive(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let locale = self.language.clone();
+        let source = crate::configured_download_source();
+        let channel = crate::configured_update_channel();
+        self.show_notice(tr("正在检查更新…"), cx);
+        let task = cx
+            .background_executor()
+            .spawn(async move { crate::backend::check_for_updates(&locale, source, channel) });
+        cx.spawn_in(window, async move |weak, cx| {
+            let result = task.await;
+            let _ = weak.update_in(cx, |this, window, cx| match result {
+                Ok(info) => {
+                    this.latest_update = Some(info.clone());
+                    let title = if info.update_available {
+                        tr("发现新版本")
+                    } else {
+                        tr("检查更新")
+                    };
+                    let current = info.current_version.clone();
+                    let latest = info.latest_version.clone();
+                    let notes = info.release_notes.clone();
+                    let url = info.release_url.clone();
+                    let available = info.update_available;
+                    window.open_dialog(cx, move |dialog, _window, cx| {
+                        let colors = cx.theme().colors;
+                        let body = v_flex()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .child(if available {
+                                        trf(
+                                            "当前版本 v{current}，最新版本 v{latest}。",
+                                            &[("current", current.clone()), ("latest", latest.clone())],
+                                        )
+                                    } else {
+                                        trf(
+                                            "当前已是最新版本 v{current}。",
+                                            &[("current", current.clone())],
+                                        )
+                                    }),
+                            )
+                            .when(!notes.trim().is_empty(), |this| {
+                                this.child(
+                                    div()
+                                        .id("update-notes-body")
+                                        .max_h(px(220.))
+                                        .overflow_y_scroll()
+                                        .p_2()
+                                        .rounded(px(ui::tokens::CONTROL_RADIUS))
+                                        .border_1()
+                                        .border_color(colors.border)
+                                        .text_xs()
+                                        .text_color(colors.muted_foreground)
+                                        .child(notes.clone()),
+                                )
+                            });
+                        let download_url = url.clone();
+                        let mut footer = gpui_kit::component::dialog::DialogFooter::new();
+                        if available && !download_url.is_empty() {
+                            footer = footer.child(
+                                Button::new("update-open-url")
+                                    .primary()
+                                    .small()
+                                    .label(tr("前往下载"))
+                                    .on_click(move |_, window, cx| {
+                                        let _ = ui::platform::open_external(&download_url);
+                                        window.close_dialog(cx);
+                                    }),
+                            );
+                        }
+                        footer = footer.child(
+                            Button::new("update-close")
+                                .outline()
+                                .small()
+                                .label(tr("关闭"))
+                                .on_click(|_, window, cx| window.close_dialog(cx)),
+                        );
+                        dialog
+                            .title(title)
+                            .w(px(460.))
+                            .child(body)
+                            .footer(footer)
+                    });
+                }
+                Err(error) => {
+                    this.show_notice(
+                        &trf("检查更新失败: {error}", &[("error", error)]),
+                        cx,
+                    );
+                }
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn open_changelog_dialog(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let locale = self.language.clone();
+        self.show_notice(tr("正在获取更新日志…"), cx);
+        let task = cx
+            .background_executor()
+            .spawn(async move { crate::backend::fetch_changelog_summary(&locale) });
+        cx.spawn_in(window, async move |weak, cx| {
+            let result = task.await;
+            let _ = weak.update_in(cx, |this, window, cx| match result {
+                Ok(data) => {
+                    let releases = data.releases.into_iter().take(6).collect::<Vec<_>>();
+                    window.open_dialog(cx, move |dialog, _window, cx| {
+                        let colors = cx.theme().colors;
+                        let mut list = v_flex()
+                            .id("changelog-dialog-list")
+                            .gap_3()
+                            .max_h(px(360.))
+                            .overflow_y_scroll();
+                        for release in &releases {
+                            let mut card = v_flex()
+                                .gap_1()
+                                .p_2p5()
+                                .rounded(px(ui::tokens::CONTROL_RADIUS))
+                                .border_1()
+                                .border_color(colors.border)
+                                .child(
+                                    h_flex()
+                                        .justify_between()
+                                        .child(
+                                            div()
+                                                .text_sm()
+                                                .font_weight(FontWeight::SEMIBOLD)
+                                                .child(if release.name.is_empty() {
+                                                    release.tag.clone()
+                                                } else {
+                                                    release.name.clone()
+                                                }),
+                                        )
+                                        .child(
+                                            div()
+                                                .text_xs()
+                                                .text_color(colors.muted_foreground)
+                                                .child(release.date.clone()),
+                                        ),
+                                );
+                            for section in &release.sections {
+                                if !section.title.is_empty() {
+                                    card = card.child(
+                                        div()
+                                            .text_xs()
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .text_color(colors.foreground)
+                                            .child(section.title.clone()),
+                                    );
+                                }
+                                for item in &section.items {
+                                    let line = if item.desc.is_empty() {
+                                        format!("• {}", item.title)
+                                    } else {
+                                        format!("• {} — {}", item.title, item.desc)
+                                    };
+                                    card = card.child(
+                                        div()
+                                            .text_xs()
+                                            .text_color(colors.muted_foreground)
+                                            .child(line),
+                                    );
+                                }
+                            }
+                            list = list.child(card);
+                        }
+                        if releases.is_empty() {
+                            list = list.child(
+                                div()
+                                    .text_xs()
+                                    .text_color(colors.muted_foreground)
+                                    .child(tr("暂无内容")),
+                            );
+                        }
+                        let footer = gpui_kit::component::dialog::DialogFooter::new()
+                            .child(
+                                Button::new("changelog-releases-link")
+                                    .ghost()
+                                    .small()
+                                    .label("GitHub Releases")
+                                    .on_click(|_, _, _| {
+                                        let _ = ui::platform::open_external(
+                                            "https://github.com/Cenuon/omdb/releases",
+                                        );
+                                    }),
+                            )
+                            .child(
+                                Button::new("changelog-close")
+                                    .primary()
+                                    .small()
+                                    .label(tr("关闭"))
+                                    .on_click(|_, window, cx| window.close_dialog(cx)),
+                            );
+                        dialog
+                            .title(tr("更新日志"))
+                            .w(px(540.))
+                            .child(list)
+                            .footer(footer)
+                    });
+                }
+                Err(error) => {
+                    this.show_notice(
+                        &trf("获取更新日志失败: {error}", &[("error", error)]),
+                        cx,
+                    );
+                }
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn export_connections_backup(&mut self, cx: &mut Context<Self>) {
+        let directory = export_directory();
+        let receiver = cx.prompt_for_new_path(&directory, Some("omdb-connections-backup.json"));
+        cx.spawn(async move |weak, cx| {
+            let path = match receiver.await {
+                Ok(Ok(Some(path))) => path,
+                Ok(Ok(None)) | Err(_) => return,
+                Ok(Err(error)) => {
+                    let _ = weak.update(cx, |this, cx| {
+                        this.show_notice(&trf("导出失败: {error}", &[("error", error.to_string())]), cx);
+                    });
+                    return;
+                }
+            };
+            let task = cx.background_executor().spawn(async move {
+                let json = crate::backend::export_connections_backup_json()?;
+                std::fs::write(&path, json).map_err(|error| error.to_string())
+            });
+            let result = task.await;
+            let _ = weak.update(cx, |this, cx| match result {
+                Ok(()) => this.show_notice(tr("已导出脱敏连接配置"), cx),
+                Err(error) => this.show_notice(&trf("导出失败: {error}", &[("error", error)]), cx),
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn import_connections_backup(&mut self, cx: &mut Context<Self>) {
+        let receiver = cx.prompt_for_paths(gpui_kit::PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some(tr("导入连接配置").into()),
+        });
+        cx.spawn(async move |weak, cx| {
+            let paths = match receiver.await {
+                Ok(Ok(Some(paths))) => paths,
+                Ok(_) | Err(_) => return,
+            };
+            let Some(path) = paths.first().cloned() else {
+                return;
+            };
+            let task = cx.background_executor().spawn(async move {
+                let text = std::fs::read_to_string(&path).map_err(|error| error.to_string())?;
+                crate::backend::import_connections_backup_json(&text)
+            });
+            let result = task.await;
+            let _ = weak.update(cx, |this, cx| match result {
+                Ok(count) => {
+                    this.reload(cx);
+                    this.show_notice(
+                        &trf("已导入 {count} 个连接配置", &[("count", count.to_string())]),
+                        cx,
+                    );
+                }
+                Err(error) => this.show_notice(&trf("导入失败: {error}", &[("error", error)]), cx),
+            });
+        })
+        .detach();
     }
 
     /// Change only the interface zoom, keeping the typed font sizes and the
@@ -456,6 +939,7 @@ impl Omdb {
             self.show_comments,
             self.grid_zoom,
         );
+        self.refresh_app_menus(cx);
     }
 
     pub(crate) fn set_theme(
@@ -4499,6 +4983,7 @@ impl Omdb {
                             show_comments: this.show_comments,
                             show_types: this.grid_show_types,
                             zoom: this.grid_zoom,
+                            null_display_text: this.null_display_text.clone(),
                             hidden: HashSet::new(),
                             widths: widths.clone(),
                             viewport: this.grid_viewport.clone(),
@@ -4509,6 +4994,7 @@ impl Omdb {
                             table_name: grid_table,
                             row_offset,
                             selected: this.selected_row,
+                            selection: crate::grid::GridSelection::default(),
                             editing: None,
                             dirty: HashSet::new(),
                             new_rows: HashSet::new(),
@@ -4843,6 +5329,18 @@ impl Omdb {
             },
         )
         .detach();
+    }
+
+    pub(crate) fn copy_grid_selection(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(grid) = self.grid.as_ref() else {
+            return false;
+        };
+        let Some(text) = grid.read(cx).delegate().selected_tsv() else {
+            return false;
+        };
+        cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(text));
+        self.show_notice(tr("已复制"), cx);
+        true
     }
 
     pub(crate) fn begin_cell_edit(
@@ -5575,10 +6073,103 @@ impl Omdb {
         }
 
         let count = self.pending_edits.len() + self.pending_deletes.len() + self.new_rows.len();
-        let connection = connection.clone();
-        let database = target.database.clone();
-        let schema = target.schema.clone();
-        let is_query = target.is_query;
+        if self.preview_sql_before_save {
+            let preview_text = statements
+                .iter()
+                .map(|stmt| format!("{stmt};"))
+                .collect::<Vec<_>>()
+                .join("\n");
+            let app = cx.entity().downgrade();
+            let database = target.database.clone();
+            let schema = target.schema.clone();
+            let is_query = target.is_query;
+            window.open_dialog(cx, move |dialog, _window, cx| {
+                let colors = cx.theme().colors;
+                let fonts = crate::fonts::active(cx);
+                let confirm_app = app.clone();
+                let confirm_conn = connection.clone();
+                let confirm_db = database.clone();
+                let confirm_schema = schema.clone();
+                let confirm_stmts = statements.clone();
+                let body = v_flex()
+                    .gap_2()
+                    .child(
+                        div()
+                            .text_sm()
+                            .child(trf("即将执行以下 {count} 条修改语句，请确认：", &[("count", count.to_string())])),
+                    )
+                    .child(
+                        div()
+                            .id("save-sql-preview")
+                            .max_h(px(240.))
+                            .overflow_y_scroll()
+                            .p_2()
+                            .rounded(px(ui::tokens::CONTROL_RADIUS))
+                            .border_1()
+                            .border_color(colors.border)
+                            .bg(crate::theme::raised())
+                            .font_family(fonts.query_family.clone())
+                            .text_xs()
+                            .child(preview_text.clone()),
+                    );
+                let footer = gpui_kit::component::dialog::DialogFooter::new()
+                    .child(
+                        Button::new("save-preview-cancel")
+                            .outline()
+                            .small()
+                            .label(tr("取消"))
+                            .on_click(|_, window, cx| window.close_dialog(cx)),
+                    )
+                    .child(
+                        Button::new("save-preview-confirm")
+                            .primary()
+                            .small()
+                            .label(tr("确认提交"))
+                            .on_click(move |_, window, cx| {
+                                window.close_dialog(cx);
+                                let conn = confirm_conn.clone();
+                                let db = confirm_db.clone();
+                                let sc = confirm_schema.clone();
+                                let stmts = confirm_stmts.clone();
+                                let _ = confirm_app.update(cx, |this, cx| {
+                                    this.execute_pending_statements(
+                                        conn, db, sc, stmts, count, is_query, window, cx,
+                                    );
+                                });
+                            }),
+                    );
+                dialog
+                    .title(tr("预览待提交 SQL"))
+                    .w(px(520.))
+                    .child(body)
+                    .footer(footer)
+            });
+            return;
+        }
+        self.execute_pending_statements(
+            connection,
+            target.database,
+            target.schema,
+            statements,
+            count,
+            target.is_query,
+            window,
+            cx,
+        );
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn execute_pending_statements(
+        &mut self,
+        connection: Connection,
+        database: String,
+        schema: String,
+        statements: Vec<String>,
+        count: usize,
+        is_query: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.saving = true;
         let task = cx.background_executor().spawn(async move {
             for sql in statements {
@@ -6821,7 +7412,7 @@ impl Omdb {
     }
 
     pub(crate) fn run_query(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.run_query_inner(None, true, window, cx);
+        self.run_query_inner(None, true, false, window, cx);
     }
 
     /// The vocabulary the SQL editor completes from: the language keywords,
@@ -7019,6 +7610,9 @@ impl Omdb {
         }
         self.table_page_size = limit;
         self.table_page = 1;
+        crate::update_settings(|settings| {
+            settings.table_page_size = limit;
+        });
         self.load_active(window, cx);
         cx.notify();
     }
@@ -7245,7 +7839,8 @@ impl Omdb {
         else {
             return;
         };
-        let sql = ui::sql_editor::sql_for_run(&query.editor, cx);
+        let run_all = self.query_run_mode == "all";
+        let sql = ui::sql_editor::sql_for_run(&query.editor, run_all, cx);
         if sql.trim().is_empty() {
             return;
         }
@@ -7254,13 +7849,14 @@ impl Omdb {
             cx.notify();
             return;
         };
-        self.run_query_inner(Some(explain_sql(&connection, &sql)), false, window, cx);
+        self.run_query_inner(Some(explain_sql(&connection, &sql)), false, true, window, cx);
     }
 
     fn run_query_inner(
         &mut self,
         sql_override: Option<String>,
         allow_edit: bool,
+        bypass_danger_check: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -7272,10 +7868,69 @@ impl Omdb {
             return;
         };
         let query_key = query.key.clone();
+        let run_all = self.query_run_mode == "all";
         let sql = sql_override
-            .unwrap_or_else(|| ui::sql_editor::sql_for_run(&query.editor, cx));
+            .unwrap_or_else(|| ui::sql_editor::sql_for_run(&query.editor, run_all, cx));
         if sql.trim().is_empty() {
             return;
+        }
+        if self.confirm_dangerous_sql && !bypass_danger_check {
+            if let Some(kind) = crate::detect_dangerous_sql(&sql) {
+                let app = cx.entity().downgrade();
+                let sql_confirm = sql.clone();
+                let snippet: String = sql.chars().take(400).collect();
+                let label = kind.label();
+                window.open_dialog(cx, move |dialog, _window, cx| {
+                    let colors = cx.theme().colors;
+                    let fonts = crate::fonts::active(cx);
+                    let confirm_app = app.clone();
+                    let run_sql_copy = sql_confirm.clone();
+                    let body = v_flex()
+                        .gap_2()
+                        .child(div().text_sm().text_color(colors.danger).child(label))
+                        .child(
+                            div()
+                                .id("danger-sql-preview")
+                                .max_h(px(180.))
+                                .overflow_y_scroll()
+                                .p_2()
+                                .rounded(px(ui::tokens::CONTROL_RADIUS))
+                                .border_1()
+                                .border_color(colors.border)
+                                .bg(crate::theme::raised())
+                                .font_family(fonts.query_family.clone())
+                                .text_xs()
+                                .child(snippet.clone()),
+                        );
+                    let footer = gpui_kit::component::dialog::DialogFooter::new()
+                        .child(
+                            Button::new("danger-sql-cancel")
+                                .outline()
+                                .small()
+                                .label(tr("取消"))
+                                .on_click(|_, window, cx| window.close_dialog(cx)),
+                        )
+                        .child(
+                            Button::new("danger-sql-run")
+                                .danger()
+                                .small()
+                                .label(tr("继续执行"))
+                                .on_click(move |_, window, cx| {
+                                    window.close_dialog(cx);
+                                    let sql = run_sql_copy.clone();
+                                    let _ = confirm_app.update(cx, |this, cx| {
+                                        this.run_query_inner(Some(sql), allow_edit, true, window, cx);
+                                    });
+                                }),
+                        );
+                    dialog
+                        .title(tr("危险 SQL 确认"))
+                        .w(px(480.))
+                        .child(body)
+                        .footer(footer)
+                });
+                return;
+            }
         }
         let Some((connection, database, schema)) = self.query_target() else {
             self.error = Some(tr("没有可用的连接").to_string());
@@ -7407,6 +8062,7 @@ impl Omdb {
                             show_comments: this.show_comments,
                             show_types: this.grid_show_types,
                             zoom: this.grid_zoom,
+                            null_display_text: this.null_display_text.clone(),
                             hidden: HashSet::new(),
                             widths: Rc::new(RefCell::new(HashMap::new())),
                             viewport: this.grid_viewport.clone(),
@@ -7417,6 +8073,7 @@ impl Omdb {
                             table_name: grid_table,
                             row_offset: 0,
                             selected: this.selected_row,
+                            selection: crate::grid::GridSelection::default(),
                             editing: None,
                             dirty: HashSet::new(),
                             new_rows: HashSet::new(),
@@ -7508,11 +8165,54 @@ impl Omdb {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.close_query_inner(index, false, window, cx);
+    }
+
+    fn close_query_inner(
+        &mut self,
+        index: usize,
+        force: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if index >= self.queries.len() {
             return;
         }
-        self.close_query_menus();
         let was_active = self.show_query && self.active_query == Some(index);
+        if !force && was_active && self.confirm_close_dirty_tab && self.has_pending_changes() {
+            let app = cx.entity().downgrade();
+            window.open_dialog(cx, move |dialog, _window, _cx| {
+                let confirm_app = app.clone();
+                let footer = gpui_kit::component::dialog::DialogFooter::new()
+                    .child(
+                        Button::new("close-dirty-query-cancel")
+                            .outline()
+                            .small()
+                            .label(tr("取消"))
+                            .on_click(|_, window, cx| window.close_dialog(cx)),
+                    )
+                    .child(
+                        Button::new("close-dirty-query-confirm")
+                            .danger()
+                            .small()
+                            .label(tr("丢弃并关闭"))
+                            .on_click(move |_, window, cx| {
+                                window.close_dialog(cx);
+                                let _ = confirm_app.update(cx, |this, cx| {
+                                    this.discard_pending_changes(cx);
+                                    this.close_query_inner(index, true, window, cx);
+                                });
+                            }),
+                    );
+                dialog
+                    .title(tr("未保存的修改"))
+                    .w(px(380.))
+                    .child(div().text_sm().child(tr("当前标签页有未提交的数据修改，确定丢弃并关闭吗？")))
+                    .footer(footer)
+            });
+            return;
+        }
+        self.close_query_menus();
         self.queries.remove(index);
         self.active_query = match self.active_query {
             Some(active) if index < active => Some(active - 1),
@@ -7656,10 +8356,53 @@ impl Omdb {
     }
 
     pub(crate) fn close_tab(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_tab_inner(index, false, window, cx);
+    }
+
+    fn close_tab_inner(
+        &mut self,
+        index: usize,
+        force: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if index >= self.tabs.len() {
             return;
         }
         let was_active = !self.show_query && self.active == Some(index);
+        if !force && was_active && self.confirm_close_dirty_tab && self.has_pending_changes() {
+            let app = cx.entity().downgrade();
+            window.open_dialog(cx, move |dialog, _window, _cx| {
+                let confirm_app = app.clone();
+                let footer = gpui_kit::component::dialog::DialogFooter::new()
+                    .child(
+                        Button::new("close-dirty-tab-cancel")
+                            .outline()
+                            .small()
+                            .label(tr("取消"))
+                            .on_click(|_, window, cx| window.close_dialog(cx)),
+                    )
+                    .child(
+                        Button::new("close-dirty-tab-confirm")
+                            .danger()
+                            .small()
+                            .label(tr("丢弃并关闭"))
+                            .on_click(move |_, window, cx| {
+                                window.close_dialog(cx);
+                                let _ = confirm_app.update(cx, |this, cx| {
+                                    this.discard_pending_changes(cx);
+                                    this.close_tab_inner(index, true, window, cx);
+                                });
+                            }),
+                    );
+                dialog
+                    .title(tr("未保存的修改"))
+                    .w(px(380.))
+                    .child(div().text_sm().child(tr("当前标签页有未提交的数据修改，确定丢弃并关闭吗？")))
+                    .footer(footer)
+            });
+            return;
+        }
         let had_active = self.active.is_some();
         if !self.show_query {
             self.save_active_table_result();

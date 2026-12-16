@@ -7,6 +7,143 @@ fn text_units(text: &str) -> usize {
         .sum()
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SelectionMode {
+    Cells,
+    Rows,
+}
+
+impl Default for SelectionMode {
+    fn default() -> Self {
+        Self::Cells
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct GridSelection {
+    pub(crate) anchor: Option<(usize, usize)>,
+    pub(crate) focus: Option<(usize, usize)>,
+    pub(crate) mode: SelectionMode,
+    pub(crate) dragging: bool,
+}
+
+impl GridSelection {
+    pub(crate) fn begin_cell(&mut self, row: usize, view_col: usize, extend: bool) {
+        if extend && self.anchor.is_some() {
+            self.mode = SelectionMode::Cells;
+            self.focus = Some((row, view_col));
+            self.dragging = true;
+        } else {
+            self.anchor = Some((row, view_col));
+            self.focus = Some((row, view_col));
+            self.mode = SelectionMode::Cells;
+            self.dragging = true;
+        }
+    }
+
+    pub(crate) fn begin_row(&mut self, row: usize, extend: bool) {
+        if extend {
+            if let Some((anchor_row, _)) = self.anchor {
+                self.anchor = Some((anchor_row, 1));
+                self.mode = SelectionMode::Rows;
+                self.focus = Some((row, 1));
+                self.dragging = true;
+                return;
+            }
+        }
+        self.anchor = Some((row, 1));
+        self.focus = Some((row, 1));
+        self.mode = SelectionMode::Rows;
+        self.dragging = true;
+    }
+
+    pub(crate) fn extend_to(&mut self, row: usize, view_col: Option<usize>) -> bool {
+        if !self.dragging {
+            return false;
+        }
+        let target = match self.mode {
+            SelectionMode::Rows => (row, 1),
+            SelectionMode::Cells => {
+                let col = view_col
+                    .or_else(|| self.focus.map(|(_, col)| col))
+                    .unwrap_or(1);
+                (row, col)
+            }
+        };
+        if self.focus == Some(target) {
+            false
+        } else {
+            self.focus = Some(target);
+            true
+        }
+    }
+
+    pub(crate) fn finish_drag(&mut self) -> bool {
+        if self.dragging {
+            self.dragging = false;
+            true
+        } else {
+            false
+        }
+    }
+
+    pub(crate) fn normalized_bounds(
+        &self,
+        max_rows: usize,
+        visible_cols: usize,
+    ) -> Option<(usize, usize, usize, usize)> {
+        if max_rows == 0 || visible_cols == 0 {
+            return None;
+        }
+        let (ar, ac) = self.anchor?;
+        let (fr, fc) = self.focus.unwrap_or((ar, ac));
+        let r_min = ar.min(fr).min(max_rows - 1);
+        let r_max = ar.max(fr).min(max_rows - 1);
+        match self.mode {
+            SelectionMode::Rows => Some((r_min, r_max, 1, visible_cols)),
+            SelectionMode::Cells => {
+                let c_min = ac.min(fc).clamp(1, visible_cols);
+                let c_max = ac.max(fc).clamp(1, visible_cols);
+                Some((r_min, r_max, c_min, c_max))
+            }
+        }
+    }
+
+    pub(crate) fn is_multi_cell(&self, max_rows: usize, visible_cols: usize) -> bool {
+        self.normalized_bounds(max_rows, visible_cols)
+            .is_some_and(|(r0, r1, c0, c1)| {
+                self.mode == SelectionMode::Rows || r0 != r1 || c0 != c1
+            })
+    }
+
+    pub(crate) fn contains(
+        &self,
+        row: usize,
+        view_col: usize,
+        max_rows: usize,
+        visible_cols: usize,
+    ) -> bool {
+        self.normalized_bounds(max_rows, visible_cols)
+            .is_some_and(|(r0, r1, c0, c1)| row >= r0 && row <= r1 && view_col >= c0 && view_col <= c1)
+    }
+
+    pub(crate) fn edge_flags(
+        &self,
+        row: usize,
+        view_col: usize,
+        max_rows: usize,
+        visible_cols: usize,
+    ) -> (bool, bool, bool, bool) {
+        let Some((r0, r1, c0, c1)) = self.normalized_bounds(max_rows, visible_cols) else {
+            return (false, false, false, false);
+        };
+        if row < r0 || row > r1 || view_col < c0 || view_col > c1 {
+            return (false, false, false, false);
+        }
+        (row == r0, row == r1, view_col == c0, view_col == c1)
+    }
+}
+
 #[derive(Clone)]
 pub(crate) struct GridDelegate {
     pub(crate) columns: Vec<String>,
@@ -15,6 +152,7 @@ pub(crate) struct GridDelegate {
     pub(crate) show_comments: bool,
     pub(crate) show_types: bool,
     pub(crate) zoom: f32,
+    pub(crate) null_display_text: String,
     /// Data-column indexes hidden from the grid.
     pub(crate) hidden: HashSet<usize>,
     /// User-set column widths, normalized to 100% zoom. Shared with the
@@ -34,6 +172,8 @@ pub(crate) struct GridDelegate {
     /// The row the user last selected, so the grid can wash it like the
     /// reference's grid does.
     pub(crate) selected: usize,
+    /// Cell/row drag and Shift+click range selection.
+    pub(crate) selection: GridSelection,
     pub(crate) editing: Option<EditingCell>,
     /// Data cells whose value differs from the database.
     pub(crate) dirty: HashSet<(usize, usize)>,
@@ -429,7 +569,16 @@ impl TableDelegate for GridDelegate {
         // the filler rows below the last record.
         let is_new = self.new_rows.contains(&row_ix);
         let is_deleted = self.deleted_rows.contains(&row_ix);
-        let wash = if self.selected == row_ix {
+        let row_range = if self.selection.mode == SelectionMode::Rows {
+            self.selection
+                .normalized_bounds(self.rows.len(), self.visible_len())
+        } else {
+            None
+        };
+        let row_in_range = row_range.is_some_and(|(r0, r1, _, _)| row_ix >= r0 && row_ix <= r1);
+        let multi_cell = self.selection.is_multi_cell(self.rows.len(), self.visible_len());
+        let wash = if row_in_range || (row_range.is_none() && !multi_cell && self.selected == row_ix)
+        {
             Some(crate::theme::row_selection())
         } else if is_new {
             Some(crate::theme::added_row())
@@ -588,7 +737,14 @@ impl TableDelegate for GridDelegate {
         let fonts = crate::fonts::active(cx);
         let zoom = self.zoom;
         if col == 0 {
+            let row_selected = self.selection.mode == SelectionMode::Rows
+                && self
+                    .selection
+                    .normalized_bounds(self.rows.len(), self.visible_len())
+                    .is_some_and(|(r0, r1, _, _)| row >= r0 && row <= r1);
+            let accent = cx.theme().colors.primary;
             let number = div()
+                .id(SharedString::from(format!("cell-num-{row}")))
                 .h_full()
                 .w_full()
                 .flex()
@@ -596,9 +752,39 @@ impl TableDelegate for GridDelegate {
                 .justify_end()
                 .px(px(7.))
                 .text_size(px(fonts.data_meta_size() * zoom))
-                .text_color(muted)
+                .text_color(if row_selected { accent } else { muted })
                 .font_family(fonts.data_family.clone())
                 .font_features(tabular())
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |table, event: &gpui_kit::MouseDownEvent, _, cx| {
+                        if event.click_count == 1 {
+                            table
+                                .delegate_mut()
+                                .selection
+                                .begin_row(row, event.modifiers.shift);
+                            cx.notify();
+                        }
+                    }),
+                )
+                .on_mouse_move(cx.listener(move |table, event: &gpui_kit::MouseMoveEvent, _, cx| {
+                    let delegate = table.delegate_mut();
+                    if event.pressed_button == Some(gpui_kit::MouseButton::Left) {
+                        if delegate.selection.extend_to(row, None) {
+                            cx.notify();
+                        }
+                    } else if delegate.selection.finish_drag() {
+                        cx.notify();
+                    }
+                }))
+                .on_mouse_up(
+                    MouseButton::Left,
+                    cx.listener(|table, _, _, cx| {
+                        if table.delegate_mut().selection.finish_drag() {
+                            cx.notify();
+                        }
+                    }),
+                )
                 .child(format!("{}", self.row_offset + row + 1));
             if let Some(weak) = self.weak.clone() {
                 let table = cx.entity();
@@ -682,12 +868,24 @@ impl TableDelegate for GridDelegate {
             .cloned()
             .unwrap_or_default();
         let is_null = text == "NULL";
+        let display_text = if is_null && !self.null_display_text.is_empty() {
+            self.null_display_text.as_str()
+        } else {
+            text.as_str()
+        };
         let numeric = self
             .meta
             .get(data_col)
             .map(|meta| is_numeric_type(&meta.data_type))
             .unwrap_or(false);
         let column_name = self.columns.get(data_col).cloned().unwrap_or_default();
+        let max_rows = self.rows.len();
+        let visible_cols = self.visible_len();
+        let in_selection = self.selection.contains(row, col, max_rows, visible_cols);
+        let (edge_top, edge_bottom, edge_left, edge_right) =
+            self.selection.edge_flags(row, col, max_rows, visible_cols);
+        let selection_tint = cx.theme().colors.primary.opacity(0.14);
+        let selection_border = cx.theme().colors.primary;
         // Cells paint no background: the row behind them carries the wash, so
         // every column shares one continuous band with no seam and no drift.
         // A changed value is the exception: an amber block marks the one
@@ -700,6 +898,7 @@ impl TableDelegate for GridDelegate {
             .flex()
             .items_center()
             .when(dirty, |this| this.bg(crate::theme::edited_cell()))
+            .when(in_selection && !dirty, |this| this.bg(selection_tint))
             // A border would inset the content and sit inside the column edge.
             // A rule of its own, one pixel wide on the boundary, lines up with
             // the header's and runs the height of the row. The last column
@@ -708,8 +907,82 @@ impl TableDelegate for GridDelegate {
             .when(col < self.visible_len(), |this| {
                 this.child(cell_rule(cx.theme().tokens.table_row_border.color))
             })
+            .when(edge_top, |this| {
+                this.child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .right_0()
+                        .h(px(1.5))
+                        .bg(selection_border),
+                )
+            })
+            .when(edge_bottom, |this| {
+                this.child(
+                    div()
+                        .absolute()
+                        .bottom_0()
+                        .left_0()
+                        .right_0()
+                        .h(px(1.5))
+                        .bg(selection_border),
+                )
+            })
+            .when(edge_left, |this| {
+                this.child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .bottom_0()
+                        .left_0()
+                        .w(px(1.5))
+                        .bg(selection_border),
+                )
+            })
+            .when(edge_right, |this| {
+                this.child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .bottom_0()
+                        .right_0()
+                        .w(px(1.5))
+                        .bg(selection_border),
+                )
+            })
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |table, event: &gpui_kit::MouseDownEvent, _, cx| {
+                    if event.click_count == 1 {
+                        table
+                            .delegate_mut()
+                            .selection
+                            .begin_cell(row, col, event.modifiers.shift);
+                        cx.notify();
+                    }
+                }),
+            )
+            .on_mouse_move(cx.listener(move |table, event: &gpui_kit::MouseMoveEvent, _, cx| {
+                let delegate = table.delegate_mut();
+                if event.pressed_button == Some(gpui_kit::MouseButton::Left) {
+                    if delegate.selection.extend_to(row, Some(col)) {
+                        cx.notify();
+                    }
+                } else if delegate.selection.finish_drag() {
+                    cx.notify();
+                }
+            }))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|table, _, _, cx| {
+                    if table.delegate_mut().selection.finish_drag() {
+                        cx.notify();
+                    }
+                }),
+            )
             .child(reference_body_cell(
-                &text,
+                display_text,
                 numeric,
                 is_null,
                 muted,
@@ -732,6 +1005,7 @@ impl TableDelegate for GridDelegate {
                         weak.clone(),
                         table.clone(),
                         row,
+                        col,
                         data_col,
                         column_name.clone(),
                         text.clone(),
@@ -750,6 +1024,112 @@ impl TableDelegate for GridDelegate {
         // Nothing: the rows are capped at the columns they draw, so no wash or
         // hairline runs over this strip and there is nothing to mask here.
         div()
+    }
+}
+
+impl GridDelegate {
+    fn selected_data_columns(&self) -> Option<(usize, usize, Vec<usize>)> {
+        let (r0, r1, c0, c1) = self
+            .selection
+            .normalized_bounds(self.rows.len(), self.visible_len())?;
+        let data_cols: Vec<usize> = (c0..=c1)
+            .filter_map(|view_col| self.view_to_data(view_col))
+            .collect();
+        if data_cols.is_empty() {
+            return None;
+        }
+        Some((r0, r1, data_cols))
+    }
+
+    pub(crate) fn selected_tsv(&self) -> Option<String> {
+        let (r0, r1, data_cols) = self.selected_data_columns()?;
+        let lines: Vec<String> = (r0..=r1)
+            .map(|row| {
+                data_cols
+                    .iter()
+                    .map(|&data_col| {
+                        self.rows
+                            .get(row)
+                            .and_then(|cells| cells.get(data_col))
+                            .map(String::as_str)
+                            .unwrap_or("")
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\t")
+            })
+            .collect();
+        Some(lines.join("\n"))
+    }
+
+    pub(crate) fn selected_csv(&self) -> Option<String> {
+        let (r0, r1, data_cols) = self.selected_data_columns()?;
+        let lines: Vec<String> = (r0..=r1)
+            .map(|row| {
+                data_cols
+                    .iter()
+                    .map(|&data_col| {
+                        let value = self
+                            .rows
+                            .get(row)
+                            .and_then(|cells| cells.get(data_col))
+                            .map(String::as_str)
+                            .unwrap_or("");
+                        csv_field(value)
+                    })
+                    .collect::<Vec<_>>()
+                    .join(",")
+            })
+            .collect();
+        Some(lines.join("\n"))
+    }
+
+    pub(crate) fn selected_json(&self) -> Option<String> {
+        let (r0, r1, data_cols) = self.selected_data_columns()?;
+        if r0 == r1 && data_cols.len() == 1 {
+            let data_col = data_cols[0];
+            let value = self
+                .rows
+                .get(r0)
+                .and_then(|cells| cells.get(data_col))
+                .map(String::as_str)
+                .unwrap_or("");
+            let data_type = self
+                .meta
+                .get(data_col)
+                .map(|meta| meta.data_type.as_str())
+                .unwrap_or_default();
+            return Some(json_cell_text(value, data_type));
+        }
+        let objects: Vec<serde_json::Value> = (r0..=r1)
+            .map(|row| {
+                let mut map = serde_json::Map::new();
+                for &data_col in &data_cols {
+                    let col_name = self
+                        .columns
+                        .get(data_col)
+                        .cloned()
+                        .unwrap_or_else(|| format!("col_{data_col}"));
+                    let value = self
+                        .rows
+                        .get(row)
+                        .and_then(|cells| cells.get(data_col))
+                        .map(String::as_str)
+                        .unwrap_or("");
+                    let data_type = self
+                        .meta
+                        .get(data_col)
+                        .map(|meta| meta.data_type.as_str())
+                        .unwrap_or_default();
+                    let json_val = serde_json::from_str::<serde_json::Value>(&json_cell_text(
+                        value, data_type,
+                    ))
+                    .unwrap_or_else(|_| serde_json::Value::String(value.to_string()));
+                    map.insert(col_name, json_val);
+                }
+                serde_json::Value::Object(map)
+            })
+            .collect();
+        serde_json::to_string_pretty(&objects).ok()
     }
 }
 
@@ -1653,13 +2033,22 @@ fn cell_context_menu(
     weak: gpui_kit::WeakEntity<Omdb>,
     table: Entity<TableState<GridDelegate>>,
     row: usize,
+    view_col: usize,
     col: usize,
     column: String,
     value: String,
 ) -> PopupMenu {
     let mut menu = app_menu(menu, cx);
-    let (editable, data_type) = {
+    let (editable, data_type, multi_selected_tsv, multi_selected_csv, multi_selected_json) = {
         let delegate = table.read(cx).delegate();
+        let use_multi = delegate.selection.contains(
+            row,
+            view_col,
+            delegate.rows.len(),
+            delegate.visible_len(),
+        ) && delegate
+            .selection
+            .is_multi_cell(delegate.rows.len(), delegate.visible_len());
         (
             delegate.editable,
             delegate
@@ -1667,6 +2056,21 @@ fn cell_context_menu(
                 .get(col)
                 .map(|meta| meta.data_type.clone())
                 .unwrap_or_default(),
+            if use_multi {
+                delegate.selected_tsv()
+            } else {
+                None
+            },
+            if use_multi {
+                delegate.selected_csv()
+            } else {
+                None
+            },
+            if use_multi {
+                delegate.selected_json()
+            } else {
+                None
+            },
         )
     };
 
@@ -1735,7 +2139,7 @@ fn cell_context_menu(
                 }),
         );
 
-    let copy = value.clone();
+    let copy = multi_selected_tsv.unwrap_or_else(|| value.clone());
     let copy_name = column.clone();
     menu = menu
         .separator()
@@ -1751,8 +2155,12 @@ fn cell_context_menu(
     let copy_value = value.clone();
     let copy_data_type = data_type.clone();
     menu = menu.submenu(tr("复制为"), window, cx, move |menu, _, _cx| {
-        let csv = csv_field(&copy_value);
-        let json = json_cell_text(&copy_value, &copy_data_type);
+        let csv = multi_selected_csv
+            .clone()
+            .unwrap_or_else(|| csv_field(&copy_value));
+        let json = multi_selected_json
+            .clone()
+            .unwrap_or_else(|| json_cell_text(&copy_value, &copy_data_type));
         let sql = sql_literal(&copy_value, &copy_data_type);
         menu.item(PopupMenuItem::new("CSV").on_click(move |_, _, cx| {
             cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(csv.clone()));
@@ -1868,4 +2276,101 @@ fn cell_context_menu(
     menu.item(PopupMenuItem::new(tr("刷新")).on_click(move |_, window, cx| {
         let _ = refresh.update(cx, |this, cx| this.refresh_active(window, cx));
     }))
+}
+
+#[cfg(test)]
+mod selection_tests {
+    use super::*;
+
+    fn test_delegate() -> GridDelegate {
+        GridDelegate {
+            columns: vec!["id".into(), "name".into(), "note".into()],
+            rows: vec![
+                vec!["1".into(), "alice".into(), "a,b".into()],
+                vec!["2".into(), "bob".into(), "NULL".into()],
+                vec!["3".into(), "carol".into(), "ok".into()],
+            ],
+            meta: vec![
+                ColumnMeta {
+                    name: "id".into(),
+                    data_type: "INT".into(),
+                    is_primary_key: true,
+                    ..ColumnMeta::default()
+                },
+                ColumnMeta {
+                    name: "name".into(),
+                    data_type: "VARCHAR".into(),
+                    ..ColumnMeta::default()
+                },
+                ColumnMeta {
+                    name: "note".into(),
+                    data_type: "TEXT".into(),
+                    is_nullable: true,
+                    ..ColumnMeta::default()
+                },
+            ],
+            show_comments: false,
+            show_types: false,
+            zoom: 1.0,
+            null_display_text: "NULL".into(),
+            hidden: HashSet::new(),
+            widths: Rc::new(RefCell::new(HashMap::new())),
+            viewport: Rc::new(Cell::new(800.0)),
+            order: vec![0, 1, 2],
+            frozen: 0,
+            row_offset: 0,
+            selected: 0,
+            selection: GridSelection::default(),
+            editing: None,
+            dirty: HashSet::new(),
+            new_rows: HashSet::new(),
+            deleted_rows: HashSet::new(),
+            weak: None,
+            app: gpui_kit::WeakEntity::new_invalid(),
+            connection: None,
+            table_name: None,
+            editable: false,
+            sort_keys: Vec::new(),
+            fit_widths: RefCell::new(HashMap::new()),
+        }
+    }
+
+    #[test]
+    fn grid_selection_normalizes_reverse_sweep_and_row_mode() {
+        let mut sel = GridSelection::default();
+        sel.begin_cell(2, 3, false);
+        assert!(sel.extend_to(0, Some(2)));
+        assert_eq!(sel.normalized_bounds(3, 3), Some((0, 2, 2, 3)));
+        assert!(sel.is_multi_cell(3, 3));
+        assert!(sel.contains(1, 2, 3, 3));
+        assert!(!sel.contains(1, 1, 3, 3));
+        assert_eq!(sel.edge_flags(0, 2, 3, 3), (true, false, true, false));
+        assert_eq!(sel.edge_flags(2, 3, 3, 3), (false, true, false, true));
+
+        sel.begin_row(2, false);
+        assert!(sel.extend_to(1, None));
+        assert!(sel.finish_drag());
+        assert_eq!(sel.normalized_bounds(3, 3), Some((1, 2, 1, 3)));
+    }
+
+    #[test]
+    fn grid_selection_shift_extends_and_serializes_tsv_csv_json() {
+        let mut delegate = test_delegate();
+        delegate.selection.begin_cell(0, 2, false);
+        delegate.selection.finish_drag();
+        delegate.selection.begin_cell(1, 3, true);
+        delegate.selection.finish_drag();
+
+        assert_eq!(delegate.selected_tsv().as_deref(), Some("alice\ta,b\nbob\tNULL"));
+        assert_eq!(
+            delegate.selected_csv().as_deref(),
+            Some("alice,\"a,b\"\nbob,NULL")
+        );
+        let json: serde_json::Value =
+            serde_json::from_str(&delegate.selected_json().unwrap()).unwrap();
+        assert_eq!(json[0]["name"], "alice");
+        assert_eq!(json[0]["note"], "a,b");
+        assert_eq!(json[1]["name"], "bob");
+        assert_eq!(json[1]["note"], serde_json::Value::Null);
+    }
 }

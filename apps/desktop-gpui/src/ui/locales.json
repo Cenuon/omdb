@@ -9513,5 +9513,1091 @@
     "ja": "コンテンツはありません",
     "ko": "내용 없음",
     "ru": "Нет данных"
+  },
+  "请先新建或选择一个连接": {
+    "en": "Create or select a connection first",
+    "ja": "先に接続を作成または選択してください",
+    "ko": "먼저 연결을 만들거나 선택하세요",
+    "ru": "Сначала создайте или выберите подключение"
+  },
+  "正在检查更新…": {
+    "en": "Checking for updates…",
+    "ja": "アップデートを確認中…",
+    "ko": "업데이트 확인 중…",
+    "ru": "Проверка обновлений…"
+  },
+  "正在检查…": {
+    "en": "Checking…",
+    "ja": "確認中…",
+    "ko": "확인 중…",
+    "ru": "Проверка…"
+  },
+  "发现新版本": {
+    "en": "Update Available",
+    "ja": "新しいバージョンがあります",
+    "ko": "새 버전 사용 가능",
+    "ru": "Доступно обновление"
+  },
+  "检查更新": {
+    "en": "Check for Updates",
+    "ja": "アップデートを確認",
+    "ko": "업데이트 확인",
+    "ru": "Проверить обновления"
+  },
+  "检查更新…": {
+    "en": "Check for Updates…",
+    "ja": "アップデートを確認…",
+    "ko": "업데이트 확인…",
+    "ru": "Проверить обновления…"
+  },
+  "当前版本 v{current}，最新版本 v{latest}。": {
+    "en": "Current version is v{current}, latest version is v{latest}.",
+    "ja": "現在のバージョンは v{current}、最新バージョンは v{latest} です。",
+    "ko": "현재 버전은 v{current}, 최신 버전은 v{latest}입니다.",
+    "ru": "Текущая версия v{current}, последняя версия v{latest}."
+  },
+  "当前已是最新版本 v{current}。": {
+    "en": "You are on the latest version v{current}.",
+    "ja": "最新バージョン v{current} を使用中です。",
+    "ko": "최신 버전 v{current}을(를) 사용 중입니다.",
+    "ru": "У вас установлена последняя версия v{current}."
+  },
+  "发现新版本 v{latest}（当前 v{current}）": {
+    "en": "New version v{latest} available (current v{current})",
+    "ja": "新しいバージョン v{latest} があります（現在 v{current}）",
+    "ko": "새 버전 v{latest} 사용 가능 (현재 v{current})",
+    "ru": "Доступна новая версия v{latest} (текущая v{current})"
+  },
+  "发现新版本 v{version}，可在“关于”或菜单中查看更新": {
+    "en": "New version v{version} is available in About or the menu",
+    "ja": "新しいバージョン v{version} が「Omdb について」またはメニューから確認できます",
+    "ko": "새 버전 v{version}을(를) 정보 또는 메뉴에서 확인할 수 있습니다",
+    "ru": "Доступна новая версия v{version} — подробнее в «О программе» или меню"
+  },
+  "前往下载": {
+    "en": "Download",
+    "ja": "ダウンロードへ",
+    "ko": "다운로드",
+    "ru": "Скачать"
+  },
+  "检查更新失败: {error}": {
+    "en": "Update check failed: {error}",
+    "ja": "アップデート確認に失敗しました: {error}",
+    "ko": "업데이트 확인 실패: {error}",
+    "ru": "Ошибка проверки обновлений: {error}"
+  },
+  "正在获取更新日志…": {
+    "en": "Loading changelog…",
+    "ja": "変更履歴を読み込み中…",
+    "ko": "변경 로그 불러오는 중…",
+    "ru": "Загрузка списка изменений…"
+  },
+  "更新日志": {
+    "en": "Changelog",
+    "ja": "変更履歴",
+    "ko": "변경 로그",
+    "ru": "Список изменений"
+  },
+  "更新日志…": {
+    "en": "Changelog…",
+    "ja": "変更履歴…",
+    "ko": "변경 로그…",
+    "ru": "Список изменений…"
+  },
+  "获取更新日志失败: {error}": {
+    "en": "Failed to load changelog: {error}",
+    "ja": "変更履歴の取得に失敗しました: {error}",
+    "ko": "변경 로그 불러오기 실패: {error}",
+    "ru": "Не удалось загрузить список изменений: {error}"
+  },
+  "已导出脱敏连接配置": {
+    "en": "Exported sanitized connection profiles",
+    "ja": "機密情報を除いた接続設定をエクスポートしました",
+    "ko": "민감 정보가 제거된 연결 설정을 내보냈습니다",
+    "ru": "Обезличенная конфигурация подключений экспортирована"
+  },
+  "导入连接配置": {
+    "en": "Import Connection Profiles",
+    "ja": "接続設定をインポート",
+    "ko": "연결 설정 가져오기",
+    "ru": "Импорт подключений"
+  },
+  "已导入 {count} 个连接配置": {
+    "en": "Imported {count} connection profile(s)",
+    "ja": "{count} 件の接続設定をインポートしました",
+    "ko": "{count}개의 연결 설정을 가져왔습니다",
+    "ru": "Импортировано подключений: {count}"
+  },
+  "导入失败: {error}": {
+    "en": "Import failed: {error}",
+    "ja": "インポートに失敗しました: {error}",
+    "ko": "가져오기 실패: {error}",
+    "ru": "Ошибка импорта: {error}"
+  },
+  "即将执行以下 {count} 条修改语句，请确认：": {
+    "en": "About to execute {count} SQL statement(s). Please confirm:",
+    "ja": "以下の {count} 件の更新ステートメントを実行します。確認してください：",
+    "ko": "다음 {count}개의 변경 SQL 문을 실행합니다. 확인해 주세요:",
+    "ru": "Будут выполнены следующие SQL-инструкции ({count}). Подтвердите:"
+  },
+  "确认提交": {
+    "en": "Commit Changes",
+    "ja": "変更を適用",
+    "ko": "변경 적용",
+    "ru": "Применить"
+  },
+  "预览待提交 SQL": {
+    "en": "Preview Pending SQL",
+    "ja": "コミット前 SQL プレビュー",
+    "ko": "저장 전 SQL 미리보기",
+    "ru": "Предпросмотр SQL"
+  },
+  "继续执行": {
+    "en": "Run Anyway",
+    "ja": "そのまま実行",
+    "ko": "계속 실행",
+    "ru": "Выполнить"
+  },
+  "危险 SQL 确认": {
+    "en": "Confirm Dangerous SQL",
+    "ja": "危険な SQL の確認",
+    "ko": "위험한 SQL 확인",
+    "ru": "Подтверждение опасного SQL"
+  },
+  "丢弃并关闭": {
+    "en": "Discard & Close",
+    "ja": "破棄して閉じる",
+    "ko": "버리고 닫기",
+    "ru": "Отменить и закрыть"
+  },
+  "未保存的修改": {
+    "en": "Unsaved Changes",
+    "ja": "未保存の変更",
+    "ko": "저장되지 않은 변경 사항",
+    "ru": "Несохранённые изменения"
+  },
+  "当前标签页有未提交的数据修改，确定丢弃并关闭吗？": {
+    "en": "This tab has uncommitted data edits. Discard changes and close?",
+    "ja": "このタブには未コミットの変更があります。破棄して閉じますか？",
+    "ko": "이 탭에 커밋되지 않은 데이터 변경 사항이 있습니다. 버리고 닫으시겠습니까?",
+    "ru": "На этой вкладке есть неприменённые изменения. Отменить их и закрыть вкладку?"
+  },
+  "检测到 DROP 语句，可能永久删除对象或数据": {
+    "en": "DROP statement detected — this may permanently remove objects or data.",
+    "ja": "DROP 文を検出しました。オブジェクトやデータが完全に削除される可能性があります。",
+    "ko": "DROP 문이 감지되었습니다. 개체나 데이터가 영구적으로 삭제될 수 있습니다.",
+    "ru": "Обнаружен оператор DROP — объекты или данные могут быть безвозвратно удалены."
+  },
+  "检测到 TRUNCATE 语句，将清空整张表": {
+    "en": "TRUNCATE statement detected — this will remove all rows in the table.",
+    "ja": "TRUNCATE 文を検出しました。テーブルの全行が削除されます。",
+    "ko": "TRUNCATE 문이 감지되었습니다. 테이블의 모든 행이 삭제됩니다.",
+    "ru": "Обнаружен оператор TRUNCATE — вся таблица будет очищена."
+  },
+  "检测到无 WHERE 条件的 DELETE 语句，将删除全部行": {
+    "en": "DELETE without WHERE clause detected — this will delete all rows.",
+    "ja": "WHERE 句のない DELETE 文を検出しました。すべての行が削除されます。",
+    "ko": "WHERE 조건이 없는 DELETE 문이 감지되었습니다. 모든 행이 삭제됩니다.",
+    "ru": "Обнаружен DELETE без WHERE — будут удалены все строки."
+  },
+  "检测到无 WHERE 条件的 UPDATE 语句，将更新全部行": {
+    "en": "UPDATE without WHERE clause detected — this will modify all rows.",
+    "ja": "WHERE 句のない UPDATE 文を検出しました。すべての行が更新されます。",
+    "ko": "WHERE 조건이 없는 UPDATE 문이 감지되었습니다. 모든 행이 수정됩니다.",
+    "ru": "Обнаружен UPDATE без WHERE — будут изменены все строки."
+  },
+  "关于 Omdb": {
+    "en": "About Omdb",
+    "ja": "Omdb について",
+    "ko": "Omdb 정보",
+    "ru": "О программе Omdb"
+  },
+  "设置…": {
+    "en": "Settings…",
+    "ja": "設定…",
+    "ko": "설정…",
+    "ru": "Настройки…"
+  },
+  "键位映射…": {
+    "en": "Keymap…",
+    "ja": "キーマップ…",
+    "ko": "단축키…",
+    "ru": "Сочетания клавиш…"
+  },
+  "外观与主题…": {
+    "en": "Appearance & Themes…",
+    "ja": "外観とテーマ…",
+    "ko": "모양 및 테마…",
+    "ru": "Оформление и темы…"
+  },
+  "隐藏 Omdb": {
+    "en": "Hide Omdb",
+    "ja": "Omdb を隠す",
+    "ko": "Omdb 가리기",
+    "ru": "Скрыть Omdb"
+  },
+  "隐藏其他": {
+    "en": "Hide Others",
+    "ja": "ほかを隠す",
+    "ko": "기타 가리기",
+    "ru": "Скрыть остальные"
+  },
+  "退出 Omdb": {
+    "en": "Quit Omdb",
+    "ja": "Omdb を終了",
+    "ko": "Omdb 종료",
+    "ru": "Завершить Omdb"
+  },
+  "新建连接…": {
+    "en": "New Connection…",
+    "ja": "新規接続…",
+    "ko": "새 연결…",
+    "ru": "Новое подключение…"
+  },
+  "打开 SQL 文件…": {
+    "en": "Open SQL File…",
+    "ja": "SQL ファイルを開く…",
+    "ko": "SQL 파일 열기…",
+    "ru": "Открыть SQL-файл…"
+  },
+  "导出结果": {
+    "en": "Export Results",
+    "ja": "結果をエクスポート",
+    "ko": "결과 내보내기",
+    "ru": "Экспорт результатов"
+  },
+  "导出为 CSV": {
+    "en": "Export as CSV",
+    "ja": "CSV としてエクスポート",
+    "ko": "CSV로 내보내기",
+    "ru": "Экспорт в CSV"
+  },
+  "导出为 JSON": {
+    "en": "Export as JSON",
+    "ja": "JSON としてエクスポート",
+    "ko": "JSON으로 내보내기",
+    "ru": "Экспорт в JSON"
+  },
+  "导出为 Excel (.xlsx)": {
+    "en": "Export as Excel (.xlsx)",
+    "ja": "Excel (.xlsx) としてエクスポート",
+    "ko": "Excel (.xlsx)로 내보내기",
+    "ru": "Экспорт в Excel (.xlsx)"
+  },
+  "导出为 SQL Insert": {
+    "en": "Export as SQL Insert",
+    "ja": "SQL Insert としてエクスポート",
+    "ko": "SQL Insert로 내보내기",
+    "ru": "Экспорт в SQL Insert"
+  },
+  "导出为 Markdown": {
+    "en": "Export as Markdown",
+    "ja": "Markdown としてエクスポート",
+    "ko": "Markdown으로 내보내기",
+    "ru": "Экспорт в Markdown"
+  },
+  "重做": {
+    "en": "Redo",
+    "ja": "やり直す",
+    "ko": "다시 실행",
+    "ru": "Повторить"
+  },
+  "剪切": {
+    "en": "Cut",
+    "ja": "切り取り",
+    "ko": "잘라내기",
+    "ru": "Вырезать"
+  },
+  "查看执行计划": {
+    "en": "Explain Query",
+    "ja": "実行計画を表示",
+    "ko": "실행 계획 보기",
+    "ru": "План выполнения"
+  },
+  "MCP 设置": {
+    "en": "MCP Settings",
+    "ja": "MCP 設定",
+    "ko": "MCP 설정",
+    "ru": "Настройки MCP"
+  },
+  "MCP 调用历史": {
+    "en": "MCP Activity History",
+    "ja": "MCP 呼び出し履歴",
+    "ko": "MCP 호출 기록",
+    "ru": "История вызовов MCP"
+  },
+  "切换属性面板": {
+    "en": "Toggle Inspector Panel",
+    "ja": "インスペクターを切り替え",
+    "ko": "속성 패널 전환",
+    "ru": "Показать/скрыть панель свойств"
+  },
+  "显示字段注释": {
+    "en": "Show Column Comments",
+    "ja": "カラムコメントを表示",
+    "ko": "컬럼 주석 표시",
+    "ru": "Показывать комментарии столбцов"
+  },
+  "放大界面": {
+    "en": "Zoom In",
+    "ja": "拡大",
+    "ko": "확대",
+    "ru": "Увеличить масштаб"
+  },
+  "缩小界面": {
+    "en": "Zoom Out",
+    "ja": "縮小",
+    "ko": "축소",
+    "ru": "Уменьшить масштаб"
+  },
+  "重置缩放": {
+    "en": "Reset Zoom",
+    "ja": "ズームをリセット",
+    "ko": "확대/축소 재설정",
+    "ru": "Сбросить масштаб"
+  },
+  "窗口": {
+    "en": "Window",
+    "ja": "ウィンドウ",
+    "ko": "창",
+    "ru": "Окно"
+  },
+  "最小化": {
+    "en": "Minimize",
+    "ja": "しまう",
+    "ko": "최소화",
+    "ru": "Свернуть"
+  },
+  "切换全屏": {
+    "en": "Toggle Full Screen",
+    "ja": "フルスクリーン切り替え",
+    "ko": "전체 화면 전환",
+    "ru": "Полноэкранный режим"
+  },
+  "前置全部窗口": {
+    "en": "Bring All to Front",
+    "ja": "すべてを手前に移動",
+    "ko": "모두 앞으로 가져오기",
+    "ru": "Все окна на передний план"
+  },
+  "帮助": {
+    "en": "Help",
+    "ja": "ヘルプ",
+    "ko": "도움말",
+    "ru": "Справка"
+  },
+  "打开数据目录": {
+    "en": "Open Data Folder",
+    "ja": "データフォルダーを開く",
+    "ko": "데이터 폴더 열기",
+    "ru": "Открыть папку данных"
+  },
+  "GitHub 仓库": {
+    "en": "GitHub Repository",
+    "ja": "GitHub リポジトリ",
+    "ko": "GitHub 저장소",
+    "ru": "Репозиторий GitHub"
+  },
+  "反馈问题": {
+    "en": "Report an Issue",
+    "ja": "問題を報告",
+    "ko": "문제 신고",
+    "ru": "Сообщить о проблеме"
+  },
+  "CNB 国内镜像": {
+    "en": "CNB Mirror (China)",
+    "ja": "CNB ミラー（中国）",
+    "ko": "CNB 미러 (중국)",
+    "ru": "Зеркало CNB (Китай)"
+  },
+  "官方源 (R2 / GitHub)": {
+    "en": "Official (R2 / GitHub)",
+    "ja": "公式ソース (R2 / GitHub)",
+    "ko": "공식 소스 (R2 / GitHub)",
+    "ru": "Официальный (R2 / GitHub)"
+  },
+  "直连（禁用代理）": {
+    "en": "Direct (No Proxy)",
+    "ja": "直接接続（プロキシ無効）",
+    "ko": "직접 연결 (프록시 사용 안 함)",
+    "ru": "Напрямую (без прокси)"
+  },
+  "自定义代理": {
+    "en": "Custom Proxy",
+    "ja": "カスタムプロキシ",
+    "ko": "사용자 지정 프록시",
+    "ru": "Свой прокси"
+  },
+  "跟随系统代理": {
+    "en": "System Proxy",
+    "ja": "システムプロキシに従う",
+    "ko": "시스템 프록시 사용",
+    "ru": "Системный прокси"
+  },
+  "测试版 (Beta)": {
+    "en": "Beta Channel",
+    "ja": "ベータ版 (Beta)",
+    "ko": "베타 (Beta)",
+    "ru": "Бета-канал (Beta)"
+  },
+  "正式版 (Stable)": {
+    "en": "Stable Channel",
+    "ja": "安定版 (Stable)",
+    "ko": "안정 버전 (Stable)",
+    "ru": "Стабильный канал (Stable)"
+  },
+  "紧凑": {
+    "en": "Compact",
+    "ja": "コンパクト",
+    "ko": "좁게",
+    "ru": "Компактная"
+  },
+  "宽松": {
+    "en": "Comfortable",
+    "ja": "ゆったり",
+    "ko": "여유롭게",
+    "ru": "Свободная"
+  },
+  "标准": {
+    "en": "Standard",
+    "ja": "標準",
+    "ko": "표준",
+    "ru": "Обычная"
+  },
+  "执行全部 SQL": {
+    "en": "Run All SQL",
+    "ja": "すべての SQL を実行",
+    "ko": "전체 SQL 실행",
+    "ru": "Выполнить весь SQL"
+  },
+  "执行当前语句": {
+    "en": "Run Current Statement",
+    "ja": "現在のステートメントを実行",
+    "ko": "현재 문장 실행",
+    "ru": "Текущую инструкцию"
+  },
+  "分号 (;)": {
+    "en": "Semicolon (;)",
+    "ja": "セミコロン (;)",
+    "ko": "세미콜론 (;)",
+    "ru": "Точка с запятой (;)"
+  },
+  "制表符 (Tab)": {
+    "en": "Tab (\\t)",
+    "ja": "タブ (Tab)",
+    "ko": "탭 (Tab)",
+    "ru": "Табуляция (Tab)"
+  },
+  "逗号 (,)": {
+    "en": "Comma (,)",
+    "ja": "カンマ (,)",
+    "ko": "쉼표 (,)",
+    "ru": "Запятая (,)"
+  },
+  "语言、下载镜像、代理与基础行为。": {
+    "en": "Language, download mirror, proxy, and core workspace behavior.",
+    "ja": "言語、ダウンロードミラー、プロキシおよび基本動作。",
+    "ko": "언어, 다운로드 미러, 프록시 및 기본 동작 설정.",
+    "ru": "Язык, зеркало загрузок, прокси и базовое поведение."
+  },
+  "语言与快捷键": {
+    "en": "Language & Shortcuts",
+    "ja": "言語とショートカット",
+    "ko": "언어 및 단축키",
+    "ru": "Язык и сочетания клавиш"
+  },
+  "快捷键与键位映射": {
+    "en": "Keyboard Shortcuts & Keymap",
+    "ja": "キーボードショートカットとキーマップ",
+    "ko": "키보드 단축키 및 키맵",
+    "ru": "Сочетания клавиш"
+  },
+  "查看或自定义工作区、编辑器与菜单快捷键。": {
+    "en": "View or customize shortcuts for the workspace, editor, and menus.",
+    "ja": "ワークスペース・エディター・メニューのショートカットを表示または変更します。",
+    "ko": "작업 영역, 편집기 및 메뉴 단축키를 보거나 사용자 지정합니다.",
+    "ru": "Просмотр и настройка клавиш для рабочего пространства, редактора и меню."
+  },
+  "打开键位映射": {
+    "en": "Open Keymap",
+    "ja": "キーマップを開く",
+    "ko": "키맵 열기",
+    "ru": "Открыть 키맵"
+  },
+  "显示与窗口": {
+    "en": "Display & Window",
+    "ja": "表示とウィンドウ",
+    "ko": "디스플레이 및 창",
+    "ru": "Отображение и окно"
+  },
+  "关闭未保存修改标签页前确认": {
+    "en": "Confirm before closing dirty tab",
+    "ja": "未保存の変更があるタブを閉じる前に確認",
+    "ko": "저장되지 않은 변경이 있는 탭을 닫기 전에 확인",
+    "ru": "Подтверждать закрытие вкладки с изменениями"
+  },
+  "当表格或查询有未提交的行内修改时弹出确认框。": {
+    "en": "Show a confirmation dialog if a table or query has uncommitted inline edits.",
+    "ja": "テーブルやクエリに未コミットの編集がある場合に確認ダイアログを表示します。",
+    "ko": "테이블이나 쿼리에 커밋되지 않은 인라인 편집이 있을 때 확인 대화상자를 표시합니다.",
+    "ru": "Запрашивать подтверждение при наличии неприменённых изменений в таблице или запросе."
+  },
+  "网络与下载": {
+    "en": "Network & Downloads",
+    "ja": "ネットワークとダウンロード",
+    "ko": "네트워크 및 다운로드",
+    "ru": "Сеть и загрузки"
+  },
+  "下载镜像源": {
+    "en": "Download Mirror",
+    "ja": "ダウンロードミラー",
+    "ko": "다운로드 미러",
+    "ru": "Зеркало загрузок"
+  },
+  "用于驱动商店下载、插件拉取与版本更新检查。": {
+    "en": "Used by driver store downloads, plugin fetches, and update checks.",
+    "ja": "ドライバーストアの取得、プラグインのダウンロード、更新確認に使用されます。",
+    "ko": "드라이버 스토어, 플러그인 다운로드 및 업데이트 확인에 사용됩니다.",
+    "ru": "Используется для загрузки драйверов, плагинов и проверки обновлений."
+  },
+  "代理模式": {
+    "en": "Proxy Mode",
+    "ja": "プロキシモード",
+    "ko": "프록시 모드",
+    "ru": "Режим прокси"
+  },
+  "作用于驱动、插件与更新请求；数据库连接保持直连。": {
+    "en": "Applies to driver, plugin, and update HTTP requests; database connections remain direct.",
+    "ja": "ドライバー・プラグイン・更新リクエストに適用されます（DB 接続は直接接続を維持）。",
+    "ko": "드라이버, 플러그인 및 업데이트 요청에 적용되며 데이터베이스 연결은 직접 연결을 유지합니다.",
+    "ru": "Применяется к загрузкам драйверов, плагинов и обновлений; подключения к БД остаются прямыми."
+  },
+  "自定义代理地址": {
+    "en": "Custom Proxy URL",
+    "ja": "カスタムプロキシ URL",
+    "ko": "사용자 지정 프록시 URL",
+    "ru": "Адрес прокси"
+  },
+  "代理模式选“自定义代理”时生效，例如 http://127.0.0.1:7890。": {
+    "en": "Used when Proxy Mode is set to Custom Proxy, e.g. http://127.0.0.1:7890.",
+    "ja": "「カスタムプロキシ」選択時に使用されます（例：http://127.0.0.1:7890）。",
+    "ko": "프록시 모드가 사용자 지정 프록시일 때 사용됩니다(예: http://127.0.0.1:7890).",
+    "ru": "Используется при выборе режима «Свой прокси», например http://127.0.0.1:7890."
+  },
+  "更新与目录": {
+    "en": "Updates & Directories",
+    "ja": "アップデートとフォルダー",
+    "ko": "업데이트 및 폴더",
+    "ru": "Обновления и папки"
+  },
+  "启动时自动检查更新": {
+    "en": "Check for updates on startup",
+    "ja": "起動時に自動でアップデートを確認",
+    "ko": "시작 시 자동으로 업데이트 확인",
+    "ru": "Проверять обновления при запуске"
+  },
+  "在后台静默检查新版本并在有更新时通知。": {
+    "en": "Check for new releases in the background at launch and notify when available.",
+    "ja": "バックグラウンドで最新リリースを確認し、更新があれば通知します。",
+    "ko": "백그라운드에서 새 릴리스를 확인하고 업데이트가 있으면 알립니다.",
+    "ru": "Проверять новые релизы в фоне и уведомлять о доступных обновлениях."
+  },
+  "更新通道": {
+    "en": "Update Channel",
+    "ja": "更新チャンネル",
+    "ko": "업데이트 채널",
+    "ru": "Канал обновлений"
+  },
+  "选择接收正式发布版或包含预览特性的测试版。": {
+    "en": "Choose between stable releases or beta builds with preview features.",
+    "ja": "安定版リリースまたはプレビュー機能を含むベータ版を選択します。",
+    "ko": "안정 버전 또는 미리보기 기능이 포함된 베타 빌드 중에서 선택합니다.",
+    "ru": "Выберите стабильные выпуски или бета-сборки с новыми функциями."
+  },
+  "应用数据目录": {
+    "en": "Application Data Directory",
+    "ja": "アプリデータディレクトリ",
+    "ko": "앱 데이터 디렉터리",
+    "ru": "Папка данных приложения"
+  },
+  "打开保存连接配置、历史记录与插件的目录。": {
+    "en": "Open the folder storing connections, query history, and plugins.",
+    "ja": "接続設定・クエリ履歴・プラグインが保存されているフォルダーを開きます。",
+    "ko": "연결 설정, 쿼리 기록 및 플러그인이 저장된 폴더를 엽니다.",
+    "ru": "Открыть папку с подключениями, историей запросов и плагинами."
+  },
+  "主题、字体与数据表视觉样式，改动立即生效。": {
+    "en": "Themes, fonts, and table grid styling; changes take effect immediately.",
+    "ja": "テーマ、フォント、データグリッドの見た目。変更は即時に反映されます。",
+    "ko": "테마, 글꼴 및 데이터 그리드 스타일. 변경 사항이 즉시 적용됩니다.",
+    "ru": "Темы, шрифты и оформление таблиц — изменения применяются сразу."
+  },
+  "数据表外观": {
+    "en": "Table Appearance",
+    "ja": "テーブルの外観",
+    "ko": "테이블 모양",
+    "ru": "Вид таблиц"
+  },
+  "数据表行密度": {
+    "en": "Row Density",
+    "ja": "行の密度",
+    "ko": "행 밀도",
+    "ru": "Плотность строк"
+  },
+  "调整表格数据行的紧凑程度与垂直留白。": {
+    "en": "Adjust vertical padding and compactness of data grid rows.",
+    "ja": "テーブル行の高さと余白を調整します。",
+    "ko": "테이블 데이터 행의 높이와 여백을 조정합니다.",
+    "ru": "Настройка компактности и отступов строк таблицы."
+  },
+  "隔行斑马纹": {
+    "en": "Zebra Striping",
+    "ja": "ゼブラストライプ",
+    "ko": "줄무늬 행",
+    "ru": "Чередование строк"
+  },
+  "在数据表中启用奇偶行交替背景色。": {
+    "en": "Alternate background shading between odd and even table rows.",
+    "ja": "偶数行と奇数行の背景色を交互に変えます。",
+    "ko": "홀수 행과 짝수 행의 배경색을 번갈아 표시합니다.",
+    "ru": "Чередовать фоновый оттенок чётных и нечётных строк."
+  },
+  "NULL 值显示文本": {
+    "en": "NULL Placeholder Text",
+    "ja": "NULL 表示テキスト",
+    "ko": "NULL 표시 텍스트",
+    "ru": "Текст для NULL"
+  },
+  "表格中 NULL 单元格的占位显示文案（默认 NULL）。": {
+    "en": "Placeholder text shown for NULL cells in the grid (default: NULL).",
+    "ja": "グリッド内の NULL セルに表示する文字列（既定値: NULL）。",
+    "ko": "그리드의 NULL 셀에 표시할 텍스트(기본값: NULL).",
+    "ru": "Текст, отображаемый для ячеек NULL в таблице (по умолчанию NULL)."
+  },
+  "数据表与编辑器": {
+    "en": "Tables & Editor",
+    "ja": "テーブルとエディター",
+    "ko": "테이블 및 편집기",
+    "ru": "Таблицы и редактор"
+  },
+  "分页大小、SQL 编辑器习惯、安全护栏与导出默认配置。": {
+    "en": "Pagination size, SQL editor preferences, safety guards, and export defaults.",
+    "ja": "ページサイズ、SQL エディター設定、安全ガードおよびエクスポート既定値。",
+    "ko": "페이지 크기, SQL 편집기 환경, 안전 가드 및 내보내기 기본값.",
+    "ru": "Размер страницы, параметры SQL-редактора, защита и настройки экспорта."
+  },
+  "数据表浏览": {
+    "en": "Table Browsing",
+    "ja": "テーブル閲覧",
+    "ko": "테이블 탐색",
+    "ru": "Просмотр таблиц"
+  },
+  "默认每页行数": {
+    "en": "Default Page Size",
+    "ja": "既定のページ行数",
+    "ko": "기본 페이지 행 수",
+    "ru": "Строк на странице по умолчанию"
+  },
+  "打开数据表时默认每页加载的数据条数。": {
+    "en": "Default number of rows loaded per page when opening a table.",
+    "ja": "テーブルを開くときに 1 ページあたり読み込む行数。",
+    "ko": "테이블을 열 때 페이지당 기본적으로 불러오는 행 수입니다.",
+    "ru": "Количество строк на странице при открытии таблицы."
+  },
+  "在数据表列头中展示字段的数据类型。": {
+    "en": "Show each column's data type beneath its name in the table header.",
+    "ja": "テーブルヘッダーのカラム名の下にデータ型を表示します。",
+    "ko": "테이블 헤더의 열 이름 아래에 데이터 형식을 표시합니다.",
+    "ru": "Показывать тип данных каждого столбца в заголовке таблицы."
+  },
+  "在数据表列头下方以第二行展示字段注释。": {
+    "en": "Show column comments as a second line inside table headers.",
+    "ja": "テーブルヘッダーの 2 行目にカラムコメントを表示します。",
+    "ko": "테이블 헤더의 두 번째 줄에 컬럼 주석을 표시합니다.",
+    "ru": "Показывать комментарии столбцов второй строкой в заголовке."
+  },
+  "默认显示空数据库": {
+    "en": "Show Empty Databases by Default",
+    "ja": "空のデータベースを既定で表示",
+    "ko": "빈 데이터베이스 기본 표시",
+    "ru": "Показывать пустые базы данных"
+  },
+  "侧边栏默认显示不包含数据表的数据库或 Schema。": {
+    "en": "Show databases or schemas without tables in the sidebar by default.",
+    "ja": "テーブルを含まないデータベースやスキーマもサイドバーに表示します。",
+    "ko": "사이드바에 테이블이 없는 데이터베이스나 스키마도 기본적으로 표시합니다.",
+    "ru": "По умолчанию показывать базы и схемы без таблиц в боковой панели."
+  },
+  "SQL 编辑器": {
+    "en": "SQL Editor",
+    "ja": "SQL エディター",
+    "ko": "SQL 편집기",
+    "ru": "SQL-редактор"
+  },
+  "Tab 缩进宽度": {
+    "en": "Tab Indent Size",
+    "ja": "タブ幅",
+    "ko": "탭 들여쓰기 크기",
+    "ru": "Ширина отступа Tab"
+  },
+  "新建查询编辑器使用的空格缩进宽度。": {
+    "en": "Number of spaces used for indentation in new SQL editors.",
+    "ja": "新しい SQL エディターで使用するインデントのスペース数。",
+    "ko": "새 SQL 편집기에서 들여쓰기에 사용할 공백 수입니다.",
+    "ru": "Количество пробелов для отступа в новых редакторах SQL."
+  },
+  "自动换行": {
+    "en": "Soft Wrap",
+    "ja": "自動折り返し",
+    "ko": "자동 줄바꿈",
+    "ru": "Перенос строк"
+  },
+  "新打开的 SQL 编辑器默认启用长行自动换行。": {
+    "en": "Wrap long SQL lines automatically in newly opened editors.",
+    "ja": "新しく開いた SQL エディターで長い行を自動的に折り返します。",
+    "ko": "새로 여는 SQL 편집기에서 긴 줄을 자동으로 줄바꿈합니다.",
+    "ru": "Включить перенос длинных строк в новых редакторах SQL."
+  },
+  "显示行号": {
+    "en": "Line Numbers",
+    "ja": "行番号を表示",
+    "ko": "줄 번호 표시",
+    "ru": "Номера строк"
+  },
+  "新打开的 SQL 编辑器左侧显示行号槽。": {
+    "en": "Display line numbers in the gutter of newly opened SQL editors.",
+    "ja": "新しい SQL エディターの左端に行番号を表示します。",
+    "ko": "새로 여는 SQL 편집기 왼쪽에 줄 번호를 표시합니다.",
+    "ru": "Показывать номера строк на полях новых редакторов SQL."
+  },
+  "SQL 自动补全": {
+    "en": "SQL Autocomplete",
+    "ja": "SQL 自動補完",
+    "ko": "SQL 자동 완성",
+    "ru": "Автодополнение SQL"
+  },
+  "输入关键字、表名与字段时弹出智能补全候选。": {
+    "en": "Suggest keywords, table names, and columns while typing SQL.",
+    "ja": "キーワード・テーブル名・カラム名の入力中に補完候補を表示します。",
+    "ko": "SQL을 입력할 때 키워드, 테이블 이름 및 열을 추천합니다.",
+    "ru": "Предлагать ключевые слова, таблицы и столбцы при вводе SQL."
+  },
+  "默认执行范围": {
+    "en": "Default Run Scope",
+    "ja": "既定の実行範囲",
+    "ko": "기본 실행 범위",
+    "ru": "Область выполнения"
+  },
+  "无选中内容时，“运行查询”默认执行光标所在语句或整段编辑器文本。": {
+    "en": "When nothing is selected, choose whether Run executes the current statement or the entire buffer.",
+    "ja": "選択範囲がない場合、カーソル位置の文またはエディター全体のどちらを実行するかを選びます。",
+    "ko": "선택한 영역이 없을 때 커서가 있는 문장만 실행할지 전체 편집기 내용을 실행할지 설정합니다.",
+    "ru": "Что выполнять при нажатии «Выполнить», если нет выделения: текущую инструкцию или весь текст."
+  },
+  "安全护栏": {
+    "en": "Safety Guards",
+    "ja": "安全ガード",
+    "ko": "안전 가드",
+    "ru": "Защита от ошибок"
+  },
+  "危险 SQL 二次确认": {
+    "en": "Confirm Dangerous SQL",
+    "ja": "危険な SQL の実行前確認",
+    "ko": "위험한 SQL 실행 전 확인",
+    "ru": "Подтверждение опасного SQL"
+  },
+  "执行 DROP、TRUNCATE 及无 WHERE 条件的 DELETE/UPDATE 前弹窗确认。": {
+    "en": "Ask for confirmation before running DROP, TRUNCATE, or DELETE/UPDATE without a WHERE clause.",
+    "ja": "DROP、TRUNCATE、および WHERE 条件のない DELETE/UPDATE を実行する前に確認ダイアログを表示します。",
+    "ko": "DROP, TRUNCATE 및 WHERE 조건 없는 DELETE/UPDATE 실행 전 확인 대화상자를 띄웁니다.",
+    "ru": "Запрашивать подтверждение перед DROP, TRUNCATE или DELETE/UPDATE без WHERE."
+  },
+  "保存修改前预览 SQL": {
+    "en": "Preview SQL Before Saving",
+    "ja": "保存前に SQL をプレビュー",
+    "ko": "저장 전 SQL 미리보기",
+    "ru": "Предпросмотр SQL перед сохранением"
+  },
+  "提交表格行内编辑、插入或删除前展示生成的 SQL 语句。": {
+    "en": "Show generated SQL statements for review before committing inline grid changes.",
+    "ja": "インライン編集の挿入・更新・削除を確定する前に生成された SQL を表示します。",
+    "ko": "인라인 그리드 변경 사항을 적용하기 전에 생성된 SQL 문을 미리 봅니다.",
+    "ru": "Показывать сгенерированные SQL-запросы перед сохранением изменений таблицы."
+  },
+  "导出默认项": {
+    "en": "Export Defaults",
+    "ja": "エクスポート既定値",
+    "ko": "내보내기 기본값",
+    "ru": "Настройки экспорта"
+  },
+  "全表导出行数上限": {
+    "en": "Max Export Rows",
+    "ja": "全表エクスポート行数上限",
+    "ko": "전체 내보내기 최대 행 수",
+    "ru": "Лимит строк при экспорте"
+  },
+  "导出“全部结果”时的最大行数上限（100–5,000,000）。": {
+    "en": "Upper row limit when exporting an entire table (100–5,000,000).",
+    "ja": "テーブル全体のエクスポート時の最大行数上限（100–5,000,000）。",
+    "ko": "전체 테이블을 내보낼 때 허용되는 최대 행 수입니다(100–5,000,000).",
+    "ru": "Максимум строк при полном экспорте таблицы (100–5 000 000)."
+  },
+  "CSV 分隔符": {
+    "en": "CSV Delimiter",
+    "ja": "CSV 区切り文字",
+    "ko": "CSV 구분 기호",
+    "ru": "Разделитель CSV"
+  },
+  "导出 CSV 文件时使用的字段分隔字符。": {
+    "en": "Field delimiter character used when writing CSV files.",
+    "ja": "CSV ファイルの出力時に使用するフィールド区切り文字。",
+    "ko": "CSV 파일을 내보낼 때 사용할 필드 구분 문자입니다.",
+    "ru": "Символ-разделитель полей при экспорте в CSV."
+  },
+  "CSV 包含 UTF-8 BOM": {
+    "en": "Include UTF-8 BOM in CSV",
+    "ja": "CSV に UTF-8 BOM を含める",
+    "ko": "CSV에 UTF-8 BOM 포함",
+    "ru": "Добавлять UTF-8 BOM в CSV"
+  },
+  "在文件开头写入 UTF-8 BOM，避免 Excel 打开中文乱码。": {
+    "en": "Prepend a UTF-8 BOM so Excel opens non-ASCII text cleanly.",
+    "ja": "Excel で文字化けしないようファイル先頭に UTF-8 BOM を書き込みます。",
+    "ko": "Excel에서 한글이 깨지지 않도록 파일 시작에 UTF-8 BOM을 기록합니다.",
+    "ru": "Записывать UTF-8 BOM в начало файла для корректного открытия в Excel."
+  },
+  "CSV 包含列标题": {
+    "en": "Include Column Headers in CSV",
+    "ja": "CSV にヘッダー行を含める",
+    "ko": "CSV에 열 머리글 포함",
+    "ru": "Включать заголовки столбцов в CSV"
+  },
+  "在 CSV 第一行写入列名表头。": {
+    "en": "Write column names on the first line of exported CSV files.",
+    "ja": "CSV の 1 行目にカラム名を出力します。",
+    "ko": "CSV 파일 첫 줄에 열 이름을 기록합니다.",
+    "ru": "Записывать имена столбцов в первой строке CSV."
+  },
+  "CSV 中 NULL 导出文本": {
+    "en": "CSV NULL Export Text",
+    "ja": "CSV の NULL 出力文字列",
+    "ko": "CSV NULL 내보내기 텍스트",
+    "ru": "Текст NULL при экспорте CSV"
+  },
+  "导出 CSV 时 NULL 单元格的输出文本（留空表示输出空字符串）。": {
+    "en": "Text written for NULL cells when exporting CSV (leave blank for empty string).",
+    "ja": "CSV エクスポート時の NULL セルの出力値（空欄で空文字列）。",
+    "ko": "CSV 내보내기 시 NULL 셀의 출력 텍스트입니다(비워 두면 빈 문자열).",
+    "ru": "Текст для значений NULL в CSV (оставьте пустым для пустой строки)."
+  },
+  "全局连接超时、保活心跳与配置迁移；单个连接可以覆盖这些值。": {
+    "en": "Global timeouts, keepalive heartbeats, and profile backup; per-connection settings override these.",
+    "ja": "グローバル接続タイムアウト、キープアライブ、設定移行。個別の接続で上書きできます。",
+    "ko": "전역 시간 초과, 연결 유지 하트비트 및 설정 백업; 개별 연결에서 재정의할 수 있습니다.",
+    "ru": "Глобальные таймауты, keepalive и резервное копирование; отдельные подключения могут их переопределять."
+  },
+  "超时与保活": {
+    "en": "Timeouts & Keepalive",
+    "ja": "タイムアウトとキープアライブ",
+    "ko": "시간 초과 및 연결 유지",
+    "ru": "Таймауты и Keepalive"
+  },
+  "SSH 隧道超时（秒）": {
+    "en": "SSH Tunnel Timeout (s)",
+    "ja": "SSH トンネルタイムアウト（秒）",
+    "ko": "SSH 터널 시간 초과(초)",
+    "ru": "Таймаут SSH-туннеля (с)"
+  },
+  "建立 SSH 跳板机隧道时的默认握手超时时间。": {
+    "en": "Default handshake timeout when opening an SSH jump-host tunnel.",
+    "ja": "SSH トンネル確立時の既定ハンドシェイクタイムアウト時間。",
+    "ko": "SSH 터널을 열 때의 기본 핸드셰이크 시간 초과입니다.",
+    "ru": "Таймаут по умолчанию при установке SSH-туннеля."
+  },
+  "启用空闲保活心跳": {
+    "en": "Enable Idle Keepalive",
+    "ja": "アイドル時キープアライブを有効化",
+    "ko": "유휴 연결 유지(Keepalive) 사용",
+    "ru": "Включить Keepalive"
+  },
+  "定期探测长连接以防止中间防火墙或服务端断开闲置会话。": {
+    "en": "Periodically probe idle connections so firewalls or servers do not drop them.",
+    "ja": "ファイアウォールやサーバーによるアイドル切断を防ぐため定期的に死活監視を行います。",
+    "ko": "방화벽이나 서버가 유휴 세션을 끊지 않도록 주기적으로 연결 상태를 확인합니다.",
+    "ru": "Периодически проверять неактивные соединения во избежание разрыва."
+  },
+  "保活心跳间隔（秒）": {
+    "en": "Keepalive Interval (s)",
+    "ja": "キープアライブ間隔（秒）",
+    "ko": "연결 유지 간격(초)",
+    "ru": "Интервал Keepalive (с)"
+  },
+  "空闲连接发送保活心跳的时间间隔（5–3600 秒）。": {
+    "en": "Interval between keepalive probes on idle connections (5–3600 s).",
+    "ja": "アイドル接続の死活監視間隔（5–3600 秒）。",
+    "ko": "유휴 연결에 연결 유지 신호를 보내는 간격입니다(5–3600초).",
+    "ru": "Интервал отправки keepalive-пакетов (5–3600 с)."
+  },
+  "非 SQL 连接跳过空库预探测": {
+    "en": "Skip Empty Probe on Non-SQL Engines",
+    "ja": "非 SQL 接続の空 DB 事前スキャンをスキップ",
+    "ko": "비 SQL 연결의 빈 DB 사전 검사 건너뛰기",
+    "ru": "Пропускать проверку пустых БД для не-SQL"
+  },
+  "激活 MQ、etcd、Nacos、Consul、MQTT 等连接时不预先扫描空库，加快展开速度。": {
+    "en": "Avoid pre-scanning namespaces/topics on connect for MQ, etcd, Nacos, Consul, and MQTT.",
+    "ja": "MQ・etcd・Nacos・Consul・MQTT 接続時の事前スキャンを省略して展開を高速化します。",
+    "ko": "MQ, etcd, Nacos, Consul, MQTT 연결 시 사전 검사를 생략해 빠르게 엽니다.",
+    "ru": "Не сканировать пустые пространства имён при открытии MQ, etcd, Nacos, Consul и MQTT."
+  },
+  "配置备份与迁移": {
+    "en": "Profile Backup & Migration",
+    "ja": "設定バックアップと移行",
+    "ko": "설정 백업 및 마이그레이션",
+    "ru": "Резервное копирование подключений"
+  },
+  "导出连接配置（脱敏）": {
+    "en": "Export Connection Profiles (Sanitized)",
+    "ja": "接続設定をエクスポート（機密情報除外）",
+    "ko": "연결 설정 내보내기(민감 정보 제외)",
+    "ru": "Экспорт подключений (без паролей)"
+  },
+  "导出全部连接结构与参数为 JSON，密码与令牌将自动留空。": {
+    "en": "Export all connections as JSON with passwords and tokens cleared.",
+    "ja": "全接続設定をパスワードやトークンを空にした JSON として書き出します。",
+    "ko": "비밀번호와 토큰을 비운 상태로 모든 연결 설정을 JSON으로 내보냅니다.",
+    "ru": "Экспортировать все подключения в JSON без паролей и токенов."
+  },
+  "从导出的 JSON 文件批量恢复连接配置，同 ID 配置将被更新。": {
+    "en": "Restore connection profiles from an exported JSON backup; matching IDs are updated.",
+    "ja": "エクスポートした JSON ファイルから接続設定を復元します（同一 ID は上書き）。",
+    "ko": "내보낸 JSON 파일에서 연결 설정을 일괄 복원합니다(동일 ID는 업데이트됨).",
+    "ru": "Восстановить подключения из файла JSON; совпадающие ID будут обновлены."
+  },
+  "版本信息、更新检查、更新日志与相关目录。": {
+    "en": "Version information, update checks, changelog, and data folders.",
+    "ja": "バージョン情報、更新確認、変更履歴および関連フォルダー。",
+    "ko": "버전 정보, 업데이트 확인, 변경 로그 및 관련 폴더.",
+    "ru": "Сведения о версии, обновления, журнал изменений и папки."
+  },
+  "版本与更新": {
+    "en": "Version & Updates",
+    "ja": "バージョンと更新",
+    "ko": "버전 및 업데이트",
+    "ru": "Версия и обновления"
+  },
+  "查看各版本的历史变更与发布说明。": {
+    "en": "Browse release notes and change history across versions.",
+    "ja": "各バージョンの変更履歴とリリースノートを表示します。",
+    "ko": "각 버전의 변경 내역과 릴리스 노트를 봅니다.",
+    "ru": "Просмотреть историю изменений и примечания к релизам."
+  },
+  "查看": {
+    "en": "View",
+    "ja": "表示",
+    "ko": "보기",
+    "ru": "Открыть"
+  },
+  "目录与链接": {
+    "en": "Folders & Links",
+    "ja": "フォルダーとリンク",
+    "ko": "폴더 및 링크",
+    "ru": "Папки и ссылки"
+  },
+  "保存连接配置、历史记录与插件的本地目录。": {
+    "en": "Local directory storing connection profiles, query history, and plugins.",
+    "ja": "接続設定・履歴・プラグインが保存されるローカルフォルダー。",
+    "ko": "연결 설정, 기록 및 플러그인이 저장되는 로컬 디렉터리입니다.",
+    "ru": "Локальная папка подключений, истории и плагинов."
+  },
+  "在 GitHub Issues 提交缺陷报告或功能建议。": {
+    "en": "Submit bug reports or feature requests on GitHub Issues.",
+    "ja": "GitHub Issues でバグ報告や機能要望を送信します。",
+    "ko": "GitHub Issues에서 버그 신고 또는 기능 제안을 제출합니다.",
+    "ru": "Сообщить об ошибке или предложить идею в GitHub Issues."
+  },
+  "检查并获取最新的 Omdb 桌面端版本。": {
+    "en": "Check for and download the latest Omdb desktop release.",
+    "ja": "最新の Omdb デスクトップ版を確認してダウンロードします。",
+    "ko": "최신 Omdb 데스크톱 버전을 확인하고 다운로드합니다.",
+    "ru": "Проверить и скачать последнюю версию Omdb."
+  },
+  "开启后连接与测试都不发探活请求，直接视为可连。用于账号对根路径和任何检查路径都无权限、或集群间权限不统一的情况。": {
+    "en": "Skip probe requests when connecting or testing; useful when accounts lack root path permissions.",
+    "ja": "接続やテスト時に疎通確認リクエストを送らず接続可能とみなします。",
+    "ko": "연결 및 테스트 시 상태 확인 요청을 보내지 않고 연결 가능으로 간주합니다.",
+    "ru": "Пропускать пробные запросы при подключении и проверке."
+  },
+  "为当前连接在侧边栏和 Schema 选择器中显示内置/元数据 Schema。": {
+    "en": "Show built-in and system metadata schemas in the sidebar and schema selector for this connection.",
+    "ja": "この接続のサイドバーとスキーマ選択にシステムスキーマを表示します。",
+    "ko": "이 연결의 사이드바 및 스키마 선택기에서 시스템 스키마를 표시합니다.",
+    "ru": "Показывать системные схемы в боковой панели и списке схем для этого подключения."
+  },
+  "这些参数均有安全默认值，通常只有自定义部署、指标采集或 r-nacos 扩展能力需要调整。": {
+    "en": "Defaults are safe for standard setups; adjust only for custom deployments or extended metrics.",
+    "ja": "通常は安全な既定値のまま使えます。カスタム構成時のみ調整してください。",
+    "ko": "기본값으로 안전하게 동작하며, 사용자 지정 배포 환경에서만 조정하면 됩니다.",
+    "ru": "Параметры по умолчанию безопасны; меняйте их только для нестандартных развёртываний."
+  },
+  "留空时使用当前连接模式的默认值；明确使用服务根路径请填写 /，反向代理场景可填写 /nacos 等前缀。": {
+    "en": "Leave blank to use the default path for the mode; enter / or a reverse-proxy prefix like /nacos.",
+    "ja": "空欄で既定パスを使用します。ルートは /、リバースプロキシでは /nacos などを指定します。",
+    "ko": "비워 두면 기본 경로를 사용합니다. 루트는 /, 리버스 프록시는 /nacos 등을 입력하세요.",
+    "ru": "Оставьте пустым для пути по умолчанию; укажите / или префикс прокси, например /nacos."
+  },
+  "自动使用服务地址查询指标；若指标端点不同，请选择“自定义地址”。": {
+    "en": "Use the service address automatically for metrics; pick Custom URL if the endpoint differs.",
+    "ja": "サービスアドレスから指標を取得します。別の場合は「カスタム URL」を選択してください。",
+    "ko": "서비스 주소로 메트릭을 조회합니다. 엔드포인트가 다르면 사용자 지정 주소를 선택하세요.",
+    "ru": "Автоматически использовать адрес сервиса для метрик или выберите свой URL."
+  },
+  "控制台地址和凭据用于用户管理、配置详情和禁用实例管理；配置历史由下方开关单独控制。": {
+    "en": "Console endpoint and credentials are used for user management and instance control; config history is toggled below.",
+    "ja": "コンソール URL と認証情報はユーザーやインスタンス管理に使用します。設定履歴は下で制御します。",
+    "ko": "콘솔 주소와 자격 증명은 사용자 및 인스턴스 관리에 사용됩니다. 설정 기록은 아래에서 제어합니다.",
+    "ru": "Адрес и учётные данные консоли используются для управления пользователями и экземплярами."
+  },
+  "通常为 http://主机:10848。r-nacos 用户管理及其他控制台功能需要此地址。": {
+    "en": "Usually http://host:10848. Required for r-nacos user management and console features.",
+    "ja": "通常は http://ホスト:10848 です。r-nacos のコンソール機能に必要です。",
+    "ko": "보통 http://호스트:10848 형식이며 r-nacos 사용자 관리에 필요합니다.",
+    "ru": "Обычно http://host:10848. Требуется для консоли r-nacos."
+  },
+  "仅在使用自签名 HTTPS 证书且确认目标可信时开启。": {
+    "en": "Enable only when connecting to a trusted server with a self-signed HTTPS certificate.",
+    "ja": "信頼できる自己署名 HTTPS 証明書に接続する場合のみ有効にしてください。",
+    "ko": "신뢰할 수 있는 자체 서명 HTTPS 인증서 서버에만 사용하세요.",
+    "ru": "Включайте только для доверенных серверов с самоподписанным сертификатом HTTPS."
+  },
+  "有 {count} 个绑定使用相同的按键。": {
+    "en": "{count} bindings share this key chord.",
+    "ja": "{count} 件のバインドが同じキーを使っています。",
+    "ko": "{count}개의 단축키가 동일한 키 조합을 사용합니다.",
+    "ru": "Сочетаний с этой комбинацией: {count}."
+  },
+  "共 {total} 个绑定，其中 {user} 个来自用户。": {
+    "en": "{total} bindings total ({user} customized).",
+    "ja": "合計 {total} 件のバインド（うちユーザー設定 {user} 件）。",
+    "ko": "총 {total}개 바인딩(사용자 지정 {user}개).",
+    "ru": "Всего сочетаний: {total} (пользовательских: {user})."
+  },
+  "选择数据库并指定表范围，按每个数据库配置权限；授权为追加式，不会回收该用户已有的权限。": {
+    "en": "Select databases and table scopes to configure grants per database; grants are additive and do not revoke existing privileges.",
+    "ja": "データベースとテーブル範囲を選択して権限を設定します（追加のみで既存権限は削除されません）。",
+    "ko": "데이터베이스와 테이블 범위를 선택해 권한을 추가합니다(기존 권한은 회수되지 않음).",
+    "ru": "Выберите базы и таблицы для выдачи прав; права только добавляются."
+  },
+  "填写用户名、主机和密码创建新用户；执行前会先预览 SQL，密码和权限可以之后再改。": {
+    "en": "Enter username, host, and password to create a user; SQL is previewed before execution.",
+    "ja": "ユーザー名・ホスト・パスワードを入力して作成します（実行前に SQL をプレビューします）。",
+    "ko": "사용자 이름, 호스트, 비밀번호를 입력해 새 사용자를 만듭니다(실행 전 SQL 미리보기).",
+    "ru": "Введите имя, хост и пароль для создания пользователя (SQL будет показан заранее)."
+  },
+  "修改所选用户的名称与主机；密码和权限请使用各自的操作，执行前会先预览 SQL。": {
+    "en": "Edit the selected user's name and host; password and privileges have separate actions with SQL preview.",
+    "ja": "選択したユーザーの名前とホストを変更します（実行前に SQL をプレビューします）。",
+    "ko": "선택한 사용자의 이름과 호스트를 수정합니다(비밀번호·권한은 별도 작업, 실행 전 SQL 미리보기).",
+    "ru": "Изменение имени и хоста пользователя с предпросмотром SQL."
   }
 }

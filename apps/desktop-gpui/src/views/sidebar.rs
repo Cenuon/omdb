@@ -504,10 +504,44 @@ impl Omdb {
         if searching && !conn_match && children.is_empty() {
             return;
         }
-        rows.push(
-            self.connection_row(connection, depth, cx)
-                .into_any_element(),
-        );
+        let conn_row = self.connection_row(connection, depth, cx);
+        let row_el = if searching {
+            conn_row.into_any_element()
+        } else {
+            let drag_payload = DragConnection {
+                id: connection.id.clone(),
+                label: connection.name.clone(),
+            };
+            let hover_target_id = connection.id.clone();
+            let drop_target_id = connection.id.clone();
+            let drop_tint = crate::theme::tree_selection();
+            let accent_border = colors.primary;
+            div()
+                .id(SharedString::from(format!("drag-conn-{}", connection.id)))
+                .w_full()
+                .on_drag(drag_payload, |drag, _, _, cx| {
+                    cx.new(|_| SidebarDragPreview {
+                        label: drag.label.clone(),
+                        is_folder: false,
+                    })
+                })
+                .drag_over::<DragConnection>(move |style, drag, _, _| {
+                    if drag.id == hover_target_id {
+                        style
+                    } else {
+                        style
+                            .bg(drop_tint)
+                            .border_t_2()
+                            .border_color(accent_border)
+                    }
+                })
+                .on_drop(cx.listener(move |this, drag: &DragConnection, _, cx| {
+                    this.drop_connection_on_connection(&drag.id, &drop_target_id, cx);
+                }))
+                .child(conn_row)
+                .into_any_element()
+        };
+        rows.push(row_el);
         entries.push(TreeEntry::Connection(connection.id.clone()));
         if self.open_connections.contains(&connection.id) || searching {
             rows.extend(children);
@@ -543,13 +577,56 @@ impl Omdb {
         }
 
         let mut placed = HashSet::new();
+        let colors = cx.theme().colors;
+        let drop_tint = crate::theme::tree_selection();
+        let accent_border = colors.primary;
         // A folder is a row of its own now: it can be collapsed, and its
         // connections are one tree step in. Even a collapsed folder still
         // claims its connections so they do not fall through to the ungrouped
         // list at the bottom.
         for folder in &self.folders {
             let open = self.open_folders.contains(&folder.id);
-            rows.push(self.folder_row(folder, cx).into_any_element());
+            let folder_payload = DragFolder {
+                id: folder.id.clone(),
+                name: folder.name.clone(),
+            };
+            let hover_folder_id = folder.id.clone();
+            let drop_folder_id_for_folder = folder.id.clone();
+            let drop_folder_id_for_conn = folder.id.clone();
+            let folder_row = div()
+                .id(SharedString::from(format!("drag-folder-{}", folder.id)))
+                .w_full()
+                .on_drag(folder_payload, |drag, _, _, cx| {
+                    cx.new(|_| SidebarDragPreview {
+                        label: drag.name.clone(),
+                        is_folder: true,
+                    })
+                })
+                .drag_over::<DragFolder>(move |style, drag, _, _| {
+                    if drag.id == hover_folder_id {
+                        style
+                    } else {
+                        style
+                            .bg(drop_tint)
+                            .border_t_2()
+                            .border_color(accent_border)
+                    }
+                })
+                .drag_over::<DragConnection>(move |style, _, _, _| {
+                    style
+                        .bg(drop_tint)
+                        .border_1()
+                        .border_color(accent_border)
+                })
+                .on_drop(cx.listener(move |this, drag: &DragFolder, _, cx| {
+                    this.reorder_folder(&drag.id, &drop_folder_id_for_folder, cx);
+                }))
+                .on_drop(cx.listener(move |this, drag: &DragConnection, _, cx| {
+                    this.drop_connection_on_folder(&drag.id, &drop_folder_id_for_conn, cx);
+                }))
+                .child(self.folder_row(folder, cx))
+                .into_any_element();
+            rows.push(folder_row);
             entries.push(TreeEntry::Folder(folder.id.clone()));
             for connection_id in &folder.connections {
                 if !placed.insert(connection_id.clone()) {
@@ -574,10 +651,11 @@ impl Omdb {
                 }
             }
         }
-        for connection in &self.connections {
-            if placed.contains(&connection.id) {
-                continue;
-            }
+        for connection in crate::connections::ordered_ungrouped_connections(
+            &self.connections,
+            &placed,
+            &self.connection_order,
+        ) {
             self.append_connection_rows(
                 connection,
                 0.0,
@@ -687,11 +765,22 @@ impl Omdb {
                 // Leave one row of breathing room under the last item. Without
                 // it the final row can stop half-clipped at the viewport edge
                 // when the scroll metrics settle a frame before the new rows.
+                let ungrouped_drop_accent = colors.primary;
                 tree_rows.push(
                     div()
+                        .id("sidebar-ungrouped-drop-zone")
                         .h(px(96.))
                         .w_full()
                         .flex_none()
+                        .drag_over::<DragConnection>(move |style, _, _, _| {
+                            style
+                                .bg(crate::theme::tree_selection())
+                                .border_t_2()
+                                .border_color(ungrouped_drop_accent)
+                        })
+                        .on_drop(cx.listener(|this, drag: &DragConnection, _, cx| {
+                            this.drop_connection_to_root(&drag.id, cx);
+                        }))
                         .into_any_element(),
                 );
                 if self.tree_row_count.get() != tree_rows.len() {
@@ -831,4 +920,37 @@ fn sidebar_context_menu(
     menu.item(
         PopupMenuItem::new(tr("刷新")).action(Box::new(RefreshConnections)),
     )
+}
+
+struct SidebarDragPreview {
+    label: String,
+    is_folder: bool,
+}
+
+impl Render for SidebarDragPreview {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = cx.theme().colors;
+        h_flex()
+            .px_2p5()
+            .py_1()
+            .gap_1p5()
+            .items_center()
+            .rounded(px(4.))
+            .border_1()
+            .border_color(colors.primary)
+            .bg(colors.sidebar)
+            .text_sm()
+            .text_color(colors.foreground)
+            .shadow_md()
+            .child(
+                Icon::new(if self.is_folder {
+                    AssetIcon::Folder
+                } else {
+                    AssetIcon::Database
+                })
+                .with_size(px(14.))
+                .text_color(colors.primary),
+            )
+            .child(self.label.clone())
+    }
 }

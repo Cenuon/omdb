@@ -53,7 +53,7 @@ pub struct GithubReleaseMetadata {
     pub body: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct UpdateInfo {
     pub current_version: String,
     pub latest_version: String,

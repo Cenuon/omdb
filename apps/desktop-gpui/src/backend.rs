@@ -200,8 +200,9 @@ pub(crate) struct DriverStoreSnapshot {
 pub(crate) fn driver_store_snapshot() -> Result<DriverStoreSnapshot, String> {
     let state = state()?;
     let backend = local()?;
+    let source = crate::configured_download_source();
     Ok(backend.block_on(async move {
-        let registry = omdb_core::agent_service::fetch_registry().await.ok();
+        let registry = omdb_core::agent_service::fetch_registry_from(source).await.ok();
         let agents = omdb_core::agent_service::build_agent_list(&state.agent_manager, registry.as_ref());
         let root = state.plugins.root_dir().to_path_buf();
         let (jdbc, error) = match omdb_core::jdbc::list_jdbc_drivers(&root) {
@@ -221,11 +222,88 @@ pub(crate) fn driver_store_snapshot() -> Result<DriverStoreSnapshot, String> {
 pub(crate) fn install_agent_driver(db_type: String) -> Result<(), String> {
     let state = state()?;
     let backend = local()?;
-    backend.block_on(omdb_core::agent_service::install_agent_driver(
+    let source = crate::configured_download_source();
+    backend.block_on(omdb_core::agent_service::install_agent_driver_from(
         &state.agent_manager,
         &db_type,
+        source,
         |_| {},
     ))
+}
+
+pub(crate) fn check_for_updates(
+    locale: &str,
+    source: omdb_core::DownloadSource,
+    channel: omdb_core::update::UpdateChannel,
+) -> Result<omdb_core::update::UpdateInfo, String> {
+    let backend = local()?;
+    let locale = locale.to_string();
+    backend.block_on(async move {
+        let release =
+            omdb_core::update::fetch_latest_release_for_channel(&locale, source, channel).await?;
+        Ok(omdb_core::update::build_update_info(
+            release,
+            env!("CARGO_PKG_VERSION"),
+        ))
+    })
+}
+
+pub(crate) fn fetch_changelog_summary(
+    locale: &str,
+) -> Result<omdb_core::changelog::ChangelogData, String> {
+    let backend = local()?;
+    let locale = locale.to_string();
+    backend.block_on(async move { omdb_core::changelog::fetch_changelog(&locale).await })
+}
+
+pub(crate) fn export_connections_backup_json() -> Result<String, String> {
+    let state = state()?;
+    let backend = local()?;
+    let configs = backend.block_on(state.storage.load_connections())?;
+    let mut values: Vec<serde_json::Value> = Vec::with_capacity(configs.len());
+    for mut config in configs {
+        config.password.clear();
+        let mut val = serde_json::to_value(&config).map_err(|error| error.to_string())?;
+        if let Some(layers) = val
+            .get_mut("transport_layers")
+            .and_then(serde_json::Value::as_array_mut)
+        {
+            for layer in layers {
+                if let Some(obj) = layer.as_object_mut() {
+                    for secret_key in ["password", "passphrase", "ssh_password", "token", "secret"]
+                    {
+                        if obj.contains_key(secret_key) {
+                            obj.insert(secret_key.to_string(), json!(""));
+                        }
+                    }
+                }
+            }
+        }
+        values.push(val);
+    }
+    serde_json::to_string_pretty(&values).map_err(|error| error.to_string())
+}
+
+pub(crate) fn import_connections_backup_json(text: &str) -> Result<usize, String> {
+    let configs: Vec<omdb_core::models::connection::ConnectionConfig> =
+        serde_json::from_str(text).map_err(|error| format!("Invalid backup JSON: {error}"))?;
+    if configs.is_empty() {
+        return Ok(0);
+    }
+    let state = state()?;
+    let backend = local()?;
+    let count = configs.len();
+    backend.block_on(async move {
+        state.storage.save_connections(&configs).await?;
+        let all = state.storage.load_connections().await?;
+        let mut current = state.configs.write().await;
+        current.clear();
+        for config in all {
+            current.insert(config.id.clone(), config);
+        }
+        Ok::<(), String>(())
+    })?;
+    Ok(count)
 }
 
 pub(crate) fn uninstall_agent_driver(db_type: String) -> Result<(), String> {

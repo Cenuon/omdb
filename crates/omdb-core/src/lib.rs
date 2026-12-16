@@ -139,3 +139,4 @@ pub use omdb_platform::download::{
     download_candidate_urls, race_download, race_download_urls, DownloadSource, CNB_RELEASE_DOWNLOAD_PREFIX,
     GITHUB_RELEASE_DOWNLOAD_PREFIX, R2_CDN_BASE,
 };
+pub use omdb_platform::proxy::{proxy_override, set_proxy_override, ProxyMode};
