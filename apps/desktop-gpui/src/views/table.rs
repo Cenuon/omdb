@@ -155,6 +155,10 @@ impl Omdb {
             .as_ref()
             .map(|grid| grid.read(cx).delegate().selected_row_count())
             .unwrap_or(0);
+        let total_pages = self
+            .table_total_rows
+            .map(|total| total_pages_for_rows(total, self.table_page_size).max(page));
+        let can_go_last = self.table_has_more && self.active_table_supports_last_page();
         h_flex()
             .gap_2()
             .items_center()
@@ -170,43 +174,78 @@ impl Omdb {
             // Query results are one bounded run, not a paged table. Paging
             // here used to reload the active table behind the query result.
             .when(!show_query, |this| {
-                this.child(div().child(trf("第 {page} 页", &[("page", page.to_string())])))
-                    .child(
-                        ui::button::action_button(
-                            "page-prev",
-                            Icon::new(AssetIcon::ChevronLeft)
-                                .with_size(px(16.))
-                                .text_color(muted)
-                                .into_any_element(),
-                            page > 1,
-                            colors,
-                            cx.listener(|this, _, window, cx| {
-                                if this.table_page > 1 {
-                                    this.table_page -= 1;
-                                    this.load_active(window, cx);
-                                }
-                            }),
+                let page_label = match total_pages {
+                    Some(total) => trf(
+                        "第 {page} / {total} 页",
+                        &[("page", page.to_string()), ("total", total.to_string())],
+                    ),
+                    None => trf("第 {page} 页", &[("page", page.to_string())]),
+                };
+                this.child(div().child(page_label)).child(
+                    h_flex()
+                        .gap_1()
+                        .items_center()
+                        .child(
+                            ui::button::action_button(
+                                "page-first",
+                                Icon::new(AssetIcon::ChevronFirst)
+                                    .with_size(px(16.))
+                                    .text_color(muted)
+                                    .into_any_element(),
+                                page > 1,
+                                colors,
+                                cx.listener(|this, _, window, cx| {
+                                    this.go_first_page(window, cx);
+                                }),
+                            )
+                            .omdb_tooltip(tr("首页")),
                         )
-                        .omdb_tooltip(tr("上一页")),
-                    )
-                    .child(
-                        ui::button::action_button(
-                            "page-next",
-                            Icon::new(AssetIcon::ChevronRight)
-                                .with_size(px(16.))
-                                .text_color(muted)
-                                .into_any_element(),
-                            self.table_has_more,
-                            colors,
-                            cx.listener(|this, _, window, cx| {
-                                if this.table_has_more {
-                                    this.table_page += 1;
-                                    this.load_active(window, cx);
-                                }
-                            }),
+                        .child(
+                            ui::button::action_button(
+                                "page-prev",
+                                Icon::new(AssetIcon::ChevronLeft)
+                                    .with_size(px(16.))
+                                    .text_color(muted)
+                                    .into_any_element(),
+                                page > 1,
+                                colors,
+                                cx.listener(|this, _, window, cx| {
+                                    this.go_prev_page(window, cx);
+                                }),
+                            )
+                            .omdb_tooltip(tr("上一页")),
                         )
-                        .omdb_tooltip(tr("下一页")),
-                    )
+                        .child(
+                            ui::button::action_button(
+                                "page-next",
+                                Icon::new(AssetIcon::ChevronRight)
+                                    .with_size(px(16.))
+                                    .text_color(muted)
+                                    .into_any_element(),
+                                self.table_has_more,
+                                colors,
+                                cx.listener(|this, _, window, cx| {
+                                    this.go_next_page(window, cx);
+                                }),
+                            )
+                            .omdb_tooltip(tr("下一页")),
+                        )
+                        .child(
+                            ui::button::action_button(
+                                "page-last",
+                                Icon::new(AssetIcon::ChevronLast)
+                                    .with_size(px(16.))
+                                    .text_color(muted)
+                                    .into_any_element(),
+                                can_go_last,
+                                colors,
+                                cx.listener(|this, _, window, cx| {
+                                    this.go_last_page(window, cx);
+                                }),
+                            )
+                            .omdb_tooltip(tr("尾页")),
+                        ),
+                )
             })
             .child(limit)
     }

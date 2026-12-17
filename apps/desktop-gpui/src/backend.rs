@@ -688,6 +688,7 @@ async fn route_post(state: Arc<AppState>, path: &str, payload: &Value) -> Result
         }
         "/api/query/execute" => execute_query(&state, payload).await,
         "/api/table/data" => fetch_table_data(&state, payload).await,
+        "/api/table/count" => fetch_table_count(&state, payload).await,
         "/api/query/cancel" => {
             let execution_id = string_field(payload, "executionId")?;
             let cancelled = state.running_queries.cancel(execution_id);
@@ -1203,11 +1204,25 @@ async fn fetch_table_data(state: &Arc<AppState>, payload: &Value) -> Result<Valu
             } else {
                 Vec::new()
             };
-            Ok(flatten_documents_to_table(
+            let mut table = flatten_documents_to_table(
                 &result.documents,
                 &fallback_columns,
                 limit,
-            ))
+            );
+            if matches!(
+                db_type,
+                DatabaseType::Elasticsearch
+                    | DatabaseType::Easysearch
+                    | DatabaseType::Solr
+                    | DatabaseType::CouchDb
+                    | DatabaseType::Meilisearch
+            ) && result.total_is_exact
+            {
+                if let Some(obj) = table.as_object_mut() {
+                    obj.insert("total_count".to_string(), json!(result.total));
+                }
+            }
+            Ok(table)
         }
         DatabaseType::Hbase => {
             let scan = omdb_core::query::hbase_ops::scan_rows_core(
@@ -1319,6 +1334,7 @@ async fn fetch_table_data(state: &Arc<AppState>, payload: &Value) -> Result<Valu
                     "column_types": ["STRING", "STRING", "UINT64", "UINT64", "UINT64"],
                     "rows": rows,
                     "has_more": has_more,
+                    "total_count": list.total_count,
                 }))
             } else {
                 let list = omdb_core::nacos::service::nacos_list_configs_core(
@@ -1356,6 +1372,7 @@ async fn fetch_table_data(state: &Arc<AppState>, payload: &Value) -> Result<Valu
                     "column_types": ["STRING", "STRING", "STRING", "STRING", "STRING", "TEXT"],
                     "rows": rows,
                     "has_more": has_more,
+                    "total_count": list.total_count,
                 }))
             }
         }
@@ -1395,6 +1412,7 @@ async fn fetch_table_data(state: &Arc<AppState>, payload: &Value) -> Result<Valu
                     "column_types": ["STRING", "STRING", "STRING", "STRING", "UINT16", "STRING"],
                     "rows": rows,
                     "has_more": has_more,
+                    "total_count": list.items.len(),
                 }))
             } else {
                 let prefix = if table == "/" { "" } else { table };
@@ -1526,6 +1544,102 @@ async fn fetch_table_data(state: &Arc<AppState>, payload: &Value) -> Result<Valu
             }))
         }
         _ => Err("Structured table data endpoint is not used for SQL engines".to_string()),
+    }
+}
+
+async fn fetch_table_count(state: &Arc<AppState>, payload: &Value) -> Result<Value, String> {
+    let connection_id = string_field(payload, "connectionId")?;
+    let database = payload
+        .get("database")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let _schema = payload
+        .get("schema")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let table = string_field(payload, "table")?;
+    let where_clause = non_empty_str(payload.get("whereClause").and_then(Value::as_str));
+
+    let db_type = {
+        let configs = state.configs.read().await;
+        configs
+            .get(connection_id)
+            .map(|config| config.db_type)
+            .ok_or_else(|| "Connection not found".to_string())?
+    };
+
+    match db_type {
+        DatabaseType::MongoDb
+        | DatabaseType::Elasticsearch
+        | DatabaseType::Easysearch
+        | DatabaseType::Solr
+        | DatabaseType::CouchDb
+        | DatabaseType::Meilisearch => {
+            let result = omdb_core::query::document_ops::find_documents_core_with_total(
+                state,
+                connection_id,
+                database,
+                table,
+                0,
+                1,
+                where_clause,
+                None,
+                None,
+                None,
+                None,
+                false,
+                true,
+            )
+            .await?;
+            Ok(json!({ "total_count": result.total }))
+        }
+        DatabaseType::Nacos => {
+            let ns = if database == "public" { "" } else { database };
+            let total_count = if table == "services" {
+                let list = omdb_core::nacos::service::nacos_list_services_core(
+                    state,
+                    connection_id,
+                    omdb_core::nacos::NacosServiceQuery {
+                        namespace: (!ns.is_empty()).then(|| ns.to_string()),
+                        group_name: None,
+                        service_name: where_clause.map(str::to_string),
+                        page_no: Some(1),
+                        page_size: Some(1),
+                    },
+                )
+                .await?;
+                list.total_count
+            } else {
+                let list = omdb_core::nacos::service::nacos_list_configs_core(
+                    state,
+                    connection_id,
+                    omdb_core::nacos::NacosConfigQuery {
+                        namespace: (!ns.is_empty()).then(|| ns.to_string()),
+                        group: None,
+                        group_contains: false,
+                        data_id: where_clause.map(str::to_string),
+                        app_name: None,
+                        search: None,
+                        page_no: Some(1),
+                        page_size: Some(1),
+                    },
+                )
+                .await?;
+                list.total_count
+            };
+            Ok(json!({ "total_count": total_count }))
+        }
+        DatabaseType::Consul if database == "services" => {
+            let list = omdb_core::consul::consul_catalog_service_nodes_core(
+                state,
+                connection_id,
+                table,
+                Default::default(),
+            )
+            .await?;
+            Ok(json!({ "total_count": list.items.len() }))
+        }
+        _ => Err("Row count is not supported for this connection type".to_string()),
     }
 }
 

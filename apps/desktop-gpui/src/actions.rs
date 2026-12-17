@@ -3,6 +3,12 @@ use chrono::{Datelike as _, Timelike as _};
 use gpui_kit::component::WindowExt as _;
 use jiff::civil;
 
+#[derive(Clone, Copy)]
+enum PageLoadMode {
+    Current { preserve_total: bool },
+    LastPage,
+}
+
 impl Omdb {
     pub(crate) fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let initial_settings = crate::load_settings();
@@ -248,6 +254,7 @@ impl Omdb {
             table_order,
             table_page: 1,
             table_has_more: false,
+            table_total_rows: None,
             selected_row: 0,
             selected_column: 0,
             where_value: String::new(),
@@ -4864,6 +4871,7 @@ impl Omdb {
     pub(crate) fn clear_table_filters(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.table_page = 1;
         self.table_has_more = false;
+        self.table_total_rows = None;
         // `set_value` emits no Change event, so the mirrored strings must be
         // cleared here too. Otherwise the previous tab's filter text is saved
         // into this tab's state and comes back when the tab is restored.
@@ -4880,6 +4888,58 @@ impl Omdb {
     }
 
     pub(crate) fn load_active(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.load_active_inner(PageLoadMode::Current { preserve_total: false }, window, cx);
+    }
+
+    pub(crate) fn active_table_supports_last_page(&self) -> bool {
+        if self.show_query {
+            return false;
+        }
+        let Some(tab) = self.active.and_then(|index| self.tabs.get(index)) else {
+            return false;
+        };
+        if tab.kind != TabKind::Table {
+            return false;
+        }
+        self.connections
+            .iter()
+            .find(|item| item.id == tab.connection_id)
+            .is_some_and(|connection| connection.supports_table_last_page(&tab.database))
+    }
+
+    pub(crate) fn go_first_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.show_query && self.table_page > 1 {
+            self.table_page = 1;
+            self.load_active_inner(PageLoadMode::Current { preserve_total: true }, window, cx);
+        }
+    }
+
+    pub(crate) fn go_prev_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.show_query && self.table_page > 1 {
+            self.table_page -= 1;
+            self.load_active_inner(PageLoadMode::Current { preserve_total: true }, window, cx);
+        }
+    }
+
+    pub(crate) fn go_next_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.show_query && self.table_has_more {
+            self.table_page += 1;
+            self.load_active_inner(PageLoadMode::Current { preserve_total: true }, window, cx);
+        }
+    }
+
+    pub(crate) fn go_last_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.show_query && self.table_has_more && self.active_table_supports_last_page() {
+            self.load_active_inner(PageLoadMode::LastPage, window, cx);
+        }
+    }
+
+    fn load_active_inner(
+        &mut self,
+        mode: PageLoadMode,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         // A reload rebuilds the rows, so staged edits no longer map to them.
         if self.has_pending_changes() {
             self.discard_pending_changes(cx);
@@ -4942,8 +5002,8 @@ impl Omdb {
         cx.notify();
         let where_clause = self.table_where.read(cx).value().trim().to_string();
         let order_clause = self.table_order.read(cx).value().trim().to_string();
+        let current_page = self.table_page;
         let page_size = self.table_page_size.max(1);
-        let row_offset = self.table_page.saturating_sub(1) * page_size;
         let grid_connection = Some(connection.clone());
         let grid_table = Some(tab.table.clone());
         // Sorting reloads the page, so the grid that is leaving carries the
@@ -4966,6 +5026,21 @@ impl Omdb {
         let task_id = execution_id.clone();
         let started = std::time::Instant::now();
         let task = cx.background_executor().spawn(async move {
+            let (target_page, known_total) = match mode {
+                PageLoadMode::LastPage => {
+                    let total_rows = fetch_table_total_rows(
+                        &connection,
+                        &tab.database,
+                        &tab.schema,
+                        &tab.table,
+                        &where_clause,
+                        Some(&task_id),
+                    )?;
+                    (total_pages_for_rows(total_rows, page_size), Some(total_rows))
+                }
+                PageLoadMode::Current { .. } => (current_page, None),
+            };
+            let row_offset = target_page.saturating_sub(1).saturating_mul(page_size);
             let table_meta =
                 fetch_columns(&tab.connection_id, &tab.database, &tab.schema, &tab.table)
                     .unwrap_or_default();
@@ -4973,7 +5048,7 @@ impl Omdb {
                 .iter()
                 .map(|column| column.name.clone())
                 .collect::<Vec<_>>();
-            let data = fetch_rows(
+            let mut data = fetch_rows(
                 &connection,
                 &tab.database,
                 &tab.schema,
@@ -4985,7 +5060,19 @@ impl Omdb {
                 page_size,
                 Some(&task_id),
             )?;
-            Ok::<(TableData, Vec<ColumnMeta>), String>((data, table_meta))
+            if let Some(total_rows) = known_total {
+                if !data.has_more && (!data.rows.is_empty() || target_page == 1) {
+                    data.total_rows = Some(row_offset as u64 + data.rows.len() as u64);
+                } else if data.total_rows.is_none() {
+                    data.total_rows = Some(total_rows);
+                }
+            }
+            Ok::<(TableData, Vec<ColumnMeta>, usize, usize), String>((
+                data,
+                table_meta,
+                target_page,
+                row_offset,
+            ))
         });
         cx.spawn_in(window, async move |weak, cx| {
             let result = task.await;
@@ -5000,7 +5087,7 @@ impl Omdb {
                 this.cancel_requested = None;
                 this.loading = false;
                 match result {
-                    Ok((data, table_meta)) => {
+                    Ok((data, table_meta, target_page, row_offset)) => {
                         let meta: Vec<ColumnMeta> = data
                             .columns
                             .iter()
@@ -5046,6 +5133,30 @@ impl Omdb {
                             fit_widths: RefCell::new(HashMap::new()),
                         };
                         this.install_grid(delegate, window, cx);
+                        this.table_page = target_page;
+                        let visible_end = row_offset as u64 + data.rows.len() as u64;
+                        this.table_total_rows = if let Some(total) = data.total_rows {
+                            if data.has_more && total <= visible_end {
+                                None
+                            } else {
+                                Some(total)
+                            }
+                        } else if !data.has_more {
+                            if !data.rows.is_empty() || target_page == 1 {
+                                Some(visible_end)
+                            } else {
+                                None
+                            }
+                        } else if matches!(
+                            mode,
+                            PageLoadMode::Current {
+                                preserve_total: true
+                            }
+                        ) {
+                            this.table_total_rows.filter(|total| *total > visible_end)
+                        } else {
+                            None
+                        };
                         this.columns = data.columns;
                         this.rows = data.rows;
                         this.table_has_more = data.has_more;
@@ -5061,6 +5172,7 @@ impl Omdb {
                             this.columns = Vec::new();
                             this.rows = Vec::new();
                             this.table_has_more = false;
+                            this.table_total_rows = None;
                             this.error = Some(message);
                         }
                         this.query_ms = None;
@@ -6501,6 +6613,7 @@ impl Omdb {
         self.order_open = false;
         self.table_page = 1;
         self.table_has_more = false;
+        self.table_total_rows = None;
         if let Some(grid) = self.grid.clone() {
             grid.update(cx, |state, cx| {
                 state.delegate_mut().sort_keys.clear();
@@ -6943,6 +7056,7 @@ impl Omdb {
                 .collect(),
             rows: selected_rows,
             has_more: false,
+            total_rows: None,
         };
         let file_name = format!("{}_selected.{}", safe_export_stem(&table), format.extension());
         let directory = export_directory();
@@ -7054,6 +7168,7 @@ impl Omdb {
                         column_types,
                         rows,
                         has_more: false,
+                        total_rows: None,
                     }
                 };
                 let count = data.rows.len();
@@ -7098,6 +7213,7 @@ impl Omdb {
                 .collect(),
             rows: self.rows.clone(),
             has_more: false,
+            total_rows: None,
         };
         let directory = export_directory();
         let receiver = cx.prompt_for_new_path(&directory, Some(&file_name));
@@ -7823,7 +7939,7 @@ impl Omdb {
         crate::update_settings(|settings| {
             settings.table_page_size = limit;
         });
-        self.load_active(window, cx);
+        self.load_active_inner(PageLoadMode::Current { preserve_total: true }, window, cx);
         cx.notify();
     }
 
@@ -7907,6 +8023,7 @@ impl Omdb {
             rows: self.rows.clone(),
             table_has_more: self.table_has_more,
             table_page: self.table_page,
+            table_total_rows: self.table_total_rows,
             selected_row: self.selected_row,
             selected_column: self.selected_column,
             where_value: self.where_value.clone(),
@@ -7922,7 +8039,7 @@ impl Omdb {
 
     /// Put a table tab's saved surface back into the shared fields. Returns
     /// false when the tab has never loaded, so the caller fetches it.
-    fn restore_table_result(
+    pub(crate) fn restore_table_result(
         &mut self,
         key: &str,
         window: &mut Window,
@@ -7938,6 +8055,7 @@ impl Omdb {
             rows,
             table_has_more,
             table_page,
+            table_total_rows,
             selected_row,
             selected_column,
             where_value,
@@ -7955,6 +8073,7 @@ impl Omdb {
         self.rows = rows;
         self.table_has_more = table_has_more;
         self.table_page = table_page;
+        self.table_total_rows = table_total_rows;
         self.selected_row = selected_row.min(self.rows.len().saturating_sub(1));
         self.selected_column = selected_column.min(self.columns.len().saturating_sub(1));
         self.where_value = where_value.clone();

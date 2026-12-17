@@ -951,6 +951,32 @@ impl Connection {
         )
     }
 
+    fn supports_table_last_page(&self, database: &str) -> bool {
+        if self.uses_structured_table_data() {
+            return match self.db_type.to_ascii_lowercase().as_str() {
+                "mongodb" | "elasticsearch" | "easysearch" | "solr" | "couchdb"
+                | "meilisearch" | "nacos" => true,
+                "consul" => database == "services",
+                _ => false,
+            };
+        }
+        let db_type = self.database_type();
+        if matches!(
+            db_type,
+            Some(
+                omdb_core::models::connection::DatabaseType::VictoriaMetrics
+                    | omdb_core::models::connection::DatabaseType::InfluxDb
+            )
+        ) {
+            return false;
+        }
+        !matches!(
+            omdb_core::sql_dialect::table_pagination_strategy(db_type),
+            omdb_core::sql_dialect::TablePaginationStrategy::AgentMaxRows
+                | omdb_core::sql_dialect::TablePaginationStrategy::Unbounded
+        )
+    }
+
     fn supports_inline_table_edit(&self) -> bool {
         let spec = connection_type_for_config(&self.full_config());
         !self.uses_structured_table_data()
@@ -1382,6 +1408,7 @@ struct TableData {
     column_types: Vec<String>,
     rows: Vec<Vec<String>>,
     has_more: bool,
+    total_rows: Option<u64>,
 }
 
 const OBJECT_LIST_LIMIT: usize = 5000;
@@ -1713,6 +1740,114 @@ fn table_data_select_sql(
     )
 }
 
+fn total_pages_for_rows(total_rows: u64, page_size: usize) -> usize {
+    let page_size = (page_size.max(1)) as u64;
+    usize::try_from(total_rows.div_ceil(page_size).max(1)).unwrap_or(usize::MAX)
+}
+
+fn parse_count_cell(raw: &str) -> Option<u64> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if let Ok(value) = trimmed.parse::<u64>() {
+        return Some(value);
+    }
+    let (int_part, frac_part) = trimmed.split_once('.')?;
+    if !int_part.is_empty() && !frac_part.is_empty() && frac_part.chars().all(|ch| ch == '0') {
+        return int_part.parse::<u64>().ok();
+    }
+    None
+}
+
+fn table_data_count_sql(
+    connection: &Connection,
+    database: &str,
+    schema: &str,
+    table: &str,
+    where_clause: &str,
+) -> String {
+    let non_empty = |value: &str| {
+        let value = value.trim();
+        (!value.is_empty()).then(|| value.to_string())
+    };
+    let database_type = connection.database_type();
+    if database_type == Some(omdb_core::models::connection::DatabaseType::Nebula) {
+        let label = omdb_core::sql_dialect::quote_table_identifier(database_type, table);
+        let predicate =
+            omdb_core::sql_dialect::normalize_where_input(non_empty(where_clause).as_deref());
+        let where_part = if predicate.is_empty() {
+            String::new()
+        } else {
+            format!(" WHERE {predicate}")
+        };
+        return format!("MATCH (v:{label}){where_part} RETURN count(v) AS cnt;");
+    }
+    if database_type == Some(omdb_core::models::connection::DatabaseType::Salesforce) {
+        let object = table.trim();
+        let predicate =
+            omdb_core::sql_dialect::normalize_where_input(non_empty(where_clause).as_deref());
+        let where_part = if predicate.is_empty() {
+            String::new()
+        } else {
+            format!(" WHERE ({predicate})")
+        };
+        return format!("SELECT COUNT(Id) cnt FROM {object}{where_part}");
+    }
+    let schema = non_empty(schema);
+    let effective_schema = omdb_core::sql_dialect::table_data_schema(
+        database_type,
+        connection.driver_profile.as_deref(),
+        schema.as_deref(),
+    )
+    .map(str::to_string);
+    omdb_core::data_grid_sql::build_data_grid_count_sql(
+        omdb_core::data_grid_sql::DataGridCountSqlOptions {
+            database_type,
+            identifier_quote: None,
+            catalog: None,
+            database: non_empty(database),
+            schema: effective_schema,
+            table_name: table.to_string(),
+            where_input: non_empty(where_clause),
+            count_hint: None,
+        },
+    )
+}
+
+fn fetch_table_total_rows(
+    connection: &Connection,
+    database: &str,
+    schema: &str,
+    table: &str,
+    where_clause: &str,
+    execution_id: Option<&str>,
+) -> Result<u64, String> {
+    if connection.uses_structured_table_data() {
+        let payload = json!({
+            "connectionId": connection.id,
+            "database": database,
+            "schema": schema,
+            "table": table,
+            "whereClause": where_clause,
+        });
+        let value = retry_transient(|| post_json(&format!("{API}/api/table/count"), &payload))?;
+        return value
+            .get("total_count")
+            .and_then(|count| count.as_u64())
+            .ok_or_else(|| tr("无法获取表总行数").to_string());
+    }
+    let sql = table_data_count_sql(connection, database, schema, table, where_clause);
+    let data = retry_transient(|| run_sql(connection, database, schema, &sql, 1, execution_id))?;
+    if data.rows.is_empty() {
+        return Ok(0);
+    }
+    data.rows[0]
+        .first()
+        .and_then(|cell| parse_count_cell(cell))
+        .ok_or_else(|| tr("无法获取表总行数").to_string())
+}
+
 /// Whole-table export: one query without paging so every row is consistent
 /// with the filter and order currently in the toolbar.
 fn fetch_all_rows(
@@ -1939,6 +2074,7 @@ fn parse_table_data_response(value: &serde_json::Value) -> Result<TableData, Str
         .get("has_more")
         .and_then(|flag| flag.as_bool())
         .unwrap_or(false);
+    let total_rows = value.get("total_count").and_then(|count| count.as_u64());
     if let Some(error) = value.get("error").and_then(|error| error.as_object()) {
         let message = error
             .get("detail")
@@ -1952,6 +2088,7 @@ fn parse_table_data_response(value: &serde_json::Value) -> Result<TableData, Str
         column_types,
         rows,
         has_more,
+        total_rows,
     })
 }
 
@@ -2813,6 +2950,7 @@ struct TableResultState {
     rows: Vec<Vec<String>>,
     table_has_more: bool,
     table_page: usize,
+    table_total_rows: Option<u64>,
     selected_row: usize,
     selected_column: usize,
     where_value: String,
@@ -3896,6 +4034,7 @@ struct Omdb {
     table_order: Entity<InputState>,
     table_page: usize,
     table_has_more: bool,
+    table_total_rows: Option<u64>,
     /// Cell shown in the reference-style row inspector.
     selected_row: usize,
     selected_column: usize,
@@ -4582,6 +4721,40 @@ impl Render for Omdb {
     }
 }
 
+#[derive(Default)]
+struct MainWindowState {
+    handle: Option<gpui_kit::AnyWindowHandle>,
+    quitting: bool,
+}
+
+impl gpui::Global for MainWindowState {}
+
+fn main_window_state(cx: &mut App) -> &mut MainWindowState {
+    if !cx.has_global::<MainWindowState>() {
+        cx.set_global(MainWindowState::default());
+    }
+    cx.global_mut::<MainWindowState>()
+}
+
+fn should_hide_main_window_on_close(is_macos: bool, quitting: bool) -> bool {
+    is_macos && !quitting
+}
+
+fn activate_or_reopen_main_window(cx: &mut App) {
+    let tracked = cx.try_global::<MainWindowState>().and_then(|s| s.handle);
+    let windows = cx.windows();
+    let target = tracked
+        .filter(|handle| windows.contains(handle))
+        .or_else(|| windows.into_iter().next());
+    match target {
+        Some(handle) => {
+            let _ = handle.update(cx, |_, window, _| window.activate_window());
+        }
+        None => open_main_window(cx),
+    }
+    cx.activate(true);
+}
+
 fn open_main_window(cx: &mut App) {
     if !open_shell_window(cx, None, false) {
         panic!("failed to open window");
@@ -4659,14 +4832,66 @@ pub(crate) fn open_shell_window(
                 None => crate::theme::apply_to_window(load_settings().theme, system_is_light, window),
             }
             // Remember the size the window was left at. Only the shell saves;
-            // detached windows have their own dimensions.
+            // detached windows have their own dimensions. On macOS, clicking
+            // the red close button hides the main window instead of closing it
+            // so open tabs and workspace state stay alive until Quit.
             if !detached {
-                window.on_window_should_close(cx, move |window, _| {
-                    let bounds = window.bounds();
-                    save_window_size(
-                        f32::from(bounds.size.width),
-                        f32::from(bounds.size.height),
-                    );
+                let main_handle = window.window_handle();
+                main_window_state(cx).handle = Some(main_handle);
+                cx.on_window_closed(move |cx, closed| {
+                    if closed == main_handle.window_id() {
+                        let state = main_window_state(cx);
+                        if state.handle == Some(main_handle) {
+                            state.handle = None;
+                        }
+                    }
+                })
+                .detach();
+                window.on_window_should_close(cx, move |window, cx| {
+                    if !window.is_fullscreen() {
+                        let bounds = window.bounds();
+                        save_window_size(
+                            f32::from(bounds.size.width),
+                            f32::from(bounds.size.height),
+                        );
+                    }
+                    let quitting = cx
+                        .try_global::<MainWindowState>()
+                        .is_some_and(|state| state.quitting);
+                    if should_hide_main_window_on_close(cfg!(target_os = "macos"), quitting) {
+                        let was_fullscreen = window.is_fullscreen();
+                        if was_fullscreen {
+                            window.toggle_fullscreen();
+                        }
+                        let handle = window.window_handle();
+                        cx.spawn(async move |cx| {
+                            if was_fullscreen {
+                                // AppKit ignores NSApplication.hide while the
+                                // key window lives in a native fullscreen Space.
+                                for _ in 0..40 {
+                                    cx.background_executor()
+                                        .timer(std::time::Duration::from_millis(50))
+                                        .await;
+                                    let exited = handle
+                                        .update(cx, |_, window, _| !window.is_fullscreen())
+                                        .unwrap_or(true);
+                                    if exited {
+                                        break;
+                                    }
+                                }
+                            }
+                            let _ = cx.update(|cx| {
+                                if !cx
+                                    .try_global::<MainWindowState>()
+                                    .is_some_and(|state| state.quitting)
+                                {
+                                    cx.hide();
+                                }
+                            });
+                        })
+                        .detach();
+                        return false;
+                    }
                     true
                 });
             }
@@ -4710,6 +4935,7 @@ fn install_app_icon() {
 }
 
 fn quit(_: &Quit, cx: &mut App) {
+    main_window_state(cx).quitting = true;
     cx.quit();
 }
 
@@ -4726,7 +4952,7 @@ fn show_all_apps(_: &ShowAllApps, cx: &mut App) {
 }
 
 fn bring_all_to_front(_: &BringAllToFront, cx: &mut App) {
-    cx.activate(true);
+    activate_or_reopen_main_window(cx);
 }
 
 fn minimize_window(_: &MinimizeWindow, cx: &mut App) {
@@ -4780,13 +5006,7 @@ fn main() {
     // Dock/Finder clicks on a running app arrive here when no window is
     // visible; reopen the shell instead of leaving an empty process.
     application.on_reopen(|cx| {
-        match cx.windows().into_iter().next() {
-            Some(handle) => {
-                let _ = handle.update(cx, |_, window, _| window.activate_window());
-            }
-            None => open_main_window(cx),
-        }
-        cx.activate(true);
+        activate_or_reopen_main_window(cx);
     });
     application
         .run(move |cx: &mut App| {
@@ -4806,7 +5026,8 @@ fn main() {
         } else if let Err(error) = mcp::init() {
             eprintln!("omdb MCP service startup failed: {error}");
         }
-        cx.on_app_quit(|_| {
+        cx.on_app_quit(|cx| {
+            main_window_state(cx).quitting = true;
             mcp::shutdown();
             backend::shutdown();
             async {}
@@ -4905,6 +5126,7 @@ mod export_tests {
                 vec!["2".into(), "Bob".into(), "line\nnext".into()],
             ],
             has_more: false,
+            total_rows: None,
         }
     }
 
@@ -5613,5 +5835,404 @@ mod export_tests {
             compare_versions("0.1.18", "desktop-v0.2.0"),
             Some(UpdateLevel::Minor)
         );
+    }
+
+    #[test]
+    fn main_window_close_policy_hides_only_on_macos_when_not_quitting() {
+        assert!(should_hide_main_window_on_close(true, false));
+        assert!(!should_hide_main_window_on_close(true, true));
+        assert!(!should_hide_main_window_on_close(false, false));
+        assert!(!should_hide_main_window_on_close(false, true));
+    }
+
+    #[gpui::test]
+    fn reopen_preserves_existing_main_window_and_tabs(cx: &mut gpui::TestAppContext) {
+        let dir = std::env::temp_dir().join(format!("omdb-gpui-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::env::set_var("OMDB_DATA_DIR", &dir);
+
+        cx.update(|cx| {
+            cx.text_system()
+                .add_fonts(
+                    guic_gpui_assets::BUNDLED_FONTS
+                        .iter()
+                        .map(|font| Cow::Borrowed(*font))
+                        .collect(),
+                )
+                .expect("bundled fonts must load");
+            gpui_kit::init(cx);
+            keymap::install(cx);
+            theme::apply(theme::ThemeChoice::GlassLight, true, cx);
+        });
+        let initial_settings = load_settings();
+        save_settings(
+            &initial_settings.language,
+            theme::ThemeChoice::GlassLight,
+            None,
+            &initial_settings.fonts(),
+            initial_settings.grid_show_types,
+            initial_settings.show_comments,
+            initial_settings.grid_zoom,
+        );
+
+        let opened = cx.update(|cx| open_shell_window(cx, None, false));
+        assert!(opened, "open_shell_window should succeed");
+        cx.run_until_parked();
+
+        let main_handle = cx.windows()[0];
+        let tracked = cx.update(|cx| cx.try_global::<MainWindowState>().and_then(|s| s.handle));
+        assert_eq!(tracked, Some(main_handle));
+
+        let mut visual_cx = gpui::VisualTestContext::from_window(main_handle, cx);
+        let app: Entity<Omdb> = visual_cx
+            .update(|window, cx| {
+                window
+                    .root::<gpui_kit::component::Root>()
+                    .flatten()
+                    .and_then(|r| r.read(cx).view().clone().downcast::<Omdb>().ok())
+            })
+            .expect("main window Root should wrap Omdb entity");
+
+        visual_cx.update(|window, cx| {
+            app.update(cx, |this, cx| {
+                this.open_query(window, cx);
+            });
+        });
+        visual_cx.run_until_parked();
+        let query_count_before = visual_cx.read_entity(&app, |this, _| this.queries.len());
+        assert!(query_count_before >= 1, "expected at least one open query tab");
+
+        let detached_opened = visual_cx.update(|_, cx| open_shell_window(cx, None, true));
+        assert!(detached_opened, "detached open_shell_window should succeed");
+        visual_cx.run_until_parked();
+        assert_eq!(visual_cx.windows().len(), 2);
+
+        let tracked_after_detached =
+            visual_cx.update(|_, cx| cx.try_global::<MainWindowState>().and_then(|s| s.handle));
+        assert_eq!(tracked_after_detached, Some(main_handle));
+
+        visual_cx.update(|_, cx| activate_or_reopen_main_window(cx));
+        visual_cx.run_until_parked();
+
+        assert_eq!(
+            visual_cx.windows().len(),
+            2,
+            "reopen must activate the tracked main window instead of spawning a duplicate"
+        );
+        let query_count_after = visual_cx.read_entity(&app, |this, _| this.queries.len());
+        assert_eq!(query_count_after, query_count_before);
+
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn total_pages_for_rows_handles_boundaries() {
+        assert_eq!(total_pages_for_rows(0, 100), 1);
+        assert_eq!(total_pages_for_rows(1, 100), 1);
+        assert_eq!(total_pages_for_rows(6, 100), 1);
+        assert_eq!(total_pages_for_rows(100, 100), 1);
+        assert_eq!(total_pages_for_rows(101, 100), 2);
+        assert_eq!(total_pages_for_rows(200, 100), 2);
+        assert_eq!(total_pages_for_rows(201, 100), 3);
+        assert_eq!(total_pages_for_rows(5, 0), 5);
+    }
+
+    #[test]
+    fn parse_count_cell_parses_integers_and_zero_decimals() {
+        assert_eq!(parse_count_cell("0"), Some(0));
+        assert_eq!(parse_count_cell(" 42 "), Some(42));
+        assert_eq!(parse_count_cell("42.0"), Some(42));
+        assert_eq!(parse_count_cell("100.00"), Some(100));
+        assert_eq!(parse_count_cell("NULL"), None);
+        assert_eq!(parse_count_cell("42.5"), None);
+        assert_eq!(parse_count_cell(""), None);
+    }
+
+    #[test]
+    fn table_data_count_sql_covers_dialects() {
+        let mysql = connection();
+        assert_eq!(
+            table_data_count_sql(&mysql, "app", "", "users", "active = 1"),
+            "SELECT COUNT(*) AS cnt FROM `users` WHERE (active = 1)"
+        );
+
+        let mut pg = connection();
+        pg.db_type = "postgres".into();
+        assert_eq!(
+            table_data_count_sql(&pg, "app", "public", "events", "status = 'ok'"),
+            "SELECT COUNT(*) AS cnt FROM \"public\".\"events\" WHERE (status = 'ok')"
+        );
+
+        let mut neo4j = connection();
+        neo4j.db_type = "neo4j".into();
+        assert_eq!(
+            table_data_count_sql(&neo4j, "", "", "Person", "n.age > 18"),
+            "MATCH (n:`Person`) WHERE (n.age > 18) RETURN count(n) AS cnt"
+        );
+
+        let mut nebula = connection();
+        nebula.db_type = "nebula".into();
+        assert_eq!(
+            table_data_count_sql(&nebula, "space", "", "person", "v.person.age > 18"),
+            "MATCH (v:`person`) WHERE v.person.age > 18 RETURN count(v) AS cnt;"
+        );
+
+        let mut salesforce = connection();
+        salesforce.db_type = "salesforce".into();
+        assert_eq!(
+            table_data_count_sql(&salesforce, "", "", "Account", "Name != null"),
+            "SELECT COUNT(Id) cnt FROM Account WHERE (Name != null)"
+        );
+
+        let mut gbase8s = connection();
+        gbase8s.db_type = "gbase8s".into();
+        assert_eq!(
+            table_data_count_sql(&gbase8s, "db", "gbasedbt", "orders", ""),
+            "SELECT COUNT(*) AS cnt FROM orders"
+        );
+    }
+
+    #[test]
+    fn supports_table_last_page_covers_sql_structured_and_unbounded_engines() {
+        for db_type in [
+            "mysql",
+            "postgres",
+            "neo4j",
+            "mongodb",
+            "elasticsearch",
+            "easysearch",
+            "solr",
+            "couchdb",
+            "meilisearch",
+            "nacos",
+        ] {
+            let mut conn = connection();
+            conn.db_type = db_type.into();
+            assert!(
+                conn.supports_table_last_page("app"),
+                "expected {db_type} to support last page"
+            );
+        }
+
+        let mut consul = connection();
+        consul.db_type = "consul".into();
+        assert!(consul.supports_table_last_page("services"));
+        assert!(!consul.supports_table_last_page("kv"));
+
+        for db_type in [
+            "milvus",
+            "dynamodb",
+            "hbase",
+            "victoriametrics",
+            "influxdb",
+            "jdbc",
+            "cassandra",
+        ] {
+            let mut conn = connection();
+            conn.db_type = db_type.into();
+            assert!(
+                !conn.supports_table_last_page("app"),
+                "expected {db_type} not to support last page"
+            );
+        }
+    }
+
+    #[test]
+    fn parse_table_data_response_reads_optional_total_count() {
+        let with_total = parse_table_data_response(&json!({
+            "columns": ["id"],
+            "column_types": ["INT"],
+            "rows": [["1"]],
+            "has_more": true,
+            "total_count": 250
+        }))
+        .expect("valid table data with total_count");
+        assert_eq!(with_total.total_rows, Some(250));
+        assert!(with_total.has_more);
+
+        let without_total = parse_table_data_response(&json!({
+            "columns": ["id"],
+            "column_types": ["INT"],
+            "rows": [["1"]],
+            "has_more": false
+        }))
+        .expect("valid table data without total_count");
+        assert_eq!(without_total.total_rows, None);
+        assert!(!without_total.has_more);
+    }
+
+    #[gpui::test]
+    fn table_pager_preserves_total_rows_across_tabs_and_resets_on_filter_clear(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        let dir = std::env::temp_dir().join(format!("omdb-gpui-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::env::set_var("OMDB_DATA_DIR", &dir);
+
+        cx.update(|cx| {
+            cx.text_system()
+                .add_fonts(
+                    guic_gpui_assets::BUNDLED_FONTS
+                        .iter()
+                        .map(|font| Cow::Borrowed(*font))
+                        .collect(),
+                )
+                .expect("bundled fonts must load");
+            gpui_kit::init(cx);
+            keymap::install(cx);
+            theme::apply(theme::ThemeChoice::GlassLight, true, cx);
+        });
+        let initial_settings = load_settings();
+        save_settings(
+            &initial_settings.language,
+            theme::ThemeChoice::GlassLight,
+            None,
+            &initial_settings.fonts(),
+            initial_settings.grid_show_types,
+            initial_settings.show_comments,
+            initial_settings.grid_zoom,
+        );
+
+        let opened = cx.update(|cx| open_shell_window(cx, None, false));
+        assert!(opened, "open_shell_window should succeed");
+        cx.run_until_parked();
+
+        let win_handle = cx.windows()[0];
+        let mut visual_cx = gpui::VisualTestContext::from_window(win_handle, cx);
+        visual_cx.simulate_resize(gpui_kit::size(px(1200.), px(780.)));
+
+        let app: Entity<Omdb> = visual_cx
+            .update(|window, cx| {
+                window
+                    .root::<gpui_kit::component::Root>()
+                    .flatten()
+                    .and_then(|r| r.read(cx).view().clone().downcast::<Omdb>().ok())
+            })
+            .expect("main window Root should wrap Omdb entity");
+
+        let mut mysql_conn = connection();
+        mysql_conn.id = "conn-mysql".into();
+        mysql_conn.db_type = "mysql".into();
+
+        let mut milvus_conn = connection();
+        milvus_conn.id = "conn-milvus".into();
+        milvus_conn.db_type = "milvus".into();
+
+        let make_delegate = |conn: Connection, table_name: &str, app_weak: gpui_kit::WeakEntity<Omdb>| {
+            GridDelegate {
+                columns: vec!["id".into()],
+                rows: vec![vec!["1".into()]],
+                meta: vec![ColumnMeta {
+                    name: "id".into(),
+                    data_type: "int".into(),
+                    is_nullable: false,
+                    is_primary_key: true,
+                    comment: String::new(),
+                    column_default: None,
+                    extra: None,
+                }],
+                show_comments: false,
+                show_types: false,
+                zoom: 1.0,
+                null_display_text: "NULL".into(),
+                hidden: HashSet::new(),
+                widths: Rc::new(RefCell::new(HashMap::new())),
+                viewport: Rc::new(Cell::new(600.0)),
+                order: vec![0],
+                frozen: 0,
+                app: app_weak.clone(),
+                connection: Some(conn),
+                table_name: Some(table_name.to_string()),
+                row_offset: 0,
+                selected: 0,
+                selection: crate::grid::GridSelection::default(),
+                editing: None,
+                dirty: HashSet::new(),
+                new_rows: HashSet::new(),
+                deleted_rows: HashSet::new(),
+                weak: Some(app_weak),
+                editable: true,
+                sort_keys: Vec::new(),
+                fit_widths: RefCell::new(HashMap::new()),
+            }
+        };
+
+        visual_cx.update(|window, cx| {
+            app.update(cx, |this, cx| {
+                this.connections = vec![mysql_conn.clone(), milvus_conn.clone()];
+                this.tabs = vec![
+                    Tab {
+                        kind: TabKind::Table,
+                        key: "conn-mysql|app|users".into(),
+                        title: "users".into(),
+                        connection_id: "conn-mysql".into(),
+                        database: "app".into(),
+                        schema: String::new(),
+                        table: "users".into(),
+                    },
+                    Tab {
+                        kind: TabKind::Table,
+                        key: "conn-milvus|default|vec".into(),
+                        title: "vec".into(),
+                        connection_id: "conn-milvus".into(),
+                        database: "default".into(),
+                        schema: String::new(),
+                        table: "vec".into(),
+                    },
+                ];
+                this.active = Some(0);
+                this.columns = vec!["id".into()];
+                this.rows = vec![vec!["1".into()]];
+                this.table_page = 2;
+                this.table_has_more = true;
+                this.table_total_rows = None;
+                let delegate = make_delegate(mysql_conn.clone(), "users", cx.entity().downgrade());
+                this.install_grid(delegate, window, cx);
+                assert!(this.active_table_supports_last_page());
+                cx.notify();
+            });
+            window.draw(cx).clear(cx);
+        });
+        visual_cx.run_until_parked();
+
+        visual_cx.update(|window, cx| {
+            app.update(cx, |this, cx| {
+                this.table_total_rows = Some(250);
+                cx.notify();
+            });
+            window.draw(cx).clear(cx);
+        });
+        visual_cx.run_until_parked();
+
+        // Save MySQL tab (with table_total_rows = Some(250)), switch to Milvus tab, then back.
+        visual_cx.update(|window, cx| {
+            app.update(cx, |this, cx| {
+                this.save_active_table_result();
+                this.active = Some(1);
+                this.table_page = 1;
+                this.table_has_more = true;
+                this.table_total_rows = None;
+                let delegate = make_delegate(milvus_conn.clone(), "vec", cx.entity().downgrade());
+                this.install_grid(delegate, window, cx);
+                assert!(!this.active_table_supports_last_page());
+                this.save_active_table_result();
+
+                this.active = Some(0);
+                let restored = this.restore_table_result("conn-mysql|app|users", window, cx);
+                assert!(restored);
+                assert_eq!(this.table_page, 2);
+                assert_eq!(this.table_total_rows, Some(250));
+                assert!(this.active_table_supports_last_page());
+
+                this.clear_table_filters(window, cx);
+                assert_eq!(this.table_page, 1);
+                assert!(!this.table_has_more);
+                assert_eq!(this.table_total_rows, None);
+            });
+            window.draw(cx).clear(cx);
+        });
+        visual_cx.run_until_parked();
+
+        std::fs::remove_dir_all(&dir).ok();
     }
 }
