@@ -6,6 +6,45 @@ entry corresponds to a `desktop-vX.Y.Z` GitHub tag and release.
 
 ## [Unreleased]
 
+## [0.1.21] - 2026-12-17
+
+### English
+
+#### Added
+
+- Table pagination **First Page** and **Last Page** controls alongside
+  Previous/Next, with on-demand total row counting across SQL dialects,
+  Cypher, nGQL, SOQL, and structured stores (`/api/table/count`), cancellable
+  Last Page loading, `Page X / Y` display when total rows are known, and
+  per-tab total count persistence across tab switches.
+
+#### Changed
+
+- On macOS, closing the main window now hides the app instead of destroying the
+  window (exiting native fullscreen first when needed), preserving open tabs and
+  workspace state until Quit (`Cmd+Q`) and restoring the tracked main window on
+  Dock reopen or Bring All to Front.
+- Redesigned the GitHub Pages product website (`site/`) with Apple Liquid Glass
+  UI, floating glass navigation, and refined hero, FAQ, and release header
+  styling.
+
+### 中文
+
+#### 新增
+
+- 表数据分页栏新增 **首页** 与 **尾页** 按钮，支持按需查询总行数（覆盖 SQL 方言、
+  Cypher、nGQL、SOQL 及 MongoDB/ES/Solr/CouchDB/Meilisearch/Nacos/Consul 结构化计数
+  端点 `/api/table/count`）、可中断的末页跳转、已知总行数时展示 `第 X / Y 页`，
+  以及跨标签页保存与恢复总行数状态。
+
+#### 优化
+
+- 在 macOS 上点击主窗口关闭按钮改为隐藏应用而非销毁窗口（全屏状态下会先退出
+  原生全屏再隐藏），保留打开的标签页与工作区状态直至主动退出（`Cmd+Q`），点击
+  Dock 图标或「前置全部窗口」时直接恢复原主窗口。
+- 使用 Apple Liquid Glass UI 视觉风格重塑 GitHub Pages 产品官网（`site/`），
+  优化悬浮玻璃导航栏、首屏指标、FAQ 与版本徽章排版。
+
 ## [0.1.20] - 2026-12-16
 
 ### English
