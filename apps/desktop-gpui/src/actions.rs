@@ -316,8 +316,26 @@ impl Omdb {
             })
             .detach();
         }
+        cx.on_focus_lost(window, |this, window, cx| {
+            let has_live_focus = window
+                .focused(cx)
+                .is_some_and(|handle| handle.is_rendered(window));
+            if !has_live_focus
+                && !window.has_active_dialog(cx)
+                && !window.has_active_sheet(cx)
+                && this.focus_handle.is_rendered(window)
+            {
+                this.focus_workspace(window, cx);
+                window.defer(cx, |window, _| window.refresh());
+            }
+        })
+        .detach();
         window.focus(&this.focus_handle, cx);
         this
+    }
+
+    pub(crate) fn focus_workspace(&self, window: &mut Window, cx: &mut App) {
+        window.focus(&self.focus_handle, cx);
     }
 
     /// Load the connection list without holding up the first frame.
@@ -5422,6 +5440,9 @@ impl Omdb {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let had_grid_focus = self.grid.as_ref().is_some_and(|old| {
+            Focusable::focus_handle(&*old.read(cx), cx).contains_focused(window, cx)
+        });
         let widths = delegate.widths.clone();
         let grid = cx.new(|cx| {
             TableState::new(delegate, window, cx)
@@ -5430,6 +5451,10 @@ impl Omdb {
                 .row_header(false)
         });
         self.grid = Some(grid.clone());
+        if had_grid_focus {
+            let handle = Focusable::focus_handle(&*grid.read(cx), cx);
+            window.focus(&handle, cx);
+        }
         cx.subscribe_in(
             &grid,
             window,
@@ -8112,6 +8137,7 @@ impl Omdb {
         };
         self.show_query = false;
         self.active = Some(index);
+        self.focus_workspace(window, cx);
         if tab.kind == TabKind::Database {
             self.load_active(window, cx);
             return;
@@ -8150,6 +8176,7 @@ impl Omdb {
             return;
         }
         if !self.show_query && self.active == Some(index) {
+            self.focus_workspace(window, cx);
             return;
         }
         self.save_active_query_result();
@@ -8558,6 +8585,7 @@ impl Omdb {
                 self.sync_props_if_open(window, cx);
             } else {
                 self.apply_query_result(None);
+                self.focus_workspace(window, cx);
                 cx.notify();
             }
         } else if was_active {
@@ -8570,6 +8598,7 @@ impl Omdb {
                 .and_then(|query| query.result.clone());
             self.apply_query_result(result);
             self.prefetch_active_query_columns(cx);
+            self.focus_workspace(window, cx);
             cx.notify();
         } else {
             cx.notify();
@@ -8788,6 +8817,7 @@ impl Omdb {
             self.pending_edits.clear();
             self.new_rows.clear();
             self.pending_deletes.clear();
+            self.focus_workspace(window, cx);
         } else if was_active || !had_active {
             let next = index.min(self.tabs.len() - 1);
             self.cancel_running_query();
@@ -8847,6 +8877,7 @@ impl Omdb {
                 let result = self.queries.first().and_then(|query| query.result.clone());
                 self.apply_query_result(result);
                 self.prefetch_active_query_columns(cx);
+                self.focus_workspace(window, cx);
                 cx.notify();
             }
         }
@@ -8902,6 +8933,7 @@ impl Omdb {
                         self.prefetch_active_query_columns(cx);
                     }
                 }
+                self.focus_workspace(window, cx);
                 cx.notify();
             }
         }

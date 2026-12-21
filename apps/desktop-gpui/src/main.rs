@@ -4265,6 +4265,7 @@ impl Omdb {
         v_flex()
             .size_full()
             .key_context("Workspace")
+            .track_focus(&self.focus_handle)
             .text_sm()
             .bg(crate::theme::pane(cx))
             .text_color(colors.foreground)
@@ -6232,6 +6233,310 @@ mod export_tests {
             window.draw(cx).clear(cx);
         });
         visual_cx.run_until_parked();
+
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[gpui::test]
+    fn tab_click_and_close_preserve_workspace_close_shortcut(cx: &mut gpui::TestAppContext) {
+        let dir = std::env::temp_dir().join(format!("omdb-gpui-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::env::set_var("OMDB_DATA_DIR", &dir);
+
+        cx.update(|cx| {
+            cx.text_system()
+                .add_fonts(
+                    guic_gpui_assets::BUNDLED_FONTS
+                        .iter()
+                        .map(|font| Cow::Borrowed(*font))
+                        .collect(),
+                )
+                .expect("bundled fonts must load");
+            gpui_kit::init(cx);
+            keymap::install(cx);
+            theme::apply(theme::ThemeChoice::GlassLight, true, cx);
+        });
+        let initial_settings = load_settings();
+        save_settings(
+            &initial_settings.language,
+            theme::ThemeChoice::GlassLight,
+            None,
+            &initial_settings.fonts(),
+            initial_settings.grid_show_types,
+            initial_settings.show_comments,
+            initial_settings.grid_zoom,
+        );
+
+        let opened = cx.update(|cx| open_shell_window(cx, None, false));
+        assert!(opened, "open_shell_window should succeed");
+        cx.run_until_parked();
+
+        let win_handle = cx.windows()[0];
+        let mut visual_cx = gpui::VisualTestContext::from_window(win_handle, cx);
+        visual_cx.simulate_resize(gpui_kit::size(px(1200.), px(780.)));
+
+        let draw = |cx: &mut gpui::VisualTestContext| {
+            cx.update(|window, cx| {
+                window.draw(cx).clear(cx);
+            });
+            cx.run_until_parked();
+        };
+        let click_selector = |cx: &mut gpui::VisualTestContext, selector: &'static str| {
+            let bounds = cx
+                .debug_bounds(selector)
+                .unwrap_or_else(|| panic!("expected debug_bounds for {selector}"));
+            let center = bounds.center();
+            cx.simulate_mouse_move(center, None, Default::default());
+            draw(cx);
+            cx.simulate_mouse_down(center, MouseButton::Left, Default::default());
+            draw(cx);
+            cx.simulate_mouse_up(center, MouseButton::Left, Default::default());
+            draw(cx);
+        };
+
+        let app: Entity<Omdb> = visual_cx
+            .update(|window, cx| {
+                window
+                    .root::<gpui_kit::component::Root>()
+                    .flatten()
+                    .and_then(|r| r.read(cx).view().clone().downcast::<Omdb>().ok())
+            })
+            .expect("main window Root should wrap Omdb entity");
+
+        let mut mysql_conn = connection();
+        mysql_conn.id = "conn-mysql".into();
+        mysql_conn.db_type = "mysql".into();
+
+        let make_delegate =
+            |conn: Connection, table_name: &str, app_weak: gpui_kit::WeakEntity<Omdb>| {
+                GridDelegate {
+                    columns: vec!["id".into()],
+                    rows: vec![vec!["1".into()]],
+                    meta: vec![ColumnMeta {
+                        name: "id".into(),
+                        data_type: "int".into(),
+                        is_nullable: false,
+                        is_primary_key: true,
+                        comment: String::new(),
+                        column_default: None,
+                        extra: None,
+                    }],
+                    show_comments: false,
+                    show_types: false,
+                    zoom: 1.0,
+                    null_display_text: "NULL".into(),
+                    hidden: HashSet::new(),
+                    widths: Rc::new(RefCell::new(HashMap::new())),
+                    viewport: Rc::new(Cell::new(600.0)),
+                    order: vec![0],
+                    frozen: 0,
+                    app: app_weak.clone(),
+                    connection: Some(conn),
+                    table_name: Some(table_name.to_string()),
+                    row_offset: 0,
+                    selected: 0,
+                    selection: crate::grid::GridSelection::default(),
+                    editing: None,
+                    dirty: HashSet::new(),
+                    new_rows: HashSet::new(),
+                    deleted_rows: HashSet::new(),
+                    weak: Some(app_weak),
+                    editable: true,
+                    sort_keys: Vec::new(),
+                    fit_widths: RefCell::new(HashMap::new()),
+                }
+            };
+
+        let make_table_state = |conn: Connection,
+                                table_name: &str,
+                                app_weak: gpui_kit::WeakEntity<Omdb>,
+                                window: &mut Window,
+                                cx: &mut Context<Omdb>| {
+            let delegate = make_delegate(conn, table_name, app_weak);
+            let grid = cx.new(|cx| {
+                TableState::new(delegate, window, cx)
+                    .col_resizable(true)
+                    .cell_selectable(true)
+                    .row_header(false)
+            });
+            TableResultState {
+                grid: Some(grid),
+                columns: vec!["id".into()],
+                column_meta: Vec::new(),
+                rows: vec![vec!["1".into()]],
+                table_has_more: false,
+                table_page: 1,
+                table_total_rows: Some(1),
+                selected_row: 0,
+                selected_column: 0,
+                where_value: String::new(),
+                order_value: String::new(),
+                filters_visible: false,
+                query_ms: None,
+                pending_edits: HashMap::new(),
+                new_rows: HashSet::new(),
+                pending_deletes: HashMap::new(),
+            }
+        };
+
+        let mut query_key = String::new();
+        let mut users_grid: Option<Entity<TableState<GridDelegate>>> = None;
+        visual_cx.update(|window, cx| {
+            app.update(cx, |this, cx| {
+                this.connections = vec![mysql_conn.clone()];
+                this.open_query(window, cx);
+                query_key = this.queries[0].key.clone();
+
+                let users_key = "conn-mysql|app|users".to_string();
+                let orders_key = "conn-mysql|app|orders".to_string();
+                let users_state = make_table_state(
+                    mysql_conn.clone(),
+                    "users",
+                    cx.entity().downgrade(),
+                    window,
+                    cx,
+                );
+                let orders_state = make_table_state(
+                    mysql_conn.clone(),
+                    "orders",
+                    cx.entity().downgrade(),
+                    window,
+                    cx,
+                );
+                this.table_results
+                    .insert(users_key.clone(), users_state.clone());
+                this.table_results.insert(orders_key.clone(), orders_state);
+                this.tabs = vec![
+                    Tab {
+                        kind: TabKind::Table,
+                        key: users_key,
+                        title: "users".into(),
+                        connection_id: "conn-mysql".into(),
+                        database: "app".into(),
+                        schema: String::new(),
+                        table: "users".into(),
+                    },
+                    Tab {
+                        kind: TabKind::Table,
+                        key: orders_key,
+                        title: "orders".into(),
+                        connection_id: "conn-mysql".into(),
+                        database: "app".into(),
+                        schema: String::new(),
+                        table: "orders".into(),
+                    },
+                ];
+                this.show_query = false;
+                this.active = Some(0);
+                this.columns = vec!["id".into()];
+                this.rows = vec![vec!["1".into()]];
+                this.grid = users_state.grid.clone();
+                users_grid = users_state.grid.clone();
+                this.table_page = 1;
+                this.table_has_more = false;
+                this.table_total_rows = Some(1);
+                cx.notify();
+            });
+            window.draw(cx).clear(cx);
+        });
+        visual_cx.run_until_parked();
+
+        // Scenario A: focus Tab 0 grid, click Tab 1 with the mouse, press Cmd+W.
+        visual_cx.update(|window, cx| {
+            let grid = users_grid.as_ref().expect("users grid");
+            Focusable::focus_handle(&*grid.read(cx), cx).focus(window, cx);
+        });
+        draw(&mut visual_cx);
+
+        click_selector(&mut visual_cx, "tab-label-tab-conn-mysql|app|orders");
+        assert_eq!(visual_cx.read_entity(&app, |this, _| this.active), Some(1));
+        assert!(visual_cx.update(|window, cx| window.is_action_available(&CloseTab, cx)));
+
+        visual_cx.simulate_keystrokes("cmd-w");
+        draw(&mut visual_cx);
+        assert_eq!(
+            visual_cx.read_entity(&app, |this, _| (this.tabs.len(), this.active)),
+            (1, Some(0)),
+            "Cmd+W after clicking Tab 1 should close orders"
+        );
+
+        // Scenario B: consecutive Cmd+W closes Tab 0 without clicking outside.
+        visual_cx.simulate_keystrokes("cmd-w");
+        draw(&mut visual_cx);
+        assert!(
+            visual_cx.read_entity(&app, |this, _| this.tabs.is_empty()),
+            "consecutive Cmd+W should close users"
+        );
+
+        // Scenario C: clicking a Query tab from a focused Table grid, then Cmd+W.
+        visual_cx.update(|window, cx| {
+            app.update(cx, |this, cx| {
+                let users_key = "conn-mysql|app|users".to_string();
+                let users_state = make_table_state(
+                    mysql_conn.clone(),
+                    "users",
+                    cx.entity().downgrade(),
+                    window,
+                    cx,
+                );
+                this.table_results
+                    .insert(users_key.clone(), users_state.clone());
+                this.tabs.push(Tab {
+                    kind: TabKind::Table,
+                    key: users_key,
+                    title: "users".into(),
+                    connection_id: "conn-mysql".into(),
+                    database: "app".into(),
+                    schema: String::new(),
+                    table: "users".into(),
+                });
+                this.show_query = false;
+                this.active = Some(0);
+                this.grid = users_state.grid.clone();
+                users_grid = users_state.grid.clone();
+                cx.notify();
+            });
+            window.draw(cx).clear(cx);
+        });
+        visual_cx.run_until_parked();
+
+        visual_cx.update(|window, cx| {
+            let grid = users_grid.as_ref().expect("users grid");
+            Focusable::focus_handle(&*grid.read(cx), cx).focus(window, cx);
+        });
+        draw(&mut visual_cx);
+
+        let query_selector: &'static str =
+            Box::leak(format!("tab-label-tab-{query_key}").into_boxed_str());
+        click_selector(&mut visual_cx, query_selector);
+        assert!(visual_cx.read_entity(&app, |this, _| this.show_query));
+        assert!(visual_cx.update(|window, cx| window.is_action_available(&CloseTab, cx)));
+
+        visual_cx.simulate_keystrokes("cmd-w");
+        draw(&mut visual_cx);
+        assert!(
+            visual_cx.read_entity(&app, |this, _| this.queries.is_empty()),
+            "Cmd+W after clicking Query tab should close the query tab"
+        );
+
+        // Scenario D: after focus blur, on_focus_lost and clicking the active tab keep Cmd+W working.
+        visual_cx.update(|window, cx| {
+            window.blur(cx);
+        });
+        draw(&mut visual_cx);
+        assert!(
+            visual_cx.update(|window, cx| window.is_action_available(&CloseTab, cx)),
+            "on_focus_lost should keep CloseTab available after blur"
+        );
+
+        click_selector(&mut visual_cx, "tab-label-tab-conn-mysql|app|users");
+        assert!(visual_cx.update(|window, cx| window.is_action_available(&CloseTab, cx)));
+        visual_cx.simulate_keystrokes("cmd-w");
+        draw(&mut visual_cx);
+        assert!(
+            visual_cx.read_entity(&app, |this, _| this.tabs.is_empty()),
+            "Cmd+W after clicking already-active tab should close users"
+        );
 
         std::fs::remove_dir_all(&dir).ok();
     }

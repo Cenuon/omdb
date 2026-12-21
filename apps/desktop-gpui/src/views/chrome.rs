@@ -656,7 +656,16 @@ impl Omdb {
             .gap_1()
             .text_sm()
             .child(icon)
-            .child(div().max_w(px(180.)).truncate().child(title))
+            .child(
+                div()
+                    .debug_selector({
+                        let id = id.clone();
+                        move || format!("tab-label-{id}")
+                    })
+                    .max_w(px(180.))
+                    .truncate()
+                    .child(title),
+            )
             .on_key_down(|event, window, cx| match event.keystroke.key.as_str() {
                 "left" => window.focus_prev(cx),
                 "right" => window.focus_next(cx),
@@ -680,11 +689,13 @@ impl Omdb {
                         .and_then(|query| query.result.clone());
                     this.apply_query_result(result);
                     this.prefetch_active_query_columns(cx);
+                    this.focus_workspace(window, cx);
                     cx.notify();
                 }
                 None => {
                     this.close_query_menus();
                     this.show_query = true;
+                    this.focus_workspace(window, cx);
                     cx.notify();
                 }
             }));
