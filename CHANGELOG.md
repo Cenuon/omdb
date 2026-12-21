@@ -6,6 +6,27 @@ entry corresponds to a `desktop-vX.Y.Z` GitHub tag and release.
 
 ## [Unreleased]
 
+## [0.1.22] - 2026-12-21
+
+### English
+
+#### Fixed
+
+- Fixed `Cmd+W` (`CloseTab`) not responding after clicking a tab in the tab
+  strip, closing a tab consecutively, or reloading a table grid: tab clicks,
+  tab switches/closes, grid replacements, detached windows, and GPUI's
+  `on_focus_lost` fallback now keep workspace focus inside `Omdb` instead of
+  letting orphaned focus handles fall back to `Root`.
+
+### 中文
+
+#### 修复
+
+- 修复鼠标点击标签、连续关闭标签或重新加载表数据后按 `Cmd+W`（关闭标签页）
+  无反应的问题：在标签点击、切换/关闭标签、表格重建、独立窗口以及
+  `on_focus_lost` 兜底中保持工作区焦点归属 `Omdb`，避免失效焦点回落至根节点
+  导致 `Workspace` 快捷键失效。
+
 ## [0.1.21] - 2026-12-17
 
 ### English
