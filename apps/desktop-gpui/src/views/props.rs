@@ -198,7 +198,7 @@ impl Omdb {
                                 if column.is_primary_key {
                                     header = header.child(badge("PK", crate::theme::key_ink()));
                                 }
-                                if !column.is_nullable && !column.is_primary_key {
+                                if column.is_nullable == Some(false) && !column.is_primary_key {
                                     header = header.child(badge("NOT NULL", muted));
                                 }
                                 let mut details = v_flex().gap(px(2.));
@@ -603,9 +603,15 @@ impl Omdb {
                         colors,
                         cx.listener(|this, _, _, cx| {
                             let mut text = this.columns.join("\t");
+                            let null_display_text = this.null_display_text.as_str();
                             for row in &this.rows {
                                 text.push('\n');
-                                text.push_str(&row.join("\t"));
+                                text.push_str(
+                                    &row.iter()
+                                        .map(|cell| cell.display_text(null_display_text))
+                                        .collect::<Vec<_>>()
+                                        .join("\t"),
+                                );
                             }
                             cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(text));
                             this.show_notice(tr("已复制"), cx);

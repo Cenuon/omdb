@@ -47,7 +47,7 @@ impl Omdb {
                                     colors.muted_foreground
                                 })
                                 .into_any_element(),
-                            TabKind::McpHistory => {
+                            TabKind::McpHistory | TabKind::QueryHistory => {
                                 crate::ui::icons::lucide(icondata_lu::LuHistory, 16.)
                                     .text_color(if is_active {
                                         colors.blue
@@ -113,13 +113,18 @@ impl Omdb {
                                 })
                                 .into_any_element(),
                         };
-                        let tint = self
+                        let connection = self
                             .connections
                             .iter()
-                            .find(|connection| connection.id == item.connection_id)
-                            .and_then(|connection| {
-                                connection.color().and_then(connection_color_value)
-                            });
+                            .find(|connection| connection.id == item.connection_id);
+                        let tint = connection.and_then(|connection| {
+                            connection.color().and_then(connection_color_value)
+                        });
+                        let production = connection.is_some_and(|connection| {
+                            connection.is_production_database(&item.database)
+                        });
+                        let read_only = connection.is_some_and(Connection::is_read_only);
+                        let dirty = self.is_table_tab_dirty(index, cx);
                         self.tab_chip(
                             format!("tab-{}", item.key),
                             icon,
@@ -127,19 +132,27 @@ impl Omdb {
                             is_active,
                             Some(CloseTarget::Table(close_index)),
                             tint,
+                            dirty,
+                            production,
+                            read_only,
                             colors,
                             cx,
                         )
                     }))
                     .children(self.queries.iter().enumerate().map(|(index, query)| {
                         let is_active = self.show_query && self.active_query == Some(index);
-                        let tint = self
+                        let connection = self
                             .connections
                             .iter()
-                            .find(|connection| connection.id == query.connection_id)
-                            .and_then(|connection| {
-                                connection.color().and_then(connection_color_value)
-                            });
+                            .find(|connection| connection.id == query.connection_id);
+                        let tint = connection.and_then(|connection| {
+                            connection.color().and_then(connection_color_value)
+                        });
+                        let production = connection.is_some_and(|connection| {
+                            connection.is_production_database(&query.database)
+                        });
+                        let read_only = connection.is_some_and(Connection::is_read_only);
+                        let dirty = self.is_query_tab_dirty(index, cx);
                         self.tab_chip(
                             format!("tab-{}", query.key),
                             crate::ui::icons::query(is_active, 16.),
@@ -147,6 +160,9 @@ impl Omdb {
                             is_active,
                             Some(CloseTarget::Query(index)),
                             tint,
+                            dirty,
+                            production,
+                            read_only,
                             colors,
                             cx,
                         )
@@ -203,6 +219,9 @@ impl Omdb {
         let is_mcp_history_tab = tab
             .as_ref()
             .is_some_and(|tab| tab.kind == TabKind::McpHistory);
+        let is_query_history_tab = tab
+            .as_ref()
+            .is_some_and(|tab| tab.kind == TabKind::QueryHistory);
         let is_schema_sync_tab = tab
             .as_ref()
             .is_some_and(|tab| tab.kind == TabKind::SchemaSync);
@@ -258,6 +277,7 @@ impl Omdb {
                     && !is_user_admin_tab
                     && !is_keymap_tab
                     && !is_mcp_history_tab
+                    && !is_query_history_tab
                     && !is_schema_sync_tab
                     && !is_data_sync_tab
                     && !is_er_diagram_tab
@@ -282,6 +302,11 @@ impl Omdb {
             } else if is_mcp_history_tab {
                 match &tab {
                     Some(tab) => self.mcp_history_pane(tab, cx),
+                    None => div().into_any_element(),
+                }
+            } else if is_query_history_tab {
+                match &tab {
+                    Some(tab) => self.query_history_pane(tab, cx),
                     None => div().into_any_element(),
                 }
             } else if is_schema_sync_tab {
@@ -429,6 +454,9 @@ impl Omdb {
                 )
         };
 
+        let affected_text = reportable_affected_rows(&info.sql, info.affected_rows)
+            .map(|rows| rows.to_string())
+            .unwrap_or_else(|| tr("未报告").to_string());
         v_flex()
             .id("query-summary")
             .flex_1()
@@ -446,6 +474,7 @@ impl Omdb {
                 h_flex()
                     .gap_2()
                     .child(card(tr("返回行数"), info.rows.to_string()))
+                    .child(card(tr("受影响行数"), affected_text))
                     .child(card(tr("列数"), info.columns.to_string()))
                     .child(card(
                         tr("耗时"),
@@ -462,8 +491,37 @@ impl Omdb {
                         format!("{} / {} / {}", info.connection, info.database, info.schema),
                         colors.foreground,
                     ))
-                    .child(detail(tr("状态"), status.to_string(), status_color)),
+                    .child(detail(tr("状态"), status.to_string(), status_color))
+                    .when(info.truncated, |this| {
+                        this.child(detail(
+                            tr("结果已截断"),
+                            trf(
+                                "结果已截断（上限 {limit} 行）",
+                                &[("limit", self.query_limit.to_string())],
+                            ),
+                            colors.warning,
+                        ))
+                    }),
             )
+            .when(!info.messages.is_empty(), |this| {
+                this.child(
+                    v_flex()
+                        .gap_1()
+                        .p_3()
+                        .rounded(px(1.))
+                        .border_1()
+                        .border_color(colors.border)
+                        .bg(colors.secondary.opacity(0.25))
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(muted)
+                                .child(tr("服务器消息")),
+                        )
+                        .child(crate::views::common::query_messages_list(&info.messages, colors)),
+                )
+            })
             .when_some(info.error.clone(), |this, error| {
                 this.child(
                     div()
@@ -561,7 +619,27 @@ impl Omdb {
                         div()
                             .text_color(muted)
                             .child(trf("{} 行 / {} 列", &[("", info.rows.to_string()), ("", info.columns.to_string())])),
-                    ),
+                    )
+                    .child(div().text_color(colors.border).child("·"))
+                    .child(
+                        div().text_color(muted).child(format!(
+                            "{}: {}",
+                            tr("受影响行数"),
+                            reportable_affected_rows(&info.sql, info.affected_rows)
+                                .map(|rows| rows.to_string())
+                                .unwrap_or_else(|| tr("未报告").to_string())
+                        )),
+                    )
+                    .when(info.truncated, |this| {
+                        this.child(ui::controls::status_tag(
+                            trf(
+                                "结果已截断（上限 {limit} 行）",
+                                &[("limit", self.query_limit.to_string())],
+                            ),
+                            colors.warning,
+                            colors,
+                        ))
+                    }),
             )
             .child(
                 div()
@@ -587,6 +665,26 @@ impl Omdb {
                     .text_color(colors.foreground)
                     .child(info.sql.clone()),
             )
+            .when(!info.messages.is_empty(), |this| {
+                this.child(
+                    v_flex()
+                        .w_full()
+                        .gap_1()
+                        .p_3()
+                        .rounded(px(1.))
+                        .border_1()
+                        .border_color(colors.border)
+                        .bg(colors.secondary.opacity(0.25))
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(muted)
+                                .child(tr("服务器消息")),
+                        )
+                        .child(crate::views::common::query_messages_list(&info.messages, colors)),
+                )
+            })
             .when_some(info.error.clone(), |this, error| {
                 this.child(
                     div()
@@ -604,6 +702,7 @@ impl Omdb {
     }
 
     /// One tab in the strip: icon, title, optional close button.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn tab_chip(
         &self,
         id: String,
@@ -612,6 +711,9 @@ impl Omdb {
         is_active: bool,
         close: Option<CloseTarget>,
         tint: Option<Hsla>,
+        dirty: bool,
+        production: bool,
+        read_only: bool,
         colors: gpui_kit::component::ThemeColor,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
@@ -657,14 +759,40 @@ impl Omdb {
             .text_sm()
             .child(icon)
             .child(
-                div()
-                    .debug_selector({
-                        let id = id.clone();
-                        move || format!("tab-label-{id}")
+                h_flex()
+                    .gap(px(4.))
+                    .items_center()
+                    .min_w_0()
+                    .child(
+                        div()
+                            .debug_selector({
+                                let id = id.clone();
+                                move || format!("tab-label-{id}")
+                            })
+                            .max_w(px(180.))
+                            .truncate()
+                            .child(title),
+                    )
+                    .when(production, |this| {
+                        this.child(
+                            div()
+                                .flex_none()
+                                .text_xs()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(colors.danger)
+                                .child("PROD"),
+                        )
                     })
-                    .max_w(px(180.))
-                    .truncate()
-                    .child(title),
+                    .when(read_only, |this| {
+                        this.child(
+                            div()
+                                .flex_none()
+                                .text_xs()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(colors.warning)
+                                .child(tr("只读")),
+                        )
+                    }),
             )
             .on_key_down(|event, window, cx| match event.keystroke.key.as_str() {
                 "left" => window.focus_prev(cx),
@@ -676,21 +804,7 @@ impl Omdb {
                     this.activate_table_tab(index, window, cx);
                 }
                 Some(CloseTarget::Query(index)) => {
-                    this.save_active_query_result();
-                    this.save_active_table_result();
-                    this.cancel_running_query();
-                    this.hide_props_now(cx);
-                    this.close_query_menus();
-                    this.show_query = true;
-                    this.active_query = Some(index);
-                    let result = this
-                        .queries
-                        .get(index)
-                        .and_then(|query| query.result.clone());
-                    this.apply_query_result(result);
-                    this.prefetch_active_query_columns(cx);
-                    this.focus_workspace(window, cx);
-                    cx.notify();
+                    this.activate_query_tab(index, window, cx);
                 }
                 None => {
                     this.close_query_menus();
@@ -728,6 +842,16 @@ impl Omdb {
                     .hover(|style| style.bg(colors.sidebar_accent))
             })
             .child(label);
+        if dirty {
+            chip = chip.child(
+                div()
+                    .flex_none()
+                    .w(px(6.))
+                    .h(px(6.))
+                    .rounded_full()
+                    .bg(colors.warning),
+            );
+        }
         if let Some(target) = close {
             let close_variant = gpui_kit::component::button::ButtonCustomVariant::new(cx)
                 .color(gpui_kit::transparent_black())
@@ -791,8 +915,8 @@ impl Omdb {
                 .item(
                     PopupMenuItem::new(tr("全部关闭"))
                         .disabled(tab_total == 0)
-                        .on_click(move |_, _, cx| {
-                            let _ = weak_all.update(cx, |this, cx| this.close_all_tabs(cx));
+                        .on_click(move |_, window, cx| {
+                            let _ = weak_all.update(cx, |this, cx| this.close_all_tabs(window, cx));
                         }),
                 )
                 .separator();

@@ -482,3 +482,41 @@ mod tests {
         assert!(PROPS_SPLIT_MAX <= 0.5);
     }
 }
+
+/// Semantic colour for a server message severity: errors in danger, warnings
+/// in warning, everything else (NOTICE / INFO / Note) in muted ink.
+pub(crate) fn query_message_severity_color(
+    severity: &str,
+    colors: gpui_kit::component::ThemeColor,
+) -> Hsla {
+    let lower = severity.to_ascii_lowercase();
+    if lower.contains("error") || lower.contains("fatal") || lower.contains("panic") {
+        colors.danger
+    } else if lower.contains("warn") {
+        colors.warning
+    } else {
+        colors.muted_foreground
+    }
+}
+
+/// Render server messages (`RAISE NOTICE`, MySQL warnings, SQL Server PRINT…)
+/// one per line using [`omdb_core::types::QueryMessage::format_line`].
+pub(crate) fn query_messages_list(
+    messages: &[omdb_core::types::QueryMessage],
+    colors: gpui_kit::component::ThemeColor,
+) -> gpui_kit::AnyElement {
+    if messages.is_empty() {
+        return div().into_any_element();
+    }
+    v_flex()
+        .w_full()
+        .gap_1()
+        .children(messages.iter().map(|message| {
+            div()
+                .w_full()
+                .text_xs()
+                .text_color(query_message_severity_color(&message.severity, colors))
+                .child(message.format_line())
+        }))
+        .into_any_element()
+}

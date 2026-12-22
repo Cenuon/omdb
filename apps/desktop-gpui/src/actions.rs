@@ -9,6 +9,41 @@ enum PageLoadMode {
     LastPage,
 }
 
+/// How pending inline edits are submitted to the backend.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum BatchSaveRoute {
+    Empty,
+    Single,
+    Transaction,
+}
+
+/// One statement keeps the historical single-statement path so saves still
+/// work on engines that cannot open a transaction. Two or more statements must
+/// go through the atomic transaction endpoint.
+pub(crate) fn batch_save_route(statement_count: usize) -> BatchSaveRoute {
+    match statement_count {
+        0 => BatchSaveRoute::Empty,
+        1 => BatchSaveRoute::Single,
+        _ => BatchSaveRoute::Transaction,
+    }
+}
+
+/// The core rejects transaction batches on backends that cannot roll back.
+/// We fail closed instead of silently falling back to sequential execution.
+pub(crate) fn is_unsupported_transaction_error(message: &str) -> bool {
+    let lower = message.to_ascii_lowercase();
+    lower.contains("cannot provide a rollbackable transaction")
+        || lower.contains("run without use_transaction")
+}
+
+fn batch_save_error_message(error: &str) -> String {
+    if is_unsupported_transaction_error(error) {
+        tr("此数据库不支持可回滚的批量事务，批量修改未执行。请一次保存一处修改。").to_string()
+    } else {
+        trf("保存失败: {error}", &[("error", error.to_string())])
+    }
+}
+
 impl Omdb {
     pub(crate) fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let initial_settings = crate::load_settings();
@@ -130,6 +165,7 @@ impl Omdb {
             database_has_tables: HashMap::new(),
             table_sizes: HashMap::new(),
             error: None,
+            quick_palette: None,
             open_connections: HashSet::new(),
             databases: HashMap::new(),
             open_databases: HashSet::new(),
@@ -181,6 +217,11 @@ impl Omdb {
             notice_id: 0,
             tools_open: false,
             query_ms: None,
+            query_affected_rows: None,
+            query_truncated: false,
+            query_messages: Vec::new(),
+            query_results: Vec::new(),
+            query_selected_result: 0,
             column_meta: Vec::new(),
             show_comments: initial_settings.show_comments,
             grid_show_types: initial_settings.grid_show_types,
@@ -211,6 +252,7 @@ impl Omdb {
             user_admin_tabs: HashMap::new(),
             keymap_tabs: HashMap::new(),
             mcp_history_tabs: HashMap::new(),
+            query_history_tabs: HashMap::new(),
             schema_sync_tabs: HashMap::new(),
             data_sync_tabs: HashMap::new(),
             er_diagram_tabs: HashMap::new(),
@@ -222,6 +264,7 @@ impl Omdb {
             confirm_dialog: None,
             pending_edits: HashMap::new(),
             new_rows: HashSet::new(),
+            new_row_staged: HashSet::new(),
             pending_deletes: HashMap::new(),
             saving: false,
             update: None,
@@ -638,6 +681,165 @@ impl Omdb {
             return;
         };
         self.run_sql_file_dialog(&connection_id, &database, window, cx);
+    }
+
+    /// Context-aware Save (Cmd+S): file/scratch query tabs save SQL, table
+    /// tabs commit pending grid edits, and table designer tabs save DDL.
+    pub(crate) fn save_active_context(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let query_file_backed = self
+            .active_query
+            .and_then(|index| self.queries.get(index))
+            .is_some_and(|query| query.file_path.is_some());
+        let active_tab_kind = self
+            .active
+            .and_then(|index| self.tabs.get(index))
+            .map(|tab| tab.kind);
+        match save_dispatch_plan(
+            self.show_query,
+            query_file_backed,
+            active_tab_kind,
+            self.has_pending_changes(),
+        ) {
+            SaveDispatch::SaveQueryFile => self.save_active_query_file(cx),
+            SaveDispatch::SaveQueryFileAs => self.save_sql_file_as(cx),
+            SaveDispatch::SaveTableEdits => self.save_pending_edits(window, cx),
+            SaveDispatch::NoticeNoPendingEdits => {
+                self.show_notice(tr("当前没有待保存的修改"), cx)
+            }
+            SaveDispatch::SaveTableDesigner => {
+                let Some(tab) = self.active.and_then(|index| self.tabs.get(index)).cloned()
+                else {
+                    self.show_notice(tr("当前标签页没有可保存的内容"), cx);
+                    return;
+                };
+                if let Some(view) = self.table_designer_tabs.get(&tab.key).cloned() {
+                    view.update(cx, |view, cx| view.save(window, cx));
+                } else {
+                    self.show_notice(tr("当前标签页没有可保存的内容"), cx);
+                }
+            }
+            SaveDispatch::NoticeNothingToSave => {
+                self.show_notice(tr("当前标签页没有可保存的内容"), cx)
+            }
+        }
+    }
+
+    /// Save As for the active query tab (`Shift+Cmd+S`).
+    pub(crate) fn save_sql_file_as(&mut self, cx: &mut Context<Self>) {
+        if !self.show_query {
+            self.show_notice(tr("当前标签页没有可保存的内容"), cx);
+            return;
+        }
+        let Some(query) = self
+            .active_query
+            .and_then(|index| self.queries.get(index))
+            .cloned()
+        else {
+            self.show_notice(tr("当前标签页没有可保存的内容"), cx);
+            return;
+        };
+        self.prompt_save_query_file_as(&query.key, &query.title, query.file_path.clone(), cx);
+    }
+
+    fn save_active_query_file(&mut self, cx: &mut Context<Self>) {
+        let Some(query) = self
+            .active_query
+            .and_then(|index| self.queries.get(index))
+            .cloned()
+        else {
+            self.show_notice(tr("当前标签页没有可保存的内容"), cx);
+            return;
+        };
+        if let Some(path) = query.file_path.clone() {
+            self.persist_query_file(&query.key, path, false, cx);
+        } else {
+            self.prompt_save_query_file_as(&query.key, &query.title, None, cx);
+        }
+    }
+
+    fn prompt_save_query_file_as(
+        &mut self,
+        query_key: &str,
+        title: &str,
+        existing_path: Option<PathBuf>,
+        cx: &mut Context<Self>,
+    ) {
+        let default_name = existing_path
+            .as_ref()
+            .and_then(|path| path.file_name())
+            .and_then(|name| name.to_str())
+            .map(str::to_string)
+            .unwrap_or_else(|| format!("{}.sql", safe_export_stem(title)));
+        let directory = existing_path
+            .as_ref()
+            .and_then(|path| path.parent().map(Path::to_path_buf))
+            .unwrap_or_else(export_directory);
+        let receiver = cx.prompt_for_new_path(&directory, Some(&default_name));
+        let query_key = query_key.to_string();
+        cx.spawn(async move |weak, cx| {
+            let path = match receiver.await {
+                Ok(Ok(Some(path))) => path,
+                Ok(Ok(None)) => return,
+                Ok(Err(error)) => {
+                    let _ = weak.update(cx, |this, cx| {
+                        this.show_notice(
+                            &trf("保存失败: {error}", &[("error", error.to_string())]),
+                            cx,
+                        );
+                    });
+                    return;
+                }
+                Err(_) => return,
+            };
+            let _ = weak.update(cx, |this, cx| {
+                this.persist_query_file(&query_key, path, true, cx);
+            });
+        })
+        .detach();
+    }
+
+    /// Write the query editor's current SQL to `path`. `file_path`, `title`
+    /// (when saving as) and `saved_sql` are only updated after the write
+    /// succeeds.
+    fn persist_query_file(
+        &mut self,
+        query_key: &str,
+        path: PathBuf,
+        update_title: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(sql) = self
+            .queries
+            .iter()
+            .find(|query| query.key == query_key)
+            .map(|query| query.editor.read(cx).value().to_string())
+        else {
+            return;
+        };
+        match std::fs::write(&path, sql.as_bytes()) {
+            Ok(()) => {
+                if let Some(query) = self.queries.iter_mut().find(|query| query.key == query_key) {
+                    query.file_path = Some(path.clone());
+                    query.saved_sql = sql;
+                    if update_title {
+                        if let Some(stem) = path.file_stem().and_then(|stem| stem.to_str()) {
+                            query.title = stem.to_string();
+                        }
+                    }
+                }
+                self.show_notice(
+                    &trf("已保存到 {path}", &[("path", path.display().to_string())]),
+                    cx,
+                );
+            }
+            Err(error) => {
+                self.show_notice(
+                    &trf("保存失败: {error}", &[("error", error.to_string())]),
+                    cx,
+                );
+            }
+        }
+        cx.notify();
     }
 
     pub(crate) fn apply_update_info(
@@ -2321,7 +2523,7 @@ impl Omdb {
             return Err(tr("连接对话框已关闭").to_string());
         };
         let schema = connection_form::schema_for(dialog.selected);
-        match dialog.selected.db_type {
+        let (mut config, id) = match dialog.selected.db_type {
             "nacos" => Self::connection_dialog_config_nacos(dialog, cx),
             "mq" => Self::connection_dialog_config_mq(dialog, cx),
             "mqtt" => Self::connection_dialog_config_mqtt(dialog, cx),
@@ -2329,7 +2531,9 @@ impl Omdb {
             "mongodb" => Self::connection_dialog_config_mongodb(dialog, cx),
             "redis" => Self::connection_dialog_config_redis(dialog, cx),
             _ => Self::connection_dialog_config_generic(dialog, &schema, cx),
-        }
+        }?;
+        apply_dialog_production_settings(&mut config, dialog, cx)?;
+        Ok((config, id))
     }
 
     fn connection_dialog_config_generic(
@@ -4253,6 +4457,10 @@ impl Omdb {
         else {
             return;
         };
+        if connection.is_read_only() {
+            self.read_only_notice(cx);
+            return;
+        }
         let sql = if has_mysql_table_stats(&connection.db_type) {
             format!(
                 "ALTER DATABASE {} CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;\n",
@@ -4344,8 +4552,18 @@ impl Omdb {
                 .and_then(|stem| stem.to_str())
                 .unwrap_or(tr("SQL 文件"))
                 .to_string();
+            let path_for_tab = path.clone();
+            let sql_for_tab = sql.clone();
             let _ = weak.update_in(cx, |this, window, cx| {
                 this.open_query_for_database(&connection_id, &database, &title, &sql, window, cx);
+                if let Some(query) = this
+                    .active_query
+                    .and_then(|index| this.queries.get_mut(index))
+                {
+                    query.title = title;
+                    query.file_path = Some(path_for_tab);
+                    query.saved_sql = sql_for_tab;
+                }
                 this.show_notice(tr("SQL 文件已打开，运行即可执行"), cx);
             });
         })
@@ -4379,12 +4597,26 @@ impl Omdb {
                 Ok(_) | Err(_) => return,
             };
             let task = cx.background_executor().spawn(async move {
-                let sql = dump_database_sql(&connection, &task_database, &schema, with_data)?;
-                std::fs::write(&path, sql.as_bytes()).map_err(|error| error.to_string())
+                let result = dump_database_sql(&connection, &task_database, &schema, with_data)?;
+                std::fs::write(&path, result.sql.as_bytes()).map_err(|error| error.to_string())?;
+                Ok::<DumpResult, String>(result)
             });
             let result = task.await;
             let _ = weak.update(cx, |this, cx| match result {
-                Ok(()) => this.show_notice(&trf("已转储数据库「{database}」", &[("database", database.to_string())]), cx),
+                Ok(result) if result.truncated_tables.is_empty() => {
+                    this.show_notice(&trf("已转储数据库「{database}」", &[("database", database.to_string())]), cx)
+                }
+                Ok(result) => this.show_notice(
+                    &trf(
+                        "已转储数据库「{database}」，但以下表的数据已截断至 {limit} 行：{tables}",
+                        &[
+                            ("database", database.to_string()),
+                            ("limit", DUMP_ROW_LIMIT.to_string()),
+                            ("tables", result.truncated_tables.join("、")),
+                        ],
+                    ),
+                    cx,
+                ),
                 Err(error) => this.show_notice(&trf("转储失败: {error}", &[("error", error.to_string())]), cx),
             });
         })
@@ -4540,16 +4772,38 @@ impl Omdb {
         cx.notify();
     }
 
-    fn invalidate_table_tab(&mut self, connection_id: &str, database: &str, table: &str) {
-        let Some(index) = self.active else { return };
-        let Some(tab) = self.tabs.get(index) else {
-            return;
-        };
-        if tab.connection_id == connection_id && tab.database == database && tab.table == table {
-            self.table_results.remove(&tab.key);
-            self.grid = None;
-            self.columns.clear();
-            self.rows.clear();
+    /// After CLEAR/TRUNCATE, reload the active matching table tab and drop the
+    /// saved state of background matching tabs without touching any unrelated
+    /// active surface.
+    fn refresh_table_tabs_after_clear(
+        &mut self,
+        connection_id: &str,
+        database: &str,
+        table: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (active_reload, background_keys) = table_tab_refresh_targets(
+            &self.tabs,
+            connection_id,
+            database,
+            table,
+            self.active,
+            self.show_query,
+        );
+        for key in background_keys {
+            self.table_results.remove(&key);
+        }
+        if let Some(index) = active_reload {
+            if let Some(key) = self.tabs.get(index).map(|tab| tab.key.clone()) {
+                self.table_results.remove(&key);
+            }
+            self.pending_edits.clear();
+            self.new_rows.clear();
+            self.new_row_staged.clear();
+            self.pending_deletes.clear();
+            self.sync_flags(cx);
+            self.load_active(window, cx);
         }
     }
 
@@ -4593,38 +4847,72 @@ impl Omdb {
         else {
             return;
         };
+        if connection.is_read_only() {
+            self.read_only_notice(cx);
+            return;
+        }
         let schema = self.database_schema(&connection, database);
         let new_name = format!("{table}_copy");
-        let create = format!(
-            "CREATE TABLE {} LIKE {}",
-            connection.quote(&new_name),
-            connection.quote(table)
-        );
-        let copy = if with_data {
-            Some(format!(
-                "INSERT INTO {} SELECT * FROM {}",
-                connection.quote(&new_name),
-                connection.quote(table)
-            ))
-        } else {
-            None
+        let Some(plan) = crate::dialect_ops::copy_table_plan(
+            &connection.db_type,
+            &schema,
+            table,
+            &new_name,
+            with_data,
+        ) else {
+            self.show_notice(tr("当前数据库类型不支持复制表"), cx);
+            return;
         };
         let call_id = connection_id.to_string();
         let call_database = database.to_string();
         let task_database = database.to_string();
+        let task_new_name = new_name.clone();
         let task = crate::api::spawn(cx, move || {
-            run_sql(&connection, &task_database, &schema, &create, 0, None)?;
-            if let Some(copy) = copy {
-                run_sql(&connection, &task_database, &schema, &copy, 0, None)?;
+            run_sql(&connection, &task_database, &schema, &plan.create_sql, 0, None)?;
+            let Some(copy) = plan.copy_data_sql else {
+                return Ok::<_, String>(());
+            };
+            if let Err(error) = run_sql(&connection, &task_database, &schema, &copy, 0, None) {
+                // Best-effort cleanup: a two-step copy that created the table
+                // but failed to copy data must not leave a half-built copy
+                // silently behind. Report exactly what happened.
+                let cleanup = plan.cleanup_drop_sql.as_deref().map(|drop_sql| {
+                    run_sql(&connection, &task_database, &schema, drop_sql, 0, None).is_ok()
+                });
+                return Err(match cleanup {
+                    Some(true) => trf(
+                        "复制数据失败，已删除新建的空表「{new_name}」: {error}",
+                        &[("new_name", task_new_name.clone()), ("error", error.clone())],
+                    ),
+                    Some(false) => trf(
+                        "复制数据失败，且清理新建表「{new_name}」失败，可能残留空表或部分数据表: {error}",
+                        &[("new_name", task_new_name.clone()), ("error", error.clone())],
+                    ),
+                    None => trf(
+                        "复制数据失败: {error}",
+                        &[("error", error.clone())],
+                    ),
+                });
             }
             Ok::<_, String>(())
         });
+        let loses_secondary = plan.loses_secondary_objects;
         crate::api::after(cx, task, move |this, cx, result| match result {
             Ok(()) => {
                 this.refresh_database(&call_id, &call_database, cx);
-                this.show_notice(&trf("已复制为「{new_name}」", &[("new_name", new_name.to_string())]), cx);
+                if loses_secondary {
+                    this.show_notice(
+                        &trf(
+                            "已复制为「{new_name}」。注意：该数据库的 AS SELECT 复制仅包含列与数据，不包含索引、约束或触发器。",
+                            &[("new_name", new_name.clone())],
+                        ),
+                        cx,
+                    );
+                } else {
+                    this.show_notice(&trf("已复制为「{new_name}」", &[("new_name", new_name.clone())]), cx);
+                }
             }
-            Err(message) => this.show_notice(&trf("复制表失败: {message}", &[("message", message.to_string())]), cx),
+            Err(message) => this.show_notice(&trf("复制表失败: {message}", &[("message", message.clone())]), cx),
         });
     }
 
@@ -4633,6 +4921,7 @@ impl Omdb {
         connection_id: &str,
         database: &str,
         table: &str,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let Some(connection) = self
@@ -4643,25 +4932,45 @@ impl Omdb {
         else {
             return;
         };
+        if connection.is_read_only() {
+            self.read_only_notice(cx);
+            return;
+        }
         let schema = self.database_schema(&connection, database);
         let sql = format!("DELETE FROM {}", connection.quote(table));
         let call_id = connection_id.to_string();
         let call_database = database.to_string();
         let call_table = table.to_string();
-        crate::api::run_sql(
-            cx,
-            connection,
-            call_database.clone(),
-            schema,
-            sql,
-            move |this, cx, result| match result {
+        let task_connection = connection.clone();
+        let task_database = database.to_string();
+        let task_schema = schema.clone();
+        let task = crate::api::spawn(cx, move || {
+            run_sql(
+                &task_connection,
+                &task_database,
+                &task_schema,
+                &sql,
+                0,
+                None,
+            )
+        });
+        cx.spawn_in(window, async move |weak, cx| {
+            let result = task.await;
+            let _ = weak.update_in(cx, |this, window, cx| match result {
                 Ok(_) => {
-                    this.invalidate_table_tab(&call_id, &call_database, &call_table);
+                    this.refresh_table_tabs_after_clear(
+                        &call_id,
+                        &call_database,
+                        &call_table,
+                        window,
+                        cx,
+                    );
                     this.show_notice(&trf("已清空表「{call_table}」", &[("call_table", call_table.to_string())]), cx);
                 }
                 Err(message) => this.show_notice(&trf("清空表失败: {message}", &[("message", message.to_string())]), cx),
-            },
-        );
+            });
+        })
+        .detach();
     }
 
     pub(crate) fn truncate_table(
@@ -4669,6 +4978,7 @@ impl Omdb {
         connection_id: &str,
         database: &str,
         table: &str,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let Some(connection) = self
@@ -4679,25 +4989,45 @@ impl Omdb {
         else {
             return;
         };
+        if connection.is_read_only() {
+            self.read_only_notice(cx);
+            return;
+        }
         let schema = self.database_schema(&connection, database);
         let sql = format!("TRUNCATE TABLE {}", connection.quote(table));
         let call_id = connection_id.to_string();
         let call_database = database.to_string();
         let call_table = table.to_string();
-        crate::api::run_sql(
-            cx,
-            connection,
-            call_database.clone(),
-            schema,
-            sql,
-            move |this, cx, result| match result {
+        let task_connection = connection.clone();
+        let task_database = database.to_string();
+        let task_schema = schema.clone();
+        let task = crate::api::spawn(cx, move || {
+            run_sql(
+                &task_connection,
+                &task_database,
+                &task_schema,
+                &sql,
+                0,
+                None,
+            )
+        });
+        cx.spawn_in(window, async move |weak, cx| {
+            let result = task.await;
+            let _ = weak.update_in(cx, |this, window, cx| match result {
                 Ok(_) => {
-                    this.invalidate_table_tab(&call_id, &call_database, &call_table);
+                    this.refresh_table_tabs_after_clear(
+                        &call_id,
+                        &call_database,
+                        &call_table,
+                        window,
+                        cx,
+                    );
                     this.show_notice(&trf("已截断表「{call_table}」", &[("call_table", call_table.to_string())]), cx);
                 }
                 Err(message) => this.show_notice(&trf("截断表失败: {message}", &[("message", message.to_string())]), cx),
-            },
-        );
+            });
+        })
+        .detach();
     }
 
     pub(crate) fn drop_table(
@@ -4715,6 +5045,10 @@ impl Omdb {
         else {
             return;
         };
+        if connection.is_read_only() {
+            self.read_only_notice(cx);
+            return;
+        }
         let schema = self.database_schema(&connection, database);
         let sql = format!("DROP TABLE {}", connection.quote(table));
         let call_id = connection_id.to_string();
@@ -4766,12 +5100,26 @@ impl Omdb {
                 Ok(_) | Err(_) => return,
             };
             let task = cx.background_executor().spawn(async move {
-                let sql = dump_table_sql(&connection, &database, &schema, &task_table, with_data)?;
-                std::fs::write(&path, sql.as_bytes()).map_err(|error| error.to_string())
+                let result =
+                    dump_table_sql(&connection, &database, &schema, &task_table, with_data)?;
+                std::fs::write(&path, result.sql.as_bytes()).map_err(|error| error.to_string())?;
+                Ok::<DumpResult, String>(result)
             });
             let result = task.await;
             let _ = weak.update(cx, |this, cx| match result {
-                Ok(()) => this.show_notice(&trf("已转储表「{table_name}」", &[("table_name", table_name.to_string())]), cx),
+                Ok(result) if result.truncated_tables.is_empty() => {
+                    this.show_notice(&trf("已转储表「{table_name}」", &[("table_name", table_name.to_string())]), cx)
+                }
+                Ok(_) => this.show_notice(
+                    &trf(
+                        "已转储表「{table_name}」，但数据已截断至 {limit} 行",
+                        &[
+                            ("table_name", table_name.to_string()),
+                            ("limit", DUMP_ROW_LIMIT.to_string()),
+                        ],
+                    ),
+                    cx,
+                ),
                 Err(error) => this.show_notice(&trf("转储失败: {error}", &[("error", error.to_string())]), cx),
             });
         })
@@ -4839,7 +5187,20 @@ impl Omdb {
             return;
         };
         let schema = self.database_schema(&connection, database);
-        let sql = format!("{command} TABLE {}", connection.quote(table));
+        let Some(spec) = crate::dialect_ops::maintain_table_sql(
+            &connection.db_type,
+            &schema,
+            table,
+            command,
+        ) else {
+            self.show_notice(tr("当前数据库类型不支持此维护命令"), cx);
+            return;
+        };
+        if connection.is_read_only() && !spec.is_read_only_safe {
+            self.read_only_notice(cx);
+            return;
+        }
+        let sql = spec.sql;
         let command = command.to_string();
         let call_table = table.to_string();
         crate::api::run_sql(
@@ -4849,8 +5210,20 @@ impl Omdb {
             schema,
             sql,
             move |this, cx, result| match result {
-                Ok(_) => this.show_notice(&trf("已执行 {command} TABLE {call_table}", &[("command", command.to_string()), ("call_table", call_table.to_string())]), cx),
-                Err(message) => this.show_notice(&trf("{command} 失败: {message}", &[("command", command.to_string()), ("message", message.to_string())]), cx),
+                Ok(_) => this.show_notice(
+                    &trf(
+                        "已执行 {command}，表 {call_table}",
+                        &[("command", command.clone()), ("call_table", call_table.clone())],
+                    ),
+                    cx,
+                ),
+                Err(message) => this.show_notice(
+                    &trf(
+                        "{command} 失败: {message}",
+                        &[("command", command.clone()), ("message", message.clone())],
+                    ),
+                    cx,
+                ),
             },
         );
     }
@@ -4863,9 +5236,22 @@ impl Omdb {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let sql = format!(
-            "GRANT SELECT, INSERT, UPDATE, DELETE ON `{database}`.`{table}` TO 'user'@'%';\n"
-        );
+        let Some(connection) = self
+            .connections
+            .iter()
+            .find(|connection| connection.id == connection_id)
+            .cloned()
+        else {
+            self.show_notice(tr("连接不可用"), cx);
+            return;
+        };
+        let schema = self.database_schema(&connection, database);
+        let Some(sql) =
+            crate::dialect_ops::table_privileges_sql(&connection.db_type, &schema, table)
+        else {
+            self.show_notice(tr("当前数据库类型不支持生成权限 SQL"), cx);
+            return;
+        };
         self.open_query_for_database(connection_id, database, tr("设置权限"), &sql, window, cx);
     }
 
@@ -4874,6 +5260,9 @@ impl Omdb {
         self.show_notice(&trf("已复制表名「{table}」", &[("table", table.to_string())]), cx);
     }
 
+    /// Open the self-contained export dialog for one table. It is scoped to
+    /// `(connection_id, database, schema, table)` and never opens the table tab
+    /// or reads/mutates the active tab's filters, ordering or columns.
     pub(crate) fn export_table_quick(
         &mut self,
         connection_id: &str,
@@ -4882,8 +5271,108 @@ impl Omdb {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.open_table(connection_id, database, table, window, cx);
-        self.export_table(ExportFormat::Csv, true, cx);
+        let Some(connection) = self
+            .connections
+            .iter()
+            .find(|connection| connection.id == connection_id)
+            .cloned()
+        else {
+            self.show_notice(tr("连接不可用"), cx);
+            return;
+        };
+        let schema = self.database_schema(&connection, database);
+        let main_weak = cx.entity().downgrade();
+        let view = cx.new(|_| {
+            crate::views::export_dialog::ExportTableDialogView::new(
+                main_weak,
+                connection.name.clone(),
+                connection_id.to_string(),
+                database.to_string(),
+                schema.clone(),
+                table.to_string(),
+            )
+        });
+        window.open_dialog(cx, move |dialog, _, _| {
+            dialog.w(px(420.)).child(view.clone())
+        });
+    }
+
+    /// Fetch the table's columns and all rows in the background, then write the
+    /// requested export format. Independent of any active tab state.
+    pub(crate) fn start_table_quick_export(
+        &mut self,
+        connection_id: &str,
+        database: &str,
+        schema: &str,
+        table: &str,
+        format: ExportFormat,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(connection) = self
+            .connections
+            .iter()
+            .find(|connection| connection.id == connection_id)
+            .cloned()
+        else {
+            self.show_notice(tr("连接不可用"), cx);
+            return;
+        };
+        let request = TableExportRequest::new(connection_id, database, schema, table, format);
+        let file_name = request.file_name();
+        let directory = export_directory();
+        let receiver = cx.prompt_for_new_path(&directory, Some(&file_name));
+        let database = request.database.clone();
+        let schema = request.schema.clone();
+        let table = request.table.clone();
+        let format = request.format;
+        cx.spawn(async move |weak, cx| {
+            let path = match receiver.await {
+                Ok(Ok(Some(path))) => path,
+                Ok(Ok(None)) => return,
+                Ok(Err(error)) => {
+                    let _ = weak.update(cx, |this, cx| {
+                        this.show_notice(&trf("导出失败: {error}", &[("error", error.to_string())]), cx)
+                    });
+                    return;
+                }
+                Err(_) => return,
+            };
+            let task_connection = connection.clone();
+            let task_database = database.clone();
+            let task_schema = schema.clone();
+            let task_table = table.clone();
+            let task = cx.background_executor().spawn(async move {
+                let columns: Vec<String> =
+                    fetch_columns(&task_connection.id, &task_database, &task_schema, &task_table)
+                        .unwrap_or_default()
+                        .into_iter()
+                        .map(|column| column.name)
+                        .collect();
+                let data = fetch_all_rows(
+                    &task_connection,
+                    &task_database,
+                    &task_schema,
+                    &task_table,
+                    &columns,
+                    "",
+                    "",
+                )?;
+                let count = data.rows.len();
+                write_export(&path, format, &data, &task_table, &task_connection)?;
+                Ok::<usize, String>(count)
+            });
+            let result = task.await;
+            let _ = weak.update(cx, |this, cx| match result {
+                Ok(count) => {
+                    this.show_notice(&trf("已导出 {count} 行", &[("count", count.to_string())]), cx)
+                }
+                Err(error) => this.show_notice(
+                    &trf("导出失败: {error}", &[("error", error.to_string())]),
+                    cx,
+                ),
+            });
+        })
+        .detach();
     }
 
     pub(crate) fn clear_table_filters(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -4906,7 +5395,9 @@ impl Omdb {
     }
 
     pub(crate) fn load_active(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.load_active_inner(PageLoadMode::Current { preserve_total: false }, window, cx);
+        self.guard_table_reload(window, cx, |this, window, cx| {
+            this.load_active_inner(PageLoadMode::Current { preserve_total: false }, window, cx);
+        });
     }
 
     pub(crate) fn active_table_supports_last_page(&self) -> bool {
@@ -4927,28 +5418,36 @@ impl Omdb {
 
     pub(crate) fn go_first_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.show_query && self.table_page > 1 {
-            self.table_page = 1;
-            self.load_active_inner(PageLoadMode::Current { preserve_total: true }, window, cx);
+            self.guard_table_reload(window, cx, |this, window, cx| {
+                this.table_page = 1;
+                this.load_active_inner(PageLoadMode::Current { preserve_total: true }, window, cx);
+            });
         }
     }
 
     pub(crate) fn go_prev_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.show_query && self.table_page > 1 {
-            self.table_page -= 1;
-            self.load_active_inner(PageLoadMode::Current { preserve_total: true }, window, cx);
+            self.guard_table_reload(window, cx, |this, window, cx| {
+                this.table_page -= 1;
+                this.load_active_inner(PageLoadMode::Current { preserve_total: true }, window, cx);
+            });
         }
     }
 
     pub(crate) fn go_next_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.show_query && self.table_has_more {
-            self.table_page += 1;
-            self.load_active_inner(PageLoadMode::Current { preserve_total: true }, window, cx);
+            self.guard_table_reload(window, cx, |this, window, cx| {
+                this.table_page += 1;
+                this.load_active_inner(PageLoadMode::Current { preserve_total: true }, window, cx);
+            });
         }
     }
 
     pub(crate) fn go_last_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.show_query && self.table_has_more && self.active_table_supports_last_page() {
-            self.load_active_inner(PageLoadMode::LastPage, window, cx);
+            self.guard_table_reload(window, cx, |this, window, cx| {
+                this.load_active_inner(PageLoadMode::LastPage, window, cx);
+            });
         }
     }
 
@@ -4992,6 +5491,7 @@ impl Omdb {
             TabKind::UserAdmin
                 | TabKind::Keymap
                 | TabKind::McpHistory
+                | TabKind::QueryHistory
                 | TabKind::SchemaSync
                 | TabKind::DataSync
                 | TabKind::ErDiagram
@@ -5590,7 +6090,10 @@ impl Omdb {
         if kind == TemporalKind::Text {
             let input = cx.new(|cx| InputState::new(window, cx));
             input.update(cx, |state, cx| {
-                state.set_value(original, window, cx);
+                // A real SQL NULL opens as an empty input (not the text
+                // "NULL"): typing then stages text, leaving it untouched keeps
+                // NULL through `finish_edit`.
+                state.set_value(original.text_or_empty().to_string(), window, cx);
                 state.select_all(window, cx);
             });
             grid.update(cx, |table, cx| {
@@ -5650,7 +6153,7 @@ impl Omdb {
                 move |this, _, event: &TimeFieldEvent, _, cx| {
                     let TimeFieldEvent::Change(value) = event;
                     let text = value.strftime("%H:%M:%S").to_string();
-                    this.stage_cell_value(row, col, &text, cx);
+                    this.stage_cell_value(row, col, CellValue::text(text), cx);
                 },
             )
             .detach();
@@ -5737,7 +6240,7 @@ impl Omdb {
                     } else {
                         value.strftime("%Y-%m-%d").to_string()
                     };
-                    this.stage_cell_value(row, col, &text, cx);
+                    this.stage_cell_value(row, col, CellValue::text(text), cx);
                     if !with_time {
                         grid_for_events.update(cx, |table, cx| {
                             table.delegate_mut().editing = None;
@@ -5800,23 +6303,40 @@ impl Omdb {
         }) else {
             return;
         };
-        let value = input.read(cx).value().to_string();
+        let text = input.read(cx).value().to_string();
         grid.update(cx, |table, cx| {
             table.delegate_mut().editing = None;
             cx.notify();
         });
-        self.stage_cell_value(edit.row, edit.col, &value, cx);
+        // The inline editor opens a SQL NULL as an empty input; leaving it
+        // empty keeps the cell NULL instead of silently turning it into "".
+        let original_is_null = self
+            .pending_edits
+            .get(&(edit.row, edit.col))
+            .map(|pending| pending.original.is_null())
+            .unwrap_or_else(|| {
+                self.rows
+                    .get(edit.row)
+                    .and_then(|cells| cells.get(edit.col))
+                    .is_some_and(CellValue::is_null)
+            });
+        let value = if text.is_empty() && original_is_null {
+            CellValue::Null
+        } else {
+            CellValue::text(text)
+        };
+        self.stage_cell_value(edit.row, edit.col, value, cx);
     }
 
     pub(crate) fn set_local_cell(
         &mut self,
         row: usize,
         col: usize,
-        value: &str,
+        value: CellValue,
         cx: &mut Context<Self>,
     ) {
         if let Some(cell) = self.rows.get_mut(row).and_then(|cells| cells.get_mut(col)) {
-            *cell = value.to_string();
+            *cell = value.clone();
         }
         if let Some(grid) = self.grid.clone() {
             grid.update(cx, |table, cx| {
@@ -5826,7 +6346,7 @@ impl Omdb {
                     .get_mut(row)
                     .and_then(|cells| cells.get_mut(col))
                 {
-                    *cell = value.to_string();
+                    *cell = value;
                 }
                 delegate.clear_fit_widths();
                 cx.notify();
@@ -5857,6 +6377,185 @@ impl Omdb {
             || !self.pending_deletes.is_empty()
     }
 
+    pub(crate) fn read_only_notice(&mut self, cx: &mut Context<Self>) {
+        self.show_notice(tr("只读连接，禁止执行写操作"), cx);
+    }
+
+    /// Whether the surface currently in front belongs to a read-only
+    /// connection. Used to block mutating gestures before any state changes.
+    pub(crate) fn active_surface_read_only(&self) -> bool {
+        if self.show_query {
+            if let Some(target) = &self.query_edit {
+                return target.connection.is_read_only();
+            }
+            return self
+                .active_query
+                .and_then(|index| self.queries.get(index))
+                .and_then(|query| {
+                    self.connections
+                        .iter()
+                        .find(|connection| connection.id == query.connection_id)
+                })
+                .is_some_and(Connection::is_read_only);
+        }
+        self.active
+            .and_then(|index| self.tabs.get(index))
+            .and_then(|tab| {
+                self.connections
+                    .iter()
+                    .find(|connection| connection.id == tab.connection_id)
+            })
+            .is_some_and(Connection::is_read_only)
+    }
+
+    /// Dirty state of one table/designer tab, shared by the tab dot and the
+    /// close prompts so they can never disagree.
+    pub(crate) fn is_table_tab_dirty(&self, index: usize, cx: &App) -> bool {
+        let Some(tab) = self.tabs.get(index) else {
+            return false;
+        };
+        if tab.kind == TabKind::Table {
+            let active_table_surface = !self.show_query && self.active == Some(index);
+            let background_state_dirty = self
+                .table_results
+                .get(&tab.key)
+                .is_some_and(table_result_state_dirty);
+            return table_tab_dirty_from_flags(
+                active_table_surface,
+                self.has_pending_changes(),
+                background_state_dirty,
+            );
+        }
+        if tab.kind == TabKind::TableDesigner {
+            return self
+                .table_designer_tabs
+                .get(&tab.key)
+                .is_some_and(|view| view.read(cx).is_dirty(cx));
+        }
+        false
+    }
+
+    pub(crate) fn is_query_tab_dirty(&self, index: usize, cx: &App) -> bool {
+        let Some(query) = self.queries.get(index) else {
+            return false;
+        };
+        let has_pending =
+            self.show_query && self.active_query == Some(index) && self.has_pending_changes();
+        let current_sql = query.editor.read(cx).value().to_string();
+        query_tab_dirty_flags(has_pending, &current_sql, &query.saved_sql)
+    }
+
+    fn bulk_close_anchor(&self, action: BulkCloseAction) -> Option<BulkCloseAnchor> {
+        match action {
+            BulkCloseAction::All => Some(BulkCloseAnchor::All),
+            BulkCloseAction::Others(CloseTarget::Table(index)) => self
+                .tabs
+                .get(index)
+                .map(|tab| BulkCloseAnchor::OthersTable(tab.key.clone())),
+            BulkCloseAction::Others(CloseTarget::Query(index)) => self
+                .queries
+                .get(index)
+                .map(|query| BulkCloseAnchor::OthersQuery(query.key.clone())),
+            BulkCloseAction::Right(CloseTarget::Table(index)) => self
+                .tabs
+                .get(index)
+                .map(|tab| BulkCloseAnchor::RightTable(tab.key.clone())),
+            BulkCloseAction::Right(CloseTarget::Query(index)) => self
+                .queries
+                .get(index)
+                .map(|query| BulkCloseAnchor::RightQuery(query.key.clone())),
+        }
+    }
+
+    fn resolve_bulk_close_anchor(&self, anchor: &BulkCloseAnchor) -> Option<BulkCloseAction> {
+        let tab_keys: Vec<String> = self.tabs.iter().map(|tab| tab.key.clone()).collect();
+        let query_keys: Vec<String> = self.queries.iter().map(|query| query.key.clone()).collect();
+        bulk_close_anchor_target(anchor, &tab_keys, &query_keys)
+    }
+
+    fn bulk_close_dirty_titles(&self, action: BulkCloseAction, cx: &App) -> Vec<String> {
+        let tab_titles: Vec<String> = self.tabs.iter().map(|tab| tab.title.clone()).collect();
+        let query_titles: Vec<String> = self
+            .queries
+            .iter()
+            .map(|query| query.title.clone())
+            .collect();
+        dirty_titles_for_bulk_close(
+            action,
+            &tab_titles,
+            &query_titles,
+            |index| self.is_table_tab_dirty(index, cx),
+            |index| self.is_query_tab_dirty(index, cx),
+        )
+    }
+
+    fn retain_tab_state_by_keys(&mut self, keep: &HashSet<String>) {
+        self.table_results.retain(|key, _| keep.contains(key));
+        self.user_admin_tabs.retain(|key, _| keep.contains(key));
+        self.keymap_tabs.retain(|key, _| keep.contains(key));
+        self.mcp_history_tabs.retain(|key, _| keep.contains(key));
+        self.query_history_tabs.retain(|key, _| keep.contains(key));
+        self.schema_sync_tabs.retain(|key, _| keep.contains(key));
+        self.data_sync_tabs.retain(|key, _| keep.contains(key));
+        self.er_diagram_tabs.retain(|key, _| keep.contains(key));
+        self.redis_tabs.retain(|key, _| keep.contains(key));
+        self.table_designer_tabs.retain(|key, _| keep.contains(key));
+    }
+
+    /// Run a table reload/filter/sort/page action, asking first when the table
+    /// in front has unsaved edits and the user opted into close/reload guards.
+    /// Cancelling leaves rows, edits and filter/page inputs untouched.
+    fn guard_table_reload(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        action: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) {
+        if self.show_query || !self.has_pending_changes() || !self.confirm_close_dirty_tab {
+            action(self, window, cx);
+            return;
+        }
+        let app = cx.entity().downgrade();
+        let action: Rc<dyn Fn(&mut Self, &mut Window, &mut Context<Self>)> = Rc::new(action);
+        window.open_dialog(cx, move |dialog, _window, _cx| {
+            let confirm_app = app.clone();
+            let confirm_action = action.clone();
+            let footer = gpui_kit::component::dialog::DialogFooter::new()
+                .child(
+                    Button::new("reload-dirty-cancel")
+                        .outline()
+                        .small()
+                        .label(tr("取消"))
+                        .on_click(|_, window, cx| window.close_dialog(cx)),
+                )
+                .child(
+                    Button::new("reload-dirty-confirm")
+                        .danger()
+                        .small()
+                        .label(tr("丢弃并继续"))
+                        .on_click(move |_, window, cx| {
+                            window.close_dialog(cx);
+                            let action = confirm_action.clone();
+                            let _ = confirm_app.update(cx, |this, cx| {
+                                if this.discard_pending_changes(cx) {
+                                    this.show_notice(tr("未保存的修改已丢弃"), cx);
+                                }
+                                action(this, window, cx);
+                            });
+                        }),
+                );
+            dialog
+                .title(tr("未保存的修改"))
+                .w(px(400.))
+                .child(
+                    div()
+                        .text_sm()
+                        .child(tr("当前表有未提交的数据修改，继续将丢弃这些修改。确定继续吗？")),
+                )
+                .footer(footer)
+        });
+    }
+
     /// The table or query result that pending edits belong to.
     pub(crate) fn edit_target(&self) -> Option<EditTarget> {
         if self.show_query {
@@ -5865,6 +6564,9 @@ impl Omdb {
                 .and_then(|index| self.queries.get(index))?;
             let target = self.query_edit.as_ref()?;
             if target.query_key != query.key {
+                return None;
+            }
+            if target.connection.is_read_only() {
                 return None;
             }
             return Some(EditTarget {
@@ -5883,6 +6585,9 @@ impl Omdb {
             .iter()
             .find(|item| item.id == tab.connection_id)?
             .clone();
+        if connection.is_read_only() {
+            return None;
+        }
         Some(EditTarget {
             tab_key: tab.key.clone(),
             page: self.table_page,
@@ -5895,11 +6600,15 @@ impl Omdb {
     }
 
     pub(crate) fn add_row(&mut self, cx: &mut Context<Self>) {
+        if self.active_surface_read_only() {
+            self.read_only_notice(cx);
+            return;
+        }
         if self.columns.is_empty() || self.edit_target().is_none() {
             return;
         }
         let row = self.rows.len();
-        let cells = vec![String::new(); self.columns.len()];
+        let cells = vec![CellValue::default(); self.columns.len()];
         self.rows.push(cells.clone());
         self.new_rows.insert(row);
         if let Some(grid) = self.grid.clone() {
@@ -5916,6 +6625,10 @@ impl Omdb {
     }
 
     pub(crate) fn paste_row(&mut self, row: usize, values: &[String], cx: &mut Context<Self>) {
+        if self.active_surface_read_only() {
+            self.read_only_notice(cx);
+            return;
+        }
         if self.rows.get(row).is_none() || self.edit_target().is_none() {
             return;
         }
@@ -5924,7 +6637,7 @@ impl Omdb {
             if col >= self.columns.len() {
                 break;
             }
-            self.stage_cell_value(row, col, value, cx);
+            self.stage_cell_value(row, col, CellValue::text(value.clone()), cx);
             count += 1;
         }
         if count > 0 {
@@ -5941,6 +6654,10 @@ impl Omdb {
     /// dependency and a parser per format, and the block a database client is
     /// asked to import almost always started as a copy somewhere.
     pub(crate) fn import_rows(&mut self, cx: &mut Context<Self>) {
+        if self.active_surface_read_only() {
+            self.read_only_notice(cx);
+            return;
+        }
         if self.columns.is_empty() || self.edit_target().is_none() {
             self.show_notice(tr("先打开一张表"), cx);
             return;
@@ -5979,7 +6696,7 @@ impl Omdb {
             self.add_row(cx);
             for (col, value) in values.iter().enumerate() {
                 if !value.is_empty() {
-                    self.stage_cell_value(row, col, value, cx);
+                    self.stage_cell_value(row, col, CellValue::text(value.clone()), cx);
                 }
             }
             imported += 1;
@@ -6003,6 +6720,10 @@ impl Omdb {
     }
 
     pub(crate) fn delete_rows(&mut self, rows: &[usize], cx: &mut Context<Self>) {
+        if self.active_surface_read_only() {
+            self.read_only_notice(cx);
+            return;
+        }
         let mut targets: Vec<usize> = rows
             .iter()
             .copied()
@@ -6025,6 +6746,14 @@ impl Omdb {
                     .new_rows
                     .drain()
                     .map(|index| if index > row { index - 1 } else { index })
+                    .collect();
+                self.new_row_staged = self
+                    .new_row_staged
+                    .drain()
+                    .filter(|(row_ix, _)| *row_ix != row)
+                    .map(|(row_ix, col_ix)| {
+                        (if row_ix > row { row_ix - 1 } else { row_ix }, col_ix)
+                    })
                     .collect();
                 self.pending_deletes = self
                     .pending_deletes
@@ -6122,13 +6851,14 @@ impl Omdb {
             if target.as_ref().map_or(false, |target| {
                 target.tab_key == edit.tab_key && target.page == edit.page
             }) {
-                self.set_local_cell(row, col, &edit.original, cx);
+                self.set_local_cell(row, col, edit.original.clone(), cx);
             }
         }
         let new_count = self.new_rows.len();
         if new_count > 0 {
             let keep = self.rows.len().saturating_sub(new_count);
             self.rows.truncate(keep);
+            self.new_row_staged.retain(|(row, _)| *row < keep);
             if let Some(grid) = self.grid.clone() {
                 grid.update(cx, |table, cx| {
                     let delegate = table.delegate_mut();
@@ -6139,6 +6869,7 @@ impl Omdb {
             }
         }
         self.new_rows.clear();
+        self.new_row_staged.clear();
         self.pending_deletes.clear();
         self.sync_flags(cx);
         cx.notify();
@@ -6148,7 +6879,7 @@ impl Omdb {
     pub(crate) fn primary_key_values(
         &self,
         row: usize,
-    ) -> Result<Vec<(String, String, String)>, String> {
+    ) -> Result<Vec<(String, String, CellValue)>, String> {
         let primary_count = self
             .column_meta
             .iter()
@@ -6180,7 +6911,7 @@ impl Omdb {
         row: usize,
         tab_key: &str,
         page: usize,
-    ) -> Result<Vec<(String, String, String)>, String> {
+    ) -> Result<Vec<(String, String, CellValue)>, String> {
         if let Some((_, edit)) = self.pending_edits.iter().find(|((row_ix, _), edit)| {
             *row_ix == row && edit.tab_key == tab_key && edit.page == page
         }) {
@@ -6193,7 +6924,7 @@ impl Omdb {
         &mut self,
         row: usize,
         col: usize,
-        value: &str,
+        value: CellValue,
         cx: &mut Context<Self>,
     ) {
         let Some(target) = self.edit_target() else {
@@ -6205,6 +6936,7 @@ impl Omdb {
             return;
         }
         if self.new_rows.contains(&row) {
+            self.new_row_staged.insert((row, col));
             self.set_local_cell(row, col, value, cx);
             cx.notify();
             return;
@@ -6245,13 +6977,13 @@ impl Omdb {
                     column,
                     column_type,
                     original: original.clone(),
-                    value: value.to_string(),
+                    value: value.clone(),
                     keys,
                 },
             );
-            value.to_string()
+            value
         };
-        self.set_local_cell(row, col, &display, cx);
+        self.set_local_cell(row, col, display, cx);
         self.sync_flags(cx);
         cx.notify();
     }
@@ -6272,8 +7004,15 @@ impl Omdb {
             self.commit_editing(&grid, cx);
         }
         let Some(target) = self.edit_target() else {
+            if self.active_surface_read_only() {
+                self.read_only_notice(cx);
+            }
             return;
         };
+        if target.connection.is_read_only() {
+            self.read_only_notice(cx);
+            return;
+        }
         self.pending_edits
             .retain(|_, edit| edit.tab_key == target.tab_key && edit.page == target.page);
         if !self.has_pending_changes() {
@@ -6300,7 +7039,7 @@ impl Omdb {
 
         let mut grouped: HashMap<
             usize,
-            (Vec<(String, String, String)>, Vec<(String, String, String)>),
+            (Vec<(String, String, CellValue)>, Vec<(String, String, CellValue)>),
         > = HashMap::new();
         for ((row, _), edit) in &self.pending_edits {
             let group = grouped
@@ -6328,12 +7067,22 @@ impl Omdb {
             let Some(values) = self.rows.get(row) else {
                 continue;
             };
-            match insert_row_sql(
+            let supplied: Vec<Option<CellValue>> = self
+                .columns
+                .iter()
+                .enumerate()
+                .map(|(col, _)| {
+                    self.new_row_staged
+                        .contains(&(row, col))
+                        .then(|| values.get(col).cloned().unwrap_or_default())
+                })
+                .collect();
+            match insert_row_sql_from_columns(
                 &connection,
                 &target.table,
                 &self.columns,
                 &self.column_meta,
-                values,
+                &supplied,
             ) {
                 Ok(sql) => statements.push(sql),
                 Err(message) => {
@@ -6344,7 +7093,9 @@ impl Omdb {
         }
 
         let count = self.pending_edits.len() + self.pending_deletes.len() + self.new_rows.len();
-        if self.preview_sql_before_save {
+        let statement_count = statements.len();
+        let is_production = target.connection.is_production_database(&target.database);
+        if self.preview_sql_before_save || is_production {
             let preview_text = statements
                 .iter()
                 .map(|stmt| format!("{stmt};"))
@@ -6353,6 +7104,8 @@ impl Omdb {
             let app = cx.entity().downgrade();
             let database = target.database.clone();
             let schema = target.schema.clone();
+            let table = target.table.clone();
+            let connection_name = connection.name.clone();
             let is_query = target.is_query;
             window.open_dialog(cx, move |dialog, _window, cx| {
                 let colors = cx.theme().colors;
@@ -6362,12 +7115,32 @@ impl Omdb {
                 let confirm_db = database.clone();
                 let confirm_schema = schema.clone();
                 let confirm_stmts = statements.clone();
-                let body = v_flex()
-                    .gap_2()
+                let target_line = format!("{connection_name} / {database} / {table}");
+                let mut body = v_flex().gap_2().child(
+                    div()
+                        .text_xs()
+                        .text_color(colors.muted_foreground)
+                        .child(target_line),
+                );
+                if is_production {
+                    body = body.child(
+                        div()
+                            .w_full()
+                            .p_2()
+                            .rounded(px(ui::tokens::CONTROL_RADIUS))
+                            .border_1()
+                            .border_color(colors.danger.opacity(0.4))
+                            .bg(colors.danger.opacity(0.08))
+                            .text_xs()
+                            .text_color(colors.danger)
+                            .child(tr("警告：目标数据库位于生产环境，修改将立即生效。")),
+                    );
+                }
+                body = body
                     .child(
                         div()
                             .text_sm()
-                            .child(trf("即将执行以下 {count} 条修改语句，请确认：", &[("count", count.to_string())])),
+                            .child(trf("即将执行以下 {count} 条修改语句，请确认：", &[("count", statement_count.to_string())])),
                     )
                     .child(
                         div()
@@ -6410,7 +7183,7 @@ impl Omdb {
                             }),
                     );
                 dialog
-                    .title(tr("预览待提交 SQL"))
+                    .title(if is_production { tr("确认在生产环境保存修改") } else { tr("预览待提交 SQL") })
                     .w(px(520.))
                     .child(body)
                     .footer(footer)
@@ -6441,12 +7214,50 @@ impl Omdb {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if connection.is_read_only() {
+            self.read_only_notice(cx);
+            return;
+        }
+        let route = batch_save_route(statements.len());
+        if route == BatchSaveRoute::Empty {
+            return;
+        }
         self.saving = true;
+        let task_connection = connection.clone();
+        let task_database = database.clone();
+        let task_schema = schema.clone();
+        let task_statements = statements.clone();
         let task = cx.background_executor().spawn(async move {
-            for sql in statements {
-                run_sql(&connection, &database, &schema, &sql, 1, None)?;
+            match route {
+                BatchSaveRoute::Single => {
+                    let sql = task_statements.first().cloned().unwrap_or_default();
+                    run_sql(&task_connection, &task_database, &task_schema, &sql, 1, None)?;
+                    Ok::<(), String>(())
+                }
+                BatchSaveRoute::Transaction => {
+                    // Atomic multi-row save: all statements commit or roll
+                    // back together. Backends without rollbackable transactions
+                    // are rejected by core, and we deliberately do NOT fall back
+                    // to sequential auto-commit execution. Note that engines
+                    // with implicit-commit DDL (for example MySQL) can still
+                    // commit schema changes made inside a transaction even when
+                    // a later statement fails; the batch is only atomic for
+                    // engines whose transaction semantics cover these
+                    // statements.
+                    let payload = json!({
+                        "connectionId": task_connection.id,
+                        "database": task_database,
+                        "schema": task_schema,
+                        "statements": task_statements,
+                    });
+                    post_json(
+                        &format!("{API}/api/query/execute-transaction"),
+                        &payload,
+                    )
+                    .map(|_| ())
+                }
+                BatchSaveRoute::Empty => Ok(()),
             }
-            Ok::<(), String>(())
         });
         cx.spawn_in(window, async move |weak, cx| {
             let result = task.await;
@@ -6457,6 +7268,7 @@ impl Omdb {
                         this.pending_edits.clear();
                         this.pending_deletes.clear();
                         this.new_rows.clear();
+                        this.new_row_staged.clear();
                         this.sync_flags(cx);
                         this.show_notice(&trf("已保存 {count} 处修改", &[("count", count.to_string())]), cx);
                         if is_query {
@@ -6465,7 +7277,9 @@ impl Omdb {
                             this.load_active(window, cx);
                         }
                     }
-                    Err(error) => this.show_notice(&trf("保存失败: {error}", &[("error", error.to_string())]), cx),
+                    // Pending edits and the staged grid values stay untouched
+                    // so the person can fix the failing value and retry.
+                    Err(error) => this.show_notice(&batch_save_error_message(&error), cx),
                 }
             });
         })
@@ -6503,22 +7317,16 @@ impl Omdb {
             .get(col)
             .map(|meta| meta.data_type.clone())
             .unwrap_or_default();
-        let clause = if value == "NULL" {
-            format!("{} IS NULL", connection.quote(&column))
-        } else {
-            format!(
-                "{} = {}",
-                connection.quote(&column),
-                edit_sql_literal(&value, &column_type, &connection.db_type)
-            )
-        };
-        self.filters_visible = true;
-        self.table_where
-            .update(cx, |state, cx| state.set_value(clause.clone(), window, cx));
-        self.where_value = clause;
-        self.where_open = false;
-        self.table_page = 1;
-        self.load_active(window, cx);
+        let clause = filter_by_cell_clause(connection, &column, &column_type, &value);
+        self.guard_table_reload(window, cx, move |this, window, cx| {
+            this.filters_visible = true;
+            this.table_where
+                .update(cx, |state, cx| state.set_value(clause.clone(), window, cx));
+            this.where_value = clause.clone();
+            this.where_open = false;
+            this.table_page = 1;
+            this.load_active_inner(PageLoadMode::Current { preserve_total: false }, window, cx);
+        });
     }
 
     pub(crate) fn sort_by_cell(
@@ -6549,22 +7357,24 @@ impl Omdb {
             connection.quote(&column),
             if ascending { "ASC" } else { "DESC" }
         );
-        self.filters_visible = true;
-        self.table_order
-            .update(cx, |state, cx| state.set_value(clause.clone(), window, cx));
-        self.order_value = clause;
-        self.order_open = false;
-        self.table_page = 1;
-        // The header draws its arrow from the delegate, so recording the key
-        // here is what makes the column say it is the one in the ORDER BY. The
-        // order clause is a single key, so this replaces rather than appends.
-        if let Some(grid) = self.grid.clone() {
-            grid.update(cx, |state, cx| {
-                state.delegate_mut().sort_keys = vec![(col, ascending)];
-                cx.notify();
-            });
-        }
-        self.load_active(window, cx);
+        self.guard_table_reload(window, cx, move |this, window, cx| {
+            this.filters_visible = true;
+            this.table_order
+                .update(cx, |state, cx| state.set_value(clause.clone(), window, cx));
+            this.order_value = clause.clone();
+            this.order_open = false;
+            this.table_page = 1;
+            // The header draws its arrow from the delegate, so recording the key
+            // here is what makes the column say it is the one in the ORDER BY. The
+            // order clause is a single key, so this replaces rather than appends.
+            if let Some(grid) = this.grid.clone() {
+                grid.update(cx, |state, cx| {
+                    state.delegate_mut().sort_keys = vec![(col, ascending)];
+                    cx.notify();
+                });
+            }
+            this.load_active_inner(PageLoadMode::Current { preserve_total: false }, window, cx);
+        });
     }
 
     /// One click on a header's sort glyph walks default -> ascending ->
@@ -6598,54 +7408,60 @@ impl Omdb {
         if self.show_query {
             return;
         }
-        self.table_order
-            .update(cx, |state, cx| state.set_value("", window, cx));
-        self.order_value.clear();
-        self.order_open = false;
-        self.table_page = 1;
-        if let Some(grid) = self.grid.clone() {
-            grid.update(cx, |state, cx| {
-                state.delegate_mut().sort_keys.clear();
-                cx.notify();
-            });
-        }
-        self.load_active(window, cx);
+        self.guard_table_reload(window, cx, |this, window, cx| {
+            this.table_order
+                .update(cx, |state, cx| state.set_value("", window, cx));
+            this.order_value.clear();
+            this.order_open = false;
+            this.table_page = 1;
+            if let Some(grid) = this.grid.clone() {
+                grid.update(cx, |state, cx| {
+                    state.delegate_mut().sort_keys.clear();
+                    cx.notify();
+                });
+            }
+            this.load_active_inner(PageLoadMode::Current { preserve_total: false }, window, cx);
+        });
     }
 
     pub(crate) fn clear_where(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.show_query {
             return;
         }
-        self.table_where
-            .update(cx, |state, cx| state.set_value("", window, cx));
-        self.where_value.clear();
-        self.where_open = false;
-        self.table_page = 1;
-        self.load_active(window, cx);
+        self.guard_table_reload(window, cx, |this, window, cx| {
+            this.table_where
+                .update(cx, |state, cx| state.set_value("", window, cx));
+            this.where_value.clear();
+            this.where_open = false;
+            this.table_page = 1;
+            this.load_active_inner(PageLoadMode::Current { preserve_total: false }, window, cx);
+        });
     }
 
     pub(crate) fn remove_filters(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.show_query {
             return;
         }
-        self.table_where
-            .update(cx, |state, cx| state.set_value("", window, cx));
-        self.table_order
-            .update(cx, |state, cx| state.set_value("", window, cx));
-        self.where_value.clear();
-        self.order_value.clear();
-        self.where_open = false;
-        self.order_open = false;
-        self.table_page = 1;
-        self.table_has_more = false;
-        self.table_total_rows = None;
-        if let Some(grid) = self.grid.clone() {
-            grid.update(cx, |state, cx| {
-                state.delegate_mut().sort_keys.clear();
-                cx.notify();
-            });
-        }
-        self.load_active(window, cx);
+        self.guard_table_reload(window, cx, |this, window, cx| {
+            this.table_where
+                .update(cx, |state, cx| state.set_value("", window, cx));
+            this.table_order
+                .update(cx, |state, cx| state.set_value("", window, cx));
+            this.where_value.clear();
+            this.order_value.clear();
+            this.where_open = false;
+            this.order_open = false;
+            this.table_page = 1;
+            this.table_has_more = false;
+            this.table_total_rows = None;
+            if let Some(grid) = this.grid.clone() {
+                grid.update(cx, |state, cx| {
+                    state.delegate_mut().sort_keys.clear();
+                    cx.notify();
+                });
+            }
+            this.load_active_inner(PageLoadMode::Current { preserve_total: false }, window, cx);
+        });
     }
 
     pub(crate) fn reload(&mut self, cx: &mut Context<Self>) {
@@ -7031,7 +7847,7 @@ impl Omdb {
     ) {
         rows.sort_unstable();
         rows.dedup();
-        let selected_rows: Vec<Vec<String>> = rows
+        let selected_rows: Vec<Vec<CellValue>> = rows
             .into_iter()
             .filter_map(|row| self.rows.get(row).cloned())
             .collect();
@@ -7082,6 +7898,9 @@ impl Omdb {
             rows: selected_rows,
             has_more: false,
             total_rows: None,
+            affected_rows: None,
+            truncated: false,
+            messages: Vec::new(),
         };
         let file_name = format!("{}_selected.{}", safe_export_stem(&table), format.extension());
         let directory = export_directory();
@@ -7194,6 +8013,9 @@ impl Omdb {
                         rows,
                         has_more: false,
                         total_rows: None,
+                        affected_rows: None,
+                        truncated: false,
+                        messages: Vec::new(),
                     }
                 };
                 let count = data.rows.len();
@@ -7239,6 +8061,9 @@ impl Omdb {
             rows: self.rows.clone(),
             has_more: false,
             total_rows: None,
+            affected_rows: None,
+            truncated: false,
+            messages: Vec::new(),
         };
         let directory = export_directory();
         let receiver = cx.prompt_for_new_path(&directory, Some(&file_name));
@@ -7350,7 +8175,7 @@ impl Omdb {
         self.push_query(connection.id, database, schema, tr("命令行"), "", window, cx);
     }
 
-    fn push_query(
+    pub(crate) fn push_query(
         &mut self,
         connection_id: String,
         database: String,
@@ -7377,6 +8202,7 @@ impl Omdb {
         // after this tab opened is completable without a message between them.
         self.refresh_sql_suggestions(cx);
         let suggestions = self.sql_suggestions.clone();
+        let saved_sql = sql.clone();
         let editor = ui::sql_editor::new_state(
             sql,
             tr("写 SQL…"),
@@ -7396,6 +8222,8 @@ impl Omdb {
                     .is_some_and(|query| query.key == changed_key)
             {
                 this.prefetch_active_query_columns(cx);
+                // Keep the tab strip's dirty dot in sync while typing.
+                cx.notify();
             }
         })
         .detach();
@@ -7421,6 +8249,8 @@ impl Omdb {
             database,
             schema,
             table: String::new(),
+            file_path: None,
+            saved_sql,
             result: None,
         });
         self.active_query = Some(self.queries.len() - 1);
@@ -7763,7 +8593,7 @@ impl Omdb {
     }
 
     pub(crate) fn run_query(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.run_query_inner(None, true, false, window, cx);
+        self.run_query_inner(None, true, false, true, window, cx);
     }
 
     /// The vocabulary the SQL editor completes from: the language keywords,
@@ -7959,13 +8789,15 @@ impl Omdb {
         if self.table_page_size == limit {
             return;
         }
-        self.table_page_size = limit;
-        self.table_page = 1;
-        crate::update_settings(|settings| {
-            settings.table_page_size = limit;
+        self.guard_table_reload(window, cx, move |this, window, cx| {
+            this.table_page_size = limit;
+            this.table_page = 1;
+            crate::update_settings(|settings| {
+                settings.table_page_size = limit;
+            });
+            this.load_active_inner(PageLoadMode::Current { preserve_total: true }, window, cx);
+            cx.notify();
         });
-        self.load_active_inner(PageLoadMode::Current { preserve_total: true }, window, cx);
-        cx.notify();
     }
 
     /// Copy the result currently on screen into the active query tab. Called
@@ -7988,6 +8820,11 @@ impl Omdb {
             query_info: self.query_info.clone(),
             query_edit: self.query_edit.clone(),
             result_tab: self.result_tab,
+            affected_rows: self.query_affected_rows,
+            truncated: self.query_truncated,
+            messages: self.query_messages.clone(),
+            results: self.query_results.clone(),
+            selected_result: self.query_selected_result,
         };
         if let Some(query) = self.queries.get_mut(index) {
             query.result = Some(state);
@@ -8008,6 +8845,11 @@ impl Omdb {
                 self.query_info = state.query_info;
                 self.query_edit = state.query_edit;
                 self.result_tab = state.result_tab;
+                self.query_affected_rows = state.affected_rows;
+                self.query_truncated = state.truncated;
+                self.query_messages = state.messages;
+                self.query_results = state.results;
+                self.query_selected_result = state.selected_result;
             }
             None => {
                 self.grid = None;
@@ -8019,8 +8861,58 @@ impl Omdb {
                 self.query_info = None;
                 self.query_edit = None;
                 self.result_tab = ResultTab::Results;
+                self.query_affected_rows = None;
+                self.query_truncated = false;
+                self.query_messages = Vec::new();
+                self.query_results.clear();
+                self.query_selected_result = 0;
             }
         }
+    }
+
+    /// Switch the multi-statement result selector and republish the chosen
+    /// statement's grid / DML / error / summary / info surface.
+    pub(crate) fn select_query_result(&mut self, index: usize, cx: &mut Context<Self>) {
+        if index >= self.query_results.len() {
+            return;
+        }
+        self.query_selected_result = index;
+        self.apply_selected_statement_result(cx);
+        cx.notify();
+    }
+
+    fn apply_selected_statement_result(&mut self, cx: &mut Context<Self>) {
+        let Some(result) = self
+            .query_results
+            .get(self.query_selected_result)
+            .cloned()
+        else {
+            return;
+        };
+        self.grid = result.grid.clone();
+        self.columns = result.columns.clone();
+        self.column_meta = result.column_meta.clone();
+        self.rows = result.rows.clone();
+        self.error = result.error.clone();
+        self.query_ms = result.elapsed_ms;
+        self.query_affected_rows = result.affected_rows;
+        self.query_truncated = result.truncated;
+        self.query_messages = result.messages.clone();
+        self.query_edit = None;
+        if let Some(info) = self.query_info.as_mut() {
+            if !result.statement_sql.is_empty() {
+                info.sql = result.statement_sql.clone();
+            }
+            info.elapsed_ms = result.elapsed_ms.or(info.elapsed_ms);
+            info.rows = result.rows.len();
+            info.columns = result.columns.len();
+            info.status = result.status;
+            info.error = result.error.clone();
+            info.affected_rows = result.affected_rows;
+            info.truncated = result.truncated;
+            info.messages = result.messages.clone();
+        }
+        cx.notify();
     }
 
     /// Copy the table surface currently on screen into its tab. Called before
@@ -8057,6 +8949,7 @@ impl Omdb {
             query_ms: self.query_ms,
             pending_edits: self.pending_edits.clone(),
             new_rows: self.new_rows.clone(),
+            new_row_staged: self.new_row_staged.clone(),
             pending_deletes: self.pending_deletes.clone(),
         };
         self.table_results.insert(tab.key.clone(), state);
@@ -8089,6 +8982,7 @@ impl Omdb {
             query_ms,
             pending_edits,
             new_rows,
+            new_row_staged,
             pending_deletes,
         } = state;
 
@@ -8112,6 +9006,7 @@ impl Omdb {
         self.order_selected = 0;
         self.pending_edits = pending_edits;
         self.new_rows = new_rows;
+        self.new_row_staged = new_row_staged;
         self.pending_deletes = pending_deletes;
         self.error = None;
         self.query_edit = None;
@@ -8147,6 +9042,7 @@ impl Omdb {
             TabKind::UserAdmin
                 | TabKind::Keymap
                 | TabKind::McpHistory
+                | TabKind::QueryHistory
                 | TabKind::SchemaSync
                 | TabKind::DataSync
                 | TabKind::ErDiagram
@@ -8188,6 +9084,89 @@ impl Omdb {
         cx.notify();
     }
 
+    /// Switch to a query tab, saving the surface that is leaving the screen.
+    pub(crate) fn activate_query_tab(
+        &mut self,
+        index: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if index >= self.queries.len() {
+            return;
+        }
+        if self.show_query && self.active_query == Some(index) {
+            self.focus_workspace(window, cx);
+            return;
+        }
+        self.save_active_query_result();
+        self.save_active_table_result();
+        self.cancel_running_query();
+        self.hide_props_now(cx);
+        self.close_query_menus();
+        self.show_query = true;
+        self.active_query = Some(index);
+        let result = self
+            .queries
+            .get(index)
+            .and_then(|query| query.result.clone());
+        self.apply_query_result(result);
+        self.prefetch_active_query_columns(cx);
+        self.focus_workspace(window, cx);
+        cx.notify();
+    }
+
+    /// `NextTab` / `PrevTab`: cycle across the unified `[tabs..., queries...]`
+    /// order with wrap-around, saving the active result before switching.
+    pub(crate) fn cycle_tab(
+        &mut self,
+        forward: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let current = if self.show_query {
+            self.active_query.map(UnifiedTab::Query)
+        } else {
+            self.active.map(UnifiedTab::Table)
+        };
+        let Some(target) =
+            cycle_unified_tab(self.tabs.len(), self.queries.len(), current, forward)
+        else {
+            return;
+        };
+        if Some(target) == current {
+            return;
+        }
+        self.save_active_query_result();
+        self.save_active_table_result();
+        match target {
+            UnifiedTab::Table(index) => self.activate_table_tab(index, window, cx),
+            UnifiedTab::Query(index) => self.activate_query_tab(index, window, cx),
+        }
+    }
+
+    /// `FocusSidebarSearch`: open the sidebar if collapsed and focus its search
+    /// input. A freshly mounted sidebar needs one deferred frame before the
+    /// input exists to take focus.
+    pub(crate) fn focus_sidebar_search(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.search_open = true;
+        let already_open = self.sidebar_open && self.sidebar_mounted;
+        self.set_sidebar_open(true, window, cx);
+        if already_open {
+            self.search
+                .update(cx, |state, cx| state.focus(window, cx));
+        } else {
+            let search = self.search.clone();
+            window.defer(cx, move |window, cx| {
+                search.update(cx, |state, cx| state.focus(window, cx));
+            });
+        }
+        cx.notify();
+    }
+
     pub(crate) fn explain_query(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(query) = self
             .active_query
@@ -8206,14 +9185,25 @@ impl Omdb {
             cx.notify();
             return;
         };
-        self.run_query_inner(Some(explain_sql(&connection, &sql)), false, true, window, cx);
+        if explain_requires_single_statement(&connection, &sql) {
+            self.show_notice(
+                tr("执行计划仅支持单条 SQL 语句，请先选中单条语句后再试"),
+                cx,
+            );
+            return;
+        }
+        self.run_query_inner(Some(explain_sql(&connection, &sql)), false, true, false, window, cx);
     }
 
+    /// Run the active query. `record_history` is true only for user editor
+    /// runs (`run_query`); EXPLAIN, table browsing and internal/metadata
+    /// queries stay out of desktop SQL history.
     fn run_query_inner(
         &mut self,
         sql_override: Option<String>,
         allow_edit: bool,
         bypass_danger_check: bool,
+        record_history: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -8231,34 +9221,75 @@ impl Omdb {
         if sql.trim().is_empty() {
             return;
         }
-        if self.confirm_dangerous_sql && !bypass_danger_check {
-            if let Some(kind) = crate::detect_dangerous_sql(&sql) {
+        let Some((connection, database, schema)) = self.query_target() else {
+            self.error = Some(tr("没有可用的连接").to_string());
+            cx.notify();
+            return;
+        };
+        if !bypass_danger_check {
+            let dangerous = dangerous_sql_reason(&connection, &sql);
+            let dangerous_active = self.confirm_dangerous_sql && dangerous.is_some();
+            let production_target = connection.targets_production_sql(&database, &sql);
+            let production_needs_confirm =
+                production_target && !sql_is_proven_read_only(&connection, &sql);
+            if dangerous_active || production_needs_confirm {
                 let app = cx.entity().downgrade();
                 let sql_confirm = sql.clone();
-                let snippet: String = sql.chars().take(400).collect();
-                let label = kind.label();
+                let snippet: String = sql.chars().take(800).collect();
+                let reason = if dangerous_active { dangerous } else { None };
+                let connection_name = connection.name.clone();
+                let database_label = if database.is_empty() {
+                    tr("（未选择数据库）").to_string()
+                } else {
+                    database.clone()
+                };
+                let title = if production_needs_confirm {
+                    tr("生产环境 SQL 确认")
+                } else {
+                    tr("危险 SQL 确认")
+                };
                 window.open_dialog(cx, move |dialog, _window, cx| {
                     let colors = cx.theme().colors;
                     let fonts = crate::fonts::active(cx);
                     let confirm_app = app.clone();
                     let run_sql_copy = sql_confirm.clone();
-                    let body = v_flex()
-                        .gap_2()
-                        .child(div().text_sm().text_color(colors.danger).child(label))
-                        .child(
+                    let mut body = v_flex().gap_2().child(
+                        div()
+                            .text_xs()
+                            .text_color(colors.muted_foreground)
+                            .child(format!("{connection_name} / {database_label}")),
+                    );
+                    if production_needs_confirm {
+                        body = body.child(
                             div()
-                                .id("danger-sql-preview")
-                                .max_h(px(180.))
-                                .overflow_y_scroll()
+                                .w_full()
                                 .p_2()
                                 .rounded(px(ui::tokens::CONTROL_RADIUS))
                                 .border_1()
-                                .border_color(colors.border)
-                                .bg(crate::theme::raised())
-                                .font_family(fonts.query_family.clone())
+                                .border_color(colors.danger.opacity(0.4))
+                                .bg(colors.danger.opacity(0.08))
                                 .text_xs()
-                                .child(snippet.clone()),
+                                .text_color(colors.danger)
+                                .child(tr("警告：此 SQL 将写入或修改生产环境数据库，请确认后再继续。")),
                         );
+                    }
+                    if let Some(reason) = reason {
+                        body = body.child(div().text_sm().text_color(colors.danger).child(reason));
+                    }
+                    body = body.child(
+                        div()
+                            .id("danger-sql-preview")
+                            .max_h(px(200.))
+                            .overflow_y_scroll()
+                            .p_2()
+                            .rounded(px(ui::tokens::CONTROL_RADIUS))
+                            .border_1()
+                            .border_color(colors.border)
+                            .bg(crate::theme::raised())
+                            .font_family(fonts.query_family.clone())
+                            .text_xs()
+                            .child(snippet.clone()),
+                    );
                     let footer = gpui_kit::component::dialog::DialogFooter::new()
                         .child(
                             Button::new("danger-sql-cancel")
@@ -8276,24 +9307,23 @@ impl Omdb {
                                     window.close_dialog(cx);
                                     let sql = run_sql_copy.clone();
                                     let _ = confirm_app.update(cx, |this, cx| {
-                                        this.run_query_inner(Some(sql), allow_edit, true, window, cx);
+                                        this.run_query_inner(Some(sql), allow_edit, true, record_history, window, cx);
                                     });
                                 }),
                         );
                     dialog
-                        .title(tr("危险 SQL 确认"))
-                        .w(px(480.))
+                        .title(title)
+                        .w(px(520.))
                         .child(body)
                         .footer(footer)
                 });
                 return;
             }
         }
-        let Some((connection, database, schema)) = self.query_target() else {
-            self.error = Some(tr("没有可用的连接").to_string());
-            cx.notify();
-            return;
-        };
+        // Statement count decides the route: one statement keeps the exact
+        // single-statement endpoint; more than one goes to `/execute-multi`
+        // with the full original SQL (never re-split and run in the desktop).
+        let is_multi = sql_statement_count(&connection, &sql) > 1;
         if let Some(previous) = self.running_query.take() {
             Self::cancel_query_id(previous);
         }
@@ -8305,6 +9335,7 @@ impl Omdb {
         self.query_edit = None;
         self.pending_edits.clear();
         self.new_rows.clear();
+        self.new_row_staged.clear();
         self.pending_deletes.clear();
         self.query_info = Some(QueryInfo {
             sql: sql.clone(),
@@ -8316,7 +9347,15 @@ impl Omdb {
             columns: 0,
             status: QueryStatus::Running,
             error: None,
+            affected_rows: None,
+            truncated: false,
+            messages: Vec::new(),
         });
+        self.query_affected_rows = None;
+        self.query_truncated = false;
+        self.query_messages = Vec::new();
+        self.query_results.clear();
+        self.query_selected_result = 0;
         cx.notify();
         let started = std::time::Instant::now();
         let task_id = execution_id.clone();
@@ -8325,29 +9364,49 @@ impl Omdb {
         let query_database = database.clone();
         let query_schema = schema.clone();
         let limit = self.query_limit;
+        let history_sql = sql.clone();
+        let history_connection_id = connection.id.clone();
+        let history_connection_name = connection.name.clone();
+        let history_database = database.clone();
         let task = cx.background_executor().spawn(async move {
-            let data = run_sql(&connection, &database, &schema, &sql, limit, Some(&task_id))?;
             let tables = sql_tables(&sql_for_tables);
-            let edit_table = if tables.len() == 1 {
-                tables.first().cloned()
-            } else {
-                None
-            };
-            let mut schema_columns: Vec<ColumnMeta> = Vec::new();
-            for table in tables {
-                if let Ok(columns) = fetch_columns(&connection.id, &database, &schema, &table) {
-                    for column in columns {
-                        if !schema_columns.iter().any(|item| item.name == column.name) {
-                            schema_columns.push(column);
+            let collect_schema_columns = || {
+                let mut schema_columns: Vec<ColumnMeta> = Vec::new();
+                for table in &tables {
+                    if let Ok(columns) = fetch_columns(&connection.id, &database, &schema, table) {
+                        for column in columns {
+                            if !schema_columns.iter().any(|item| item.name == column.name) {
+                                schema_columns.push(column);
+                            }
                         }
                     }
                 }
+                schema_columns
+            };
+            if is_multi {
+                let statements =
+                    run_sql_multi(&connection, &database, &schema, &sql, limit, Some(&task_id))?;
+                let schema_columns = collect_schema_columns();
+                Ok::<QueryRunOutcome, String>(QueryRunOutcome::Multi {
+                    statements,
+                    schema_columns,
+                })
+            } else {
+                // Exact single-statement path: execute first, then fetch
+                // columns for metadata/edit detection as before.
+                let data = run_sql(&connection, &database, &schema, &sql, limit, Some(&task_id))?;
+                let edit_table = if tables.len() == 1 {
+                    tables.first().cloned()
+                } else {
+                    None
+                };
+                let schema_columns = collect_schema_columns();
+                Ok::<QueryRunOutcome, String>(QueryRunOutcome::Single {
+                    data,
+                    schema_columns,
+                    edit_table,
+                })
             }
-            Ok::<(TableData, Vec<ColumnMeta>, Option<String>), String>((
-                data,
-                schema_columns,
-                edit_table,
-            ))
         });
         cx.spawn_in(window, async move |weak, cx| {
             let result = task.await;
@@ -8359,11 +9418,21 @@ impl Omdb {
                 this.running_query = None;
                 this.cancel_requested = None;
                 this.loading = false;
+                let elapsed_ms = started.elapsed().as_millis();
+                let mut history_success = false;
+                let mut history_error: Option<String> = None;
+                let mut history_affected: Option<i64> = None;
                 match result {
-                    Ok((data, schema_columns, edit_table)) => {
+                    Ok(QueryRunOutcome::Single {
+                        data,
+                        schema_columns,
+                        edit_table,
+                    }) => {
                         let rows_len = data.rows.len();
                         let columns_len = data.columns.len();
-                        let elapsed_ms = started.elapsed().as_millis();
+                        let affected_rows_raw = data.affected_rows;
+                        let truncated = data.truncated;
+                        let messages = data.messages.clone();
                         let unique_columns = {
                             let mut names = HashSet::new();
                             data.columns.iter().all(|name| names.insert(name.as_str()))
@@ -8393,6 +9462,7 @@ impl Omdb {
                         let editable = allow_edit
                             && edit_table.is_some()
                             && all_mapped
+                            && !query_connection.is_read_only()
                             && meta.iter().any(|column| column.is_primary_key);
                         this.query_edit = if editable {
                             edit_table.as_ref().map(|table| QueryEditTarget {
@@ -8446,17 +9516,127 @@ impl Omdb {
                         this.error = None;
                         this.refresh_sql_suggestions(cx);
                         this.query_ms = Some(elapsed_ms);
+                        this.query_affected_rows = affected_rows_raw;
+                        this.query_truncated = truncated;
+                        this.query_messages = messages.clone();
                         if let Some(info) = this.query_info.as_mut() {
                             info.elapsed_ms = Some(elapsed_ms);
                             info.rows = rows_len;
                             info.columns = columns_len;
                             info.status = QueryStatus::Success;
                             info.error = None;
+                            info.affected_rows = affected_rows_raw;
+                            info.truncated = truncated;
+                            info.messages = messages;
                         }
+                        history_success = true;
+                        history_affected = reportable_affected_rows(&history_sql, affected_rows_raw)
+                            .and_then(|value| i64::try_from(value).ok());
+                    }
+                    Ok(QueryRunOutcome::Multi {
+                        statements,
+                        schema_columns,
+                    }) => {
+                        let mut results: Vec<StatementResult> = Vec::with_capacity(statements.len());
+                        for (position, statement) in statements.iter().enumerate() {
+                            let statement_index = statement.statement_index.unwrap_or(position);
+                            let error = statement.error.clone();
+                            let columns = statement.columns.clone();
+                            let rows = statement.rows.clone();
+                            let meta: Vec<ColumnMeta> = columns
+                                .iter()
+                                .enumerate()
+                                .map(|(index, name)| {
+                                    let mut column = schema_columns
+                                        .iter()
+                                        .find(|item| &item.name == name)
+                                        .cloned()
+                                        .unwrap_or_default();
+                                    column.name = name.clone();
+                                    if column.data_type.is_empty() {
+                                        column.data_type = statement
+                                            .column_types
+                                            .get(index)
+                                            .cloned()
+                                            .unwrap_or_default();
+                                    }
+                                    column
+                                })
+                                .collect();
+                            let status = if error.is_some() {
+                                QueryStatus::Failed
+                            } else {
+                                QueryStatus::Success
+                            };
+                            // Inline grid editing is disabled for multi-statement runs.
+                            let grid = if error.is_some() {
+                                None
+                            } else {
+                                let delegate = GridDelegate {
+                                    columns: columns.clone(),
+                                    rows: rows.clone(),
+                                    meta: meta.clone(),
+                                    show_comments: this.show_comments,
+                                    show_types: this.grid_show_types,
+                                    zoom: this.grid_zoom,
+                                    null_display_text: this.null_display_text.clone(),
+                                    hidden: HashSet::new(),
+                                    widths: Rc::new(RefCell::new(HashMap::new())),
+                                    viewport: this.grid_viewport.clone(),
+                                    order: (0..columns.len()).collect(),
+                                    frozen: 0,
+                                    app: cx.entity().downgrade(),
+                                    connection: None,
+                                    table_name: None,
+                                    row_offset: 0,
+                                    selected: 0,
+                                    selection: crate::grid::GridSelection::default(),
+                                    editing: None,
+                                    dirty: HashSet::new(),
+                                    new_rows: HashSet::new(),
+                                    deleted_rows: HashSet::new(),
+                                    weak: Some(cx.entity().downgrade()),
+                                    editable: false,
+                                    sort_keys: Vec::new(),
+                                    fit_widths: RefCell::new(HashMap::new()),
+                                };
+                                this.install_grid(delegate, window, cx);
+                                this.grid.clone()
+                            };
+                            results.push(StatementResult {
+                                grid,
+                                columns,
+                                column_meta: meta,
+                                rows,
+                                affected_rows: statement.affected_rows,
+                                truncated: statement.truncated,
+                                messages: statement.messages.clone(),
+                                error,
+                                elapsed_ms: statement.elapsed_ms,
+                                statement_index,
+                                statement_sql: statement.sql.clone(),
+                                status,
+                            });
+                        }
+                        let summary = summarize_batch_history(&statements);
+                        this.query_results = results;
+                        this.query_selected_result = 0;
+                        this.query_edit = None;
+                        if this.query_results.is_empty() {
+                            if let Some(info) = this.query_info.as_mut() {
+                                info.elapsed_ms = Some(elapsed_ms);
+                                info.status = QueryStatus::Success;
+                            }
+                        } else {
+                            this.apply_selected_statement_result(cx);
+                        }
+                        this.refresh_sql_suggestions(cx);
+                        history_success = summary.success;
+                        history_error = summary.error;
+                        history_affected = summary.affected_rows;
                     }
                     Err(message) => {
                         this.query_edit = None;
-                        let elapsed_ms = started.elapsed().as_millis();
                         if let Some(info) = this.query_info.as_mut() {
                             info.elapsed_ms = Some(elapsed_ms);
                             info.status = if cancelled {
@@ -8469,6 +9649,9 @@ impl Omdb {
                             } else {
                                 Some(message.clone())
                             };
+                            info.affected_rows = None;
+                            info.truncated = false;
+                            info.messages = Vec::new();
                         }
                         if cancelled {
                             this.show_notice(tr("已停止查询"), cx);
@@ -8476,10 +9659,43 @@ impl Omdb {
                             this.grid = None;
                             this.columns = Vec::new();
                             this.rows = Vec::new();
-                            this.error = Some(message);
+                            this.error = Some(message.clone());
                         }
                         this.query_ms = None;
+                        this.query_affected_rows = None;
+                        this.query_truncated = false;
+                        this.query_messages = Vec::new();
+                        // Cancelled and failed runs are both recorded once, with
+                        // a consistent error text so the history row explains
+                        // why there is no result.
+                        history_error = Some(if cancelled {
+                            tr("查询已取消").to_string()
+                        } else {
+                            message
+                        });
                     }
+                }
+                if record_history {
+                    let payload = json!({
+                        "connectionId": history_connection_id,
+                        "connectionName": history_connection_name,
+                        "database": history_database,
+                        "sql": history_sql,
+                        "executionTimeMs": u64::try_from(elapsed_ms).unwrap_or(u64::MAX),
+                        "success": history_success,
+                        "error": history_error,
+                        "affectedRows": history_affected,
+                    });
+                    // Persist off the UI thread; history writing must never
+                    // block the result from painting.
+                    cx.background_executor()
+                        .spawn(async move {
+                            let _ = crate::backend::post(
+                                &format!("{API}/api/query/history"),
+                                &payload,
+                            );
+                        })
+                        .detach();
                 }
                 // Keep this run with the query that started it. If the user
                 // moved to another tab while it was in flight, the shared
@@ -8536,10 +9752,19 @@ impl Omdb {
             return;
         }
         let was_active = self.show_query && self.active_query == Some(index);
-        if !force && was_active && self.confirm_close_dirty_tab && self.has_pending_changes() {
+        let dirty = self.is_query_tab_dirty(index, cx);
+        let has_pending = was_active && self.has_pending_changes();
+        if !force && self.confirm_close_dirty_tab && dirty {
+            let closing_key = self.queries[index].key.clone();
+            let prompt_msg = if has_pending {
+                tr("当前标签页有未提交的数据修改，确定丢弃并关闭吗？")
+            } else {
+                tr("当前查询有未保存的 SQL 修改，确定丢弃并关闭吗？")
+            };
             let app = cx.entity().downgrade();
             window.open_dialog(cx, move |dialog, _window, _cx| {
                 let confirm_app = app.clone();
+                let closing_key = closing_key.clone();
                 let footer = gpui_kit::component::dialog::DialogFooter::new()
                     .child(
                         Button::new("close-dirty-query-cancel")
@@ -8555,16 +9780,29 @@ impl Omdb {
                             .label(tr("丢弃并关闭"))
                             .on_click(move |_, window, cx| {
                                 window.close_dialog(cx);
+                                let closing_key = closing_key.clone();
                                 let _ = confirm_app.update(cx, |this, cx| {
-                                    this.discard_pending_changes(cx);
-                                    this.close_query_inner(index, true, window, cx);
+                                    // Re-resolve by stable key: tabs may have
+                                    // reordered while the dialog was open.
+                                    let Some(current_index) = find_index_by_key(
+                                        this.queries.iter().map(|query| query.key.as_str()),
+                                        &closing_key,
+                                    ) else {
+                                        return;
+                                    };
+                                    let still_active =
+                                        this.show_query && this.active_query == Some(current_index);
+                                    if still_active && this.has_pending_changes() {
+                                        this.discard_pending_changes(cx);
+                                    }
+                                    this.close_query_inner(current_index, true, window, cx);
                                 });
                             }),
                     );
                 dialog
                     .title(tr("未保存的修改"))
                     .w(px(380.))
-                    .child(div().text_sm().child(tr("当前标签页有未提交的数据修改，确定丢弃并关闭吗？")))
+                    .child(div().text_sm().child(prompt_msg))
                     .footer(footer)
             });
             return;
@@ -8625,6 +9863,7 @@ impl Omdb {
                     TabKind::UserAdmin
                     | TabKind::Keymap
                     | TabKind::McpHistory
+                    | TabKind::QueryHistory
                     | TabKind::SchemaSync
                     | TabKind::DataSync
                     | TabKind::ErDiagram
@@ -8730,13 +9969,10 @@ impl Omdb {
             return;
         }
         let was_active = !self.show_query && self.active == Some(index);
-        let designer_dirty = self.tabs[index].kind == TabKind::TableDesigner
-            && self
-                .table_designer_tabs
-                .get(&self.tabs[index].key)
-                .is_some_and(|view| view.read(cx).is_dirty(cx));
-        let grid_dirty = was_active && self.has_pending_changes();
-        if !force && self.confirm_close_dirty_tab && (designer_dirty || grid_dirty) {
+        let dirty = self.is_table_tab_dirty(index, cx);
+        let designer_dirty = self.tabs[index].kind == TabKind::TableDesigner;
+        if !force && self.confirm_close_dirty_tab && dirty {
+            let closing_key = self.tabs[index].key.clone();
             let app = cx.entity().downgrade();
             let prompt_msg = if designer_dirty {
                 tr("当前标签页有未保存的设计修改，确定丢弃并关闭吗？")
@@ -8745,6 +9981,7 @@ impl Omdb {
             };
             window.open_dialog(cx, move |dialog, _window, _cx| {
                 let confirm_app = app.clone();
+                let closing_key = closing_key.clone();
                 let footer = gpui_kit::component::dialog::DialogFooter::new()
                     .child(
                         Button::new("close-dirty-tab-cancel")
@@ -8760,11 +9997,23 @@ impl Omdb {
                             .label(tr("丢弃并关闭"))
                             .on_click(move |_, window, cx| {
                                 window.close_dialog(cx);
+                                let closing_key = closing_key.clone();
                                 let _ = confirm_app.update(cx, |this, cx| {
-                                    if grid_dirty {
+                                    let Some(current_index) = find_index_by_key(
+                                        this.tabs.iter().map(|tab| tab.key.as_str()),
+                                        &closing_key,
+                                    ) else {
+                                        return;
+                                    };
+                                    let still_active =
+                                        !this.show_query && this.active == Some(current_index);
+                                    if still_active
+                                        && this.tabs[current_index].kind == TabKind::Table
+                                        && this.has_pending_changes()
+                                    {
                                         this.discard_pending_changes(cx);
                                     }
-                                    this.close_tab_inner(index, true, window, cx);
+                                    this.close_tab_inner(current_index, true, window, cx);
                                 });
                             }),
                     );
@@ -8786,6 +10035,7 @@ impl Omdb {
         self.user_admin_tabs.remove(&closed_key);
         self.keymap_tabs.remove(&closed_key);
         self.mcp_history_tabs.remove(&closed_key);
+        self.query_history_tabs.remove(&closed_key);
         self.schema_sync_tabs.remove(&closed_key);
         self.data_sync_tabs.remove(&closed_key);
         self.er_diagram_tabs.remove(&closed_key);
@@ -8816,6 +10066,7 @@ impl Omdb {
             self.error = None;
             self.pending_edits.clear();
             self.new_rows.clear();
+            self.new_row_staged.clear();
             self.pending_deletes.clear();
             self.focus_workspace(window, cx);
         } else if was_active || !had_active {
@@ -8839,6 +10090,113 @@ impl Omdb {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.request_bulk_close(BulkCloseAction::Others(target), window, cx);
+    }
+
+    pub(crate) fn close_right(
+        &mut self,
+        target: CloseTarget,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.request_bulk_close(BulkCloseAction::Right(target), window, cx);
+    }
+
+    pub(crate) fn close_all_tabs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.request_bulk_close(BulkCloseAction::All, window, cx);
+    }
+
+    fn request_bulk_close(
+        &mut self,
+        action: BulkCloseAction,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(anchor) = self.bulk_close_anchor(action) else {
+            return;
+        };
+        let titles = self.bulk_close_dirty_titles(action, cx);
+        if titles.is_empty() || !self.confirm_close_dirty_tab {
+            self.perform_bulk_close(action, window, cx);
+            return;
+        }
+        let app = cx.entity().downgrade();
+        let count = titles.len();
+        let list = titles.join("、");
+        let message = trf(
+            "有 {count} 个标签页包含未保存的修改：{titles}。确定丢弃并关闭吗？",
+            &[("count", count.to_string()), ("titles", list)],
+        );
+        window.open_dialog(cx, move |dialog, _window, _cx| {
+            let confirm_app = app.clone();
+            let message = message.clone();
+            let anchor = anchor.clone();
+            let footer = gpui_kit::component::dialog::DialogFooter::new()
+                .child(
+                    Button::new("close-dirty-bulk-cancel")
+                        .outline()
+                        .small()
+                        .label(tr("取消"))
+                        .on_click(|_, window, cx| window.close_dialog(cx)),
+                )
+                .child(
+                    Button::new("close-dirty-bulk-confirm")
+                        .danger()
+                        .small()
+                        .label(tr("丢弃并关闭"))
+                        .on_click(move |_, window, cx| {
+                            window.close_dialog(cx);
+                            let anchor = anchor.clone();
+                            let _ = confirm_app.update(cx, |this, cx| {
+                                // Re-resolve target keys: tabs may have
+                                // reordered while the confirm dialog was open.
+                                let Some(action) = this.resolve_bulk_close_anchor(&anchor) else {
+                                    return;
+                                };
+                                this.perform_bulk_close(action, window, cx);
+                            });
+                        }),
+                );
+            dialog
+                .title(tr("未保存的修改"))
+                .w(px(430.))
+                .child(div().text_sm().child(message))
+                .footer(footer)
+        });
+    }
+
+    fn perform_bulk_close(
+        &mut self,
+        action: BulkCloseAction,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let closes_active = {
+            let (tabs, queries) =
+                bulk_close_targets(action, self.tabs.len(), self.queries.len());
+            if self.show_query {
+                self.active_query
+                    .is_some_and(|index| queries.contains(&index))
+            } else {
+                self.active.is_some_and(|index| tabs.contains(&index))
+            }
+        };
+        if closes_active && self.has_pending_changes() {
+            self.discard_pending_changes(cx);
+        }
+        match action {
+            BulkCloseAction::Others(target) => self.close_others_confirmed(target, window, cx),
+            BulkCloseAction::Right(target) => self.close_right_confirmed(target, window, cx),
+            BulkCloseAction::All => self.close_all_tabs_confirmed(cx),
+        }
+    }
+
+    fn close_others_confirmed(
+        &mut self,
+        target: CloseTarget,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         match target {
             CloseTarget::Table(index) => {
                 if index >= self.tabs.len() {
@@ -8850,10 +10208,9 @@ impl Omdb {
                 }
                 self.cancel_running_query();
                 let tab = self.tabs[index].clone();
-                let kept_key = tab.key.clone();
                 self.tabs = vec![tab];
-                self.table_results.retain(|key, _| key == &kept_key);
-                self.table_designer_tabs.retain(|key, _| key == &kept_key);
+                let keep: HashSet<String> = self.tabs.iter().map(|tab| tab.key.clone()).collect();
+                self.retain_tab_state_by_keys(&keep);
                 self.queries.clear();
                 self.active = Some(0);
                 self.active_query = None;
@@ -8870,7 +10227,8 @@ impl Omdb {
                 let query = self.queries[index].clone();
                 self.queries = vec![query];
                 self.tabs.clear();
-                self.table_results.clear();
+                let keep = HashSet::new();
+                self.retain_tab_state_by_keys(&keep);
                 self.active = None;
                 self.active_query = Some(0);
                 self.show_query = true;
@@ -8883,7 +10241,7 @@ impl Omdb {
         }
     }
 
-    pub(crate) fn close_right(
+    fn close_right_confirmed(
         &mut self,
         target: CloseTarget,
         window: &mut Window,
@@ -8901,8 +10259,7 @@ impl Omdb {
                 self.cancel_running_query();
                 self.tabs.truncate(index + 1);
                 let kept: HashSet<String> = self.tabs.iter().map(|tab| tab.key.clone()).collect();
-                self.table_results.retain(|key, _| kept.contains(key));
-                self.table_designer_tabs.retain(|key, _| kept.contains(key));
+                self.retain_tab_state_by_keys(&kept);
                 self.queries.clear();
                 self.active_query = None;
                 if self.show_query || active_table.map_or(true, |active| active > index) {
@@ -8939,18 +10296,23 @@ impl Omdb {
         }
     }
 
-    pub(crate) fn close_all_tabs(&mut self, cx: &mut Context<Self>) {
+    fn close_all_tabs_confirmed(&mut self, cx: &mut Context<Self>) {
         self.cancel_running_query();
         self.hide_props_now(cx);
         self.close_query_menus();
         self.tabs.clear();
-        self.table_results.clear();
-        self.table_designer_tabs.clear();
         self.queries.clear();
+        let keep = HashSet::new();
+        self.retain_tab_state_by_keys(&keep);
         self.active = None;
         self.active_query = None;
         self.show_query = false;
         self.apply_query_result(None);
+        self.pending_edits.clear();
+        self.new_rows.clear();
+        self.new_row_staged.clear();
+        self.pending_deletes.clear();
+        self.sync_flags(cx);
         cx.notify();
     }
 
@@ -9497,6 +10859,39 @@ fn parse_first_endpoint(endpoint: &str, default_port: u16) -> (String, u16) {
     }
 }
 
+/// Apply the production-protection triad after every field, so the saved config
+/// follows the canonical contract regardless of field iteration order:
+/// - off: `is_production = false`, no `production_databases`;
+/// - on + all: `is_production = true`, no `production_databases`;
+/// - on + selected: `is_production = false`, the chosen `production_databases`.
+fn apply_dialog_production_settings(
+    config: &mut serde_json::Value,
+    dialog: &NewConnectionDialog,
+    cx: &App,
+) -> Result<(), String> {
+    let field = |key: &str| dialog.fields.iter().find(|field| field.spec.key == key);
+    let enabled = field("advanced.production")
+        .map(|field| field.current_value(cx) == "true")
+        .unwrap_or(false);
+    let scope = field("advanced.productionScope")
+        .map(|field| field.current_value(cx))
+        .unwrap_or_else(|| "all".to_string());
+    let value = field("advanced.productionDatabases")
+        .map(|field| field.current_value(cx))
+        .unwrap_or_default();
+    let (is_production, databases) =
+        resolve_production_settings(enabled, &scope, &value).map_err(|message| tr(message).to_string())?;
+    config["is_production"] = json!(is_production);
+    if databases.is_empty() {
+        if let Some(object) = config.as_object_mut() {
+            object.remove("production_databases");
+        }
+    } else {
+        config["production_databases"] = json!(databases);
+    }
+    Ok(())
+}
+
 fn apply_generic_connection_field(
     config: &mut serde_json::Value,
     field: &connection_form::FormFieldState,
@@ -9507,12 +10902,10 @@ fn apply_generic_connection_field(
     match field.spec.target {
         connection_form::FieldTarget::Top(key) => match field.spec.kind {
             connection_form::ExtraKind::Checkbox => {
+                // The production triad (`is_production`, scope and list) is
+                // finalized once after every field is applied so their order
+                // cannot wipe the selected database list.
                 config[key] = json!(value == "true");
-                if key == "is_production" && value != "true" {
-                    if let Some(object) = config.as_object_mut() {
-                        object.remove("production_databases");
-                    }
-                }
             }
             connection_form::ExtraKind::Number => {
                 if let Ok(number) = value.trim().parse::<u64>() {
@@ -9602,34 +10995,8 @@ fn apply_generic_connection_field(
                     external.insert("writeTimeoutSecs".to_string(), json!(seconds));
                 }
             }
-            "advanced.productionScope" => {
-                if value == "all" {
-                    if let Some(object) = config.as_object_mut() {
-                        object.remove("production_databases");
-                    }
-                }
-            }
-            "advanced.productionDatabases" => {
-                if config
-                    .get("is_production")
-                    .and_then(serde_json::Value::as_bool)
-                    .unwrap_or(false)
-                {
-                    let databases: Vec<String> = value
-                        .split([',', '\n'])
-                        .map(str::trim)
-                        .filter(|name| !name.is_empty())
-                        .map(str::to_string)
-                        .collect();
-                    if databases.is_empty() {
-                        if let Some(object) = config.as_object_mut() {
-                            object.remove("production_databases");
-                        }
-                    } else {
-                        config["production_databases"] = json!(databases);
-                    }
-                }
-            }
+            // Applied as one unit by `apply_dialog_production_settings`.
+            "advanced.productionScope" | "advanced.productionDatabases" => {}
             "advanced.idleDisconnectEnabled" => {
                 if value != "true" {
                     config["idle_disconnect_secs"] = json!(0);
@@ -9904,4 +11271,29 @@ macro_rules! db_icon {
             ".svg"
         )) as &[u8]
     };
+}
+
+#[cfg(test)]
+mod batch_save_tests {
+    use super::*;
+
+    #[test]
+    fn batch_save_routes_single_and_multi_statement_saves_differently() {
+        assert_eq!(batch_save_route(0), BatchSaveRoute::Empty);
+        assert_eq!(batch_save_route(1), BatchSaveRoute::Single);
+        assert_eq!(batch_save_route(2), BatchSaveRoute::Transaction);
+        assert_eq!(batch_save_route(7), BatchSaveRoute::Transaction);
+    }
+
+    #[test]
+    fn unsupported_transaction_errors_fail_closed() {
+        assert!(is_unsupported_transaction_error(
+            "The active backend cannot provide a rollbackable transaction for a batch; run without use_transaction."
+        ));
+        assert!(is_unsupported_transaction_error(
+            "ROLLBACK not supported: run without use_transaction"
+        ));
+        assert!(!is_unsupported_transaction_error("duplicate key value violates unique constraint"));
+        assert!(!is_unsupported_transaction_error("Connection not found for transaction"));
+    }
 }

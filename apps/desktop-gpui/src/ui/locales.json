@@ -10929,5 +10929,941 @@
     "ja": "総行数を取得できませんでした",
     "ko": "전체 행 수를 가져올 수 없습니다",
     "ru": "Не удалось получить общее количество строк"
+  },
+  "DDL 包含删除列、索引或约束等破坏性操作。": {
+    "en": "The DDL includes destructive operations such as dropping columns, indexes, or constraints.",
+    "ja": "DDL に列・インデックス・制約の削除など破壊的な操作が含まれています。",
+    "ko": "DDL에 열, 인덱스 또는 제약 조건 삭제 같은 파괴적 작업이 포함되어 있습니다.",
+    "ru": "DDL содержит разрушительные операции, такие как удаление столбцов, индексов или ограничений."
+  },
+  "SQL": {
+    "en": "SQL",
+    "ja": "SQL",
+    "ko": "SQL",
+    "ru": "SQL"
+  },
+  "{chars} 字符 · {bytes} 字节": {
+    "en": "{chars} chars · {bytes} bytes",
+    "ja": "{chars} 文字 · {bytes} バイト",
+    "ko": "{chars}자 · {bytes}바이트",
+    "ru": "{chars} симв. · {bytes} байт"
+  },
+  "丢弃并继续": {
+    "en": "Discard and continue",
+    "ja": "破棄して続行",
+    "ko": "버리고 계속",
+    "ru": "Отменить и продолжить"
+  },
+  "共 {total} 条，已加载 {shown} 条": {
+    "en": "{total} entries, {shown} loaded",
+    "ja": "全 {total} 件、{shown} 件表示",
+    "ko": "총 {total}개, {shown}개 로드됨",
+    "ru": "Всего {total}, загружено {shown}"
+  },
+  "单元格内容": {
+    "en": "Cell content",
+    "ja": "セルの内容",
+    "ko": "셀 내용",
+    "ru": "Содержимое ячейки"
+  },
+  "压缩 JSON": {
+    "en": "Minify JSON",
+    "ja": "JSON 圧縮",
+    "ko": "JSON 압축",
+    "ru": "Сжать JSON"
+  },
+  "受影响行数": {
+    "en": "Affected rows",
+    "ja": "影響行数",
+    "ko": "영향받은 행 수",
+    "ru": "Затронуто строк"
+  },
+  "只读连接，禁止执行写操作": {
+    "en": "Read-only connection: write operations are not allowed.",
+    "ja": "読み取り専用接続のため、書き込み操作は実行できません。",
+    "ko": "읽기 전용 연결이므로 쓰기 작업을 실행할 수 없습니다.",
+    "ru": "Подключение только для чтения: операции записи запрещены."
+  },
+  "只读连接：可以查看表结构，但无法保存更改。": {
+    "en": "Read-only connection: you can view the table structure, but changes cannot be saved.",
+    "ja": "読み取り専用接続: テーブル構造は表示できますが、変更は保存できません。",
+    "ko": "읽기 전용 연결: 테이블 구조는 볼 수 있지만 변경 사항은 저장할 수 없습니다.",
+    "ru": "Подключение только для чтения: структуру таблицы можно просматривать, но изменения сохранить нельзя."
+  },
+  "在新查询中打开": {
+    "en": "Open in New Query",
+    "ja": "新しいクエリで開く",
+    "ko": "새 쿼리에서 열기",
+    "ru": "Открыть в новом запросе"
+  },
+  "复制数据失败: {error}": {
+    "en": "Failed to copy data: {error}",
+    "ja": "データのコピーに失敗しました: {error}",
+    "ko": "데이터 복사 실패: {error}",
+    "ru": "Не удалось скопировать данные: {error}"
+  },
+  "复制数据失败，且清理新建表「{new_name}」失败，可能残留空表或部分数据表: {error}": {
+    "en": "Failed to copy data and failed to clean up the new table \"{new_name}\"; an empty or partially copied table may remain: {error}",
+    "ja": "データのコピーに失敗し、新しいテーブル「{new_name}」の削除にも失敗しました。空のテーブルまたは一部のデータが残っている可能性があります: {error}",
+    "ko": "데이터 복사에 실패했고 새 테이블 \"{new_name}\" 정리도 실패했습니다. 빈 테이블이나 일부 데이터가 남아 있을 수 있습니다: {error}",
+    "ru": "Не удалось скопировать данные и удалить новую таблицу «{new_name}»; может остаться пустая или частично заполненная таблица: {error}"
+  },
+  "复制数据失败，已删除新建的空表「{new_name}」: {error}": {
+    "en": "Failed to copy data; the newly created empty table \"{new_name}\" was dropped: {error}",
+    "ja": "データのコピーに失敗しました。新しく作成した空のテーブル「{new_name}」は削除されました: {error}",
+    "ko": "데이터 복사에 실패했으며 새로 만든 빈 테이블 \"{new_name}\"을(를) 삭제했습니다: {error}",
+    "ru": "Не удалось скопировать данные; созданная пустая таблица «{new_name}» удалена: {error}"
+  },
+  "导出「{table}」": {
+    "en": "Export “{table}”",
+    "ja": "「{table}」をエクスポート",
+    "ko": "‘{table}’ 내보내기",
+    "ru": "Экспорт «{table}»"
+  },
+  "导出将读取该表的全部行，不受当前标签页筛选或排序影响。": {
+    "en": "The export reads all rows of this table, unaffected by the active tab's filter or sort.",
+    "ja": "エクスポートは現在のタブのフィルターや並び順に関係なく、テーブルの全行を読み取ります。",
+    "ko": "내보내기는 현재 탭의 필터나 정렬과 관계없이 테이블의 모든 행을 읽습니다.",
+    "ru": "Экспорт читает все строки таблицы независимо от фильтра и сортировки активной вкладки."
+  },
+  "将对「{connection}」/「{database}」中的表「{table}」执行 DELETE FROM {table_sql}。这会删除表中的全部行；事务回滚和自增值重置的行为因数据库引擎而异。": {
+    "en": "This will run DELETE FROM {table_sql} on table “{table}” in “{connection}” / “{database}”. All rows will be removed; transaction rollback and auto-increment reset behavior depend on the database engine.",
+    "ja": "「{connection}」/「{database}」のテーブル「{table}」に対して DELETE FROM {table_sql} を実行します。すべての行が削除されます。トランザクションのロールバックや自動採番のリセット挙動はデータベースエンジンによって異なります。",
+    "ko": "「{connection}」/「{database}」의 테이블 「{table}」에 DELETE FROM {table_sql}을(를) 실행합니다. 모든 행이 삭제되며, 트랜잭션 롤백과 자동 증가 값 초기화 동작은 데이터베이스 엔진에 따라 다릅니다.",
+    "ru": "Будет выполнено DELETE FROM {table_sql} для таблицы «{table}» в «{connection}» / «{database}». Все строки будут удалены; поведение при откате транзакции и сбросе автоинкремента зависит от СУБД."
+  },
+  "将对「{connection}」/「{database}」中的表「{table}」执行 TRUNCATE TABLE {table_sql}。这会删除表中的全部行；事务回滚和自增值重置的行为因数据库引擎而异。": {
+    "en": "This will run TRUNCATE TABLE {table_sql} on table “{table}” in “{connection}” / “{database}”. All rows will be removed; transaction rollback and auto-increment reset behavior depend on the database engine.",
+    "ja": "「{connection}」/「{database}」のテーブル「{table}」に対して TRUNCATE TABLE {table_sql} を実行します。すべての行が削除されます。トランザクションのロールバックや自動採番のリセット挙動はデータベースエンジンによって異なります。",
+    "ko": "「{connection}」/「{database}」의 테이블 「{table}」에 TRUNCATE TABLE {table_sql}을(를) 실행합니다. 모든 행이 삭제되며, 트랜잭션 롤백과 자동 증가 값 초기화 동작은 데이터베이스 엔진에 따라 다릅니다.",
+    "ru": "Будет выполнено TRUNCATE TABLE {table_sql} для таблицы «{table}» в «{connection}» / «{database}». Все строки будут удалены; поведение при откате транзакции и сбросе автоинкремента зависит от СУБД."
+  },
+  "已复制 SQL": {
+    "en": "SQL copied",
+    "ja": "SQL をコピーしました",
+    "ko": "SQL 복사됨",
+    "ru": "SQL скопирован"
+  },
+  "已复制为「{new_name}」。注意：该数据库的 AS SELECT 复制仅包含列与数据，不包含索引、约束或触发器。": {
+    "en": "Copied as \"{new_name}\". Note: AS SELECT copies only columns and data on this database, not indexes, constraints or triggers.",
+    "ja": "「{new_name}」としてコピーしました。注意：このデータベースの AS SELECT コピーには列とデータのみが含まれ、インデックス、制約、トリガーは含まれません。",
+    "ko": "\"{new_name}\"(으)로 복사되었습니다. 참고: 이 데이터베이스의 AS SELECT 복사는 컬럼과 데이터만 포함하며 인덱스, 제약 조건, 트리거는 포함하지 않습니다.",
+    "ru": "Скопировано как «{new_name}». Примечание: копирование через AS SELECT на этой СУБД переносит только столбцы и данные, без индексов, ограничений и триггеров."
+  },
+  "已复制单元格内容": {
+    "en": "Cell content copied",
+    "ja": "セルの内容をコピーしました",
+    "ko": "셀 내용 복사됨",
+    "ru": "Содержимое ячейки скопировано"
+  },
+  "已执行 {command}，表 {call_table}": {
+    "en": "Executed {command} on table {call_table}",
+    "ja": "{call_table} に対して {command} を実行しました",
+    "ko": "테이블 {call_table}에 {command} 실행됨",
+    "ru": "Выполнено: {command} для таблицы {call_table}"
+  },
+  "已转储数据库「{database}」，但以下表的数据已截断至 {limit} 行：{tables}": {
+    "en": "Dumped database \"{database}\", but data for the following tables was truncated at {limit} rows: {tables}",
+    "ja": "データベース「{database}」をダンプしましたが、以下のテーブルのデータは {limit} 行で切り詰められました: {tables}",
+    "ko": "데이터베이스 \"{database}\"을(를) 덤프했지만 다음 테이블의 데이터가 {limit}행으로 잘렸습니다: {tables}",
+    "ru": "База данных «{database}» выгружена, но данные следующих таблиц усечены до {limit} строк: {tables}"
+  },
+  "已转储表「{table_name}」，但数据已截断至 {limit} 行": {
+    "en": "Dumped table \"{table_name}\", but its data was truncated at {limit} rows",
+    "ja": "テーブル「{table_name}」をダンプしましたが、データは {limit} 行で切り詰められました",
+    "ko": "테이블 \"{table_name}\"을(를) 덤프했지만 데이터가 {limit}행으로 잘렸습니다",
+    "ru": "Таблица «{table_name}» выгружена, но данные усечены до {limit} строк"
+  },
+  "当前内容不是有效的 JSON: {error}": {
+    "en": "Current content is not valid JSON: {error}",
+    "ja": "現在の内容は有効な JSON ではありません: {error}",
+    "ko": "현재 내용이 유효한 JSON이 아닙니다: {error}",
+    "ru": "Текущее содержимое не является корректным JSON: {error}"
+  },
+  "当前数据库类型不支持复制表": {
+    "en": "This database type does not support copying tables",
+    "ja": "このデータベース種別はテーブルのコピーに対応していません",
+    "ko": "이 데이터베이스 유형은 테이블 복사를 지원하지 않습니다",
+    "ru": "Этот тип базы данных не поддерживает копирование таблиц"
+  },
+  "当前数据库类型不支持此维护命令": {
+    "en": "This database type does not support this maintenance command",
+    "ja": "このデータベース種別はこのメンテナンスコマンドに対応していません",
+    "ko": "이 데이터베이스 유형은 이 유지 관리 명령을 지원하지 않습니다",
+    "ru": "Этот тип базы данных не поддерживает эту команду обслуживания"
+  },
+  "当前数据库类型不支持生成权限 SQL": {
+    "en": "This database type does not support generating a privileges script",
+    "ja": "このデータベース種別は権限 SQL の生成に対応していません",
+    "ko": "이 데이터베이스 유형은 권한 SQL 생성을 지원하지 않습니다",
+    "ru": "Этот тип базы данных не поддерживает создание SQL для привилегий"
+  },
+  "当前表有未提交的数据修改，继续将丢弃这些修改。确定继续吗？": {
+    "en": "This table has uncommitted data changes; continuing will discard them. Continue?",
+    "ja": "このテーブルには未コミットのデータ変更があります。続行すると破棄されます。続行しますか？",
+    "ko": "이 테이블에 커밋되지 않은 데이터 변경이 있습니다. 계속하면 변경 사항이 삭제됩니다. 계속하시겠습니까?",
+    "ru": "В таблице есть несохранённые изменения данных; продолжение отменит их. Продолжить?"
+  },
+  "截断表「{table}」？": {
+    "en": "Truncate table “{table}”?",
+    "ja": "テーブル「{table}」を切り詰めますか？",
+    "ko": "테이블 ‘{table}’을(를) 비우시겠습니까?",
+    "ru": "Очистить таблицу «{table}»?"
+  },
+  "执行结果": {
+    "en": "Execution Result",
+    "ja": "実行結果",
+    "ko": "실행 결과",
+    "ru": "Результат выполнения"
+  },
+  "搜索 SQL…": {
+    "en": "Search SQL…",
+    "ja": "SQL を検索…",
+    "ko": "SQL 검색…",
+    "ru": "Поиск по SQL…"
+  },
+  "新表": {
+    "en": "New table",
+    "ja": "新しいテーブル",
+    "ko": "새 테이블",
+    "ru": "Новая таблица"
+  },
+  "无法在新查询中打开：存在多条同名连接，请先确认目标连接": {
+    "en": "Cannot open in a new query: multiple connections share this name; confirm the target connection first",
+    "ja": "新しいクエリで開けません：同じ名前の接続が複数あります。先に対象の接続を確認してください",
+    "ko": "새 쿼리에서 열 수 없습니다: 같은 이름의 연결이 여러 개 있습니다. 먼저 대상 연결을 확인하세요",
+    "ru": "Не удалось открыть в новом запросе: несколько подключений с одинаковым именем; сначала укажите нужное подключение"
+  },
+  "无法在新查询中打开：记录对应的连接不存在或不可用": {
+    "en": "Cannot open in a new query: the connection for this record no longer exists or is unavailable",
+    "ja": "新しいクエリで開けません：この記録の接続が存在しないか利用できません",
+    "ko": "새 쿼리에서 열 수 없습니다: 이 기록의 연결이 존재하지 않거나 사용할 수 없습니다",
+    "ru": "Не удалось открыть в новом запросе: подключение для этой записи отсутствует или недоступно"
+  },
+  "暂无查询历史。": {
+    "en": "No query history yet.",
+    "ja": "クエリ履歴はまだありません。",
+    "ko": "아직 쿼리 기록이 없습니다.",
+    "ru": "История запросов пока пуста."
+  },
+  "有 {count} 个标签页包含未保存的修改：{titles}。确定丢弃并关闭吗？": {
+    "en": "{count} tabs have unsaved changes: {titles}. Discard them and close?",
+    "ja": "{count} 個のタブに未保存の変更があります: {titles}。破棄して閉じますか？",
+    "ko": "저장되지 않은 변경 사항이 있는 탭이 {count}개 있습니다: {titles}. 변경 사항을 버리고 닫으시겠습니까?",
+    "ru": "{count} вкладок содержат несохранённые изменения: {titles}. Отменить их и закрыть?"
+  },
+  "服务器消息": {
+    "en": "Server messages",
+    "ja": "サーバーメッセージ",
+    "ko": "서버 메시지",
+    "ru": "Сообщения сервера"
+  },
+  "未报告": {
+    "en": "Not reported",
+    "ja": "未報告",
+    "ko": "보고되지 않음",
+    "ru": "Не сообщается"
+  },
+  "查看 / 编辑单元格": {
+    "en": "View / Edit Cell",
+    "ja": "セルの表示 / 編集",
+    "ko": "셀 보기 / 편집",
+    "ru": "Просмотр / редактирование ячейки"
+  },
+  "查看 / 编辑单元格…": {
+    "en": "View / Edit Cell…",
+    "ja": "セルの表示 / 編集…",
+    "ko": "셀 보기 / 편집…",
+    "ru": "Просмотр / редактирование ячейки…"
+  },
+  "查询历史": {
+    "en": "Query History",
+    "ja": "クエリ履歴",
+    "ko": "쿼리 기록",
+    "ru": "История запросов"
+  },
+  "查询已取消": {
+    "en": "Query cancelled",
+    "ja": "クエリをキャンセルしました",
+    "ko": "쿼리 취소됨",
+    "ru": "Запрос отменён"
+  },
+  "检测到 ALTER ... DROP 语句，可能删除列、索引或约束": {
+    "en": "ALTER ... DROP detected; it may remove columns, indexes, or constraints",
+    "ja": "ALTER ... DROP 文を検出しました。列・インデックス・制約が削除される可能性があります",
+    "ko": "ALTER ... DROP 문이 감지되었습니다. 열, 인덱스 또는 제약 조건이 삭제될 수 있습니다",
+    "ru": "Обнаружен оператор ALTER ... DROP: он может удалить столбцы, индексы или ограничения"
+  },
+  "检测到高风险 SQL 语句，可能修改或删除数据": {
+    "en": "High-risk SQL detected; it may modify or delete data",
+    "ja": "高リスクの SQL 文を検出しました。データを変更または削除する可能性があります",
+    "ko": "고위험 SQL 문이 감지되었습니다. 데이터를 수정하거나 삭제할 수 있습니다",
+    "ru": "Обнаружен высокорисковый SQL: он может изменить или удалить данные"
+  },
+  "此数据库不支持可回滚的批量事务，批量修改未执行。请一次保存一处修改。": {
+    "en": "This database does not support rollbackable batch transactions, so the batch was not executed. Save one change at a time.",
+    "ja": "このデータベースはロールバック可能な一括トランザクションに対応していないため、一括変更は実行されませんでした。変更を 1 つずつ保存してください。",
+    "ko": "이 데이터베이스는 롤백 가능한 일괄 트랜잭션을 지원하지 않아 일괄 수정이 실행되지 않았습니다. 한 번에 한 변경씩 저장하세요.",
+    "ru": "Эта база данных не поддерживает транзакции с откатом для пакетных операций, поэтому пакет не выполнен. Сохраняйте изменения по одному."
+  },
+  "清空表「{table}」？": {
+    "en": "Clear table “{table}”?",
+    "ja": "テーブル「{table}」を空にしますか？",
+    "ko": "테이블 ‘{table}’을(를) 비우시겠습니까?",
+    "ru": "Очистить таблицу «{table}»?"
+  },
+  "生产环境 SQL 确认": {
+    "en": "Confirm production SQL",
+    "ja": "本番環境 SQL の確認",
+    "ko": "프로덕션 SQL 확인",
+    "ru": "Подтверждение SQL для продакшена"
+  },
+  "目标位于生产环境，DDL 将立即生效。": {
+    "en": "The target is production; the DDL will take effect immediately.",
+    "ja": "対象は本番環境です。DDL は即座に有効になります。",
+    "ko": "대상이 프로덕션 환경입니다. DDL이 즉시 적용됩니다.",
+    "ru": "Цель находится в продакшене; DDL вступит в силу немедленно."
+  },
+  "目标位于生产环境，且 DDL 包含删除列、索引或约束等破坏性操作。": {
+    "en": "The target is production, and the DDL includes destructive operations such as dropping columns, indexes, or constraints.",
+    "ja": "対象は本番環境で、DDL に列・インデックス・制約の削除など破壊的な操作が含まれています。",
+    "ko": "대상이 프로덕션 환경이며, DDL에 열, 인덱스 또는 제약 조건 삭제 같은 파괴적 작업이 포함되어 있습니다.",
+    "ru": "Цель находится в продакшене, а DDL содержит разрушительные операции, такие как удаление столбцов, индексов или ограничений."
+  },
+  "确认在生产环境保存修改": {
+    "en": "Confirm saving changes in production",
+    "ja": "本番環境で変更を保存する確認",
+    "ko": "프로덕션에서 변경 사항 저장 확인",
+    "ru": "Подтвердите сохранение изменений в продакшене"
+  },
+  "确认在生产环境执行 DDL": {
+    "en": "Confirm executing DDL in production",
+    "ja": "本番環境で DDL を実行する確認",
+    "ko": "프로덕션에서 DDL 실행 확인",
+    "ru": "Подтвердите выполнение DDL в продакшене"
+  },
+  "确认破坏性 DDL": {
+    "en": "Confirm destructive DDL",
+    "ja": "破壊的な DDL の確認",
+    "ko": "파괴적 DDL 확인",
+    "ru": "Подтвердите разрушительный DDL"
+  },
+  "结果已截断": {
+    "en": "Result truncated",
+    "ja": "結果が切り詰められました",
+    "ko": "결과가 잘렸습니다",
+    "ru": "Результат усечён"
+  },
+  "结果已截断（上限 {limit} 行）": {
+    "en": "Result truncated (limit {limit} rows)",
+    "ja": "結果は切り詰められました（上限 {limit} 行）",
+    "ko": "결과가 잘렸습니다(최대 {limit}행)",
+    "ru": "Результат усечён (лимит {limit} строк)"
+  },
+  "继续保存": {
+    "en": "Save anyway",
+    "ja": "保存を続行",
+    "ko": "계속 저장",
+    "ru": "Всё равно сохранить"
+  },
+  "警告：此 SQL 将写入或修改生产环境数据库，请确认后再继续。": {
+    "en": "Warning: this SQL will write to or modify a production database. Please confirm before continuing.",
+    "ja": "警告: この SQL は本番環境のデータベースに書き込みまたは変更を行います。続行する前に確認してください。",
+    "ko": "경고: 이 SQL은 프로덕션 데이터베이스에 쓰거나 수정합니다. 계속하기 전에 확인하세요.",
+    "ru": "Внимание: этот SQL запишет или изменит данные в продакшн-базе. Подтвердите продолжение."
+  },
+  "警告：目标数据库「{database}」位于生产环境（连接「{connection}」）。此操作会立即影响生产数据，请确认后再继续。": {
+    "en": "Warning: target database “{database}” is in production (connection “{connection}”). This operation immediately affects production data; confirm before continuing.",
+    "ja": "警告: 対象データベース「{database}」は本番環境（接続「{connection}」）です。この操作は本番データに即時影響します。続行する前に確認してください。",
+    "ko": "경고: 대상 데이터베이스 「{database}」이(가) 프로덕션 환경(연결 「{connection}」)에 있습니다. 이 작업은 프로덕션 데이터에 즉시 영향을 줍니다. 계속하기 전에 확인하세요.",
+    "ru": "Внимание: целевая база «{database}» находится в продакшене (подключение «{connection}»). Эта операция немедленно затронет продакшн-данные; подтвердите продолжение."
+  },
+  "警告：目标数据库位于生产环境，修改将立即生效。": {
+    "en": "Warning: the target database is production; changes take effect immediately.",
+    "ja": "警告: 対象データベースは本番環境です。変更は即座に有効になります。",
+    "ko": "경고: 대상 데이터베이스가 프로덕션 환경입니다. 변경 사항이 즉시 적용됩니다.",
+    "ru": "Внимание: целевая база находится в продакшене; изменения вступят в силу немедленно."
+  },
+  "警告：逻辑库「{db}」位于生产环境（连接「{connection}」）。此操作会立即删除生产数据，请确认后再继续。": {
+    "en": "Warning: logical database “{db}” is in production (connection “{connection}”). This operation immediately deletes production data; confirm before continuing.",
+    "ja": "警告: 論理データベース「{db}」は本番環境（接続「{connection}」）です。この操作は本番データを即時削除します。続行する前に確認してください。",
+    "ko": "경고: 논리 데이터베이스 「{db}」이(가) 프로덕션 환경(연결 「{connection}」)에 있습니다. 이 작업은 프로덕션 데이터를 즉시 삭제합니다. 계속하기 전에 확인하세요.",
+    "ru": "Внимание: логическая база «{db}» находится в продакшене (подключение «{connection}»). Эта операция немедленно удалит продакшн-данные; подтвердите продолжение."
+  },
+  "设为 NULL": {
+    "en": "Set NULL",
+    "ja": "NULL に設定",
+    "ko": "NULL로 설정",
+    "ru": "Установить NULL"
+  },
+  "设为空字符串": {
+    "en": "Set empty string",
+    "ja": "空文字列に設定",
+    "ko": "빈 문자열로 설정",
+    "ru": "Установить пустую строку"
+  },
+  "请至少选择一个生产数据库，或将保护范围改为全部数据库": {
+    "en": "Select at least one production database, or change the protection scope to all databases.",
+    "ja": "少なくとも 1 つの本番データベースを選択するか、保護範囲をすべてのデータベースに変更してください。",
+    "ko": "프로덕션 데이터베이스를 하나 이상 선택하거나 보호 범위를 모든 데이터베이스로 변경하세요.",
+    "ru": "Выберите хотя бы одну продакшн-базу или измените область защиты на все базы."
+  },
+  "连接 / 数据库": {
+    "en": "Connection / Database",
+    "ja": "接続 / データベース",
+    "ko": "연결 / 데이터베이스",
+    "ru": "Подключение / база данных"
+  },
+  "选择导出格式": {
+    "en": "Choose export format",
+    "ja": "エクスポート形式を選択",
+    "ko": "내보내기 형식 선택",
+    "ru": "Выберите формат экспорта"
+  },
+  "（未选择数据库）": {
+    "en": "(no database selected)",
+    "ja": "（データベース未選択）",
+    "ko": "(선택된 데이터베이스 없음)",
+    "ru": "(база данных не выбрана)"
+  },
+  "历史记录": {
+    "en": "History",
+    "ja": "履歴",
+    "ko": "기록",
+    "ru": "История"
+  },
+  "已保存到 {path}": {
+    "en": "Saved to {path}",
+    "ja": "{path} に保存しました",
+    "ko": "{path}에 저장했습니다",
+    "ru": "Сохранено в {path}"
+  },
+  "当前查询有未保存的 SQL 修改，确定丢弃并关闭吗？": {
+    "en": "This query has unsaved SQL changes. Discard them and close?",
+    "ja": "このクエリには未保存の SQL 変更があります。破棄して閉じますか？",
+    "ko": "이 쿼리에 저장되지 않은 SQL 변경 사항이 있습니다. 버리고 닫을까요?",
+    "ru": "В этом запросе есть несохранённые изменения SQL. Отменить их и закрыть?"
+  },
+  "当前标签页没有可保存的内容": {
+    "en": "Nothing to save in the current tab",
+    "ja": "現在のタブに保存できる内容はありません",
+    "ko": "현재 탭에 저장할 내용이 없습니다",
+    "ru": "В текущей вкладке нечего сохранять"
+  },
+  "当前没有待保存的修改": {
+    "en": "No pending changes to save",
+    "ja": "保存待ちの変更はありません",
+    "ko": "저장할 변경 사항이 없습니다",
+    "ru": "Нет несохранённых изменений"
+  },
+  "执行计划仅支持单条 SQL 语句，请先选中单条语句后再试": {
+    "en": "Execution plans support only a single SQL statement. Select one statement and try again.",
+    "ja": "実行計画は単一の SQL 文のみ対応しています。先に 1 つの文を選択してから再試行してください。",
+    "ko": "실행 계획은 단일 SQL 문만 지원합니다. 먼저 하나의 문을 선택한 후 다시 시도하세요.",
+    "ru": "План выполнения поддерживает только один SQL-запрос. Выделите один запрос и повторите попытку."
+  },
+  "多语句执行返回格式无效": {
+    "en": "Invalid response format from multi-statement execution",
+    "ja": "複数文実行の応答形式が無効です",
+    "ko": "다중 문 실행 응답 형식이 잘못되었습니다",
+    "ru": "Недопустимый формат ответа при выполнении нескольких запросов"
+  },
+  "语句执行失败": {
+    "en": "Statement failed",
+    "ja": "文の実行に失敗しました",
+    "ko": "문 실행 실패",
+    "ru": "Ошибка выполнения запроса"
+  },
+  "上一个标签页": {
+    "en": "Previous Tab",
+    "ja": "前のタブ",
+    "ko": "이전 탭",
+    "ru": "Предыдущая вкладка"
+  },
+  "下一个标签页": {
+    "en": "Next Tab",
+    "ja": "次のタブ",
+    "ko": "다음 탭",
+    "ru": "Следующая вкладка"
+  },
+  "另存为 SQL 文件…": {
+    "en": "Save SQL File As…",
+    "ja": "SQL ファイルとして保存…",
+    "ko": "SQL 파일로 저장…",
+    "ru": "Сохранить SQL-файл как…"
+  },
+  "聚焦侧栏搜索": {
+    "en": "Focus Sidebar Search",
+    "ja": "サイドバー検索にフォーカス",
+    "ko": "사이드바 검색에 포커스",
+    "ru": "Перейти к поиску в боковой панели"
+  },
+  "只读连接「{name}」，禁止执行写操作": {
+    "en": "Read-only connection \"{name}\": write operations are not allowed",
+    "ja": "読み取り専用接続「{name}」では書き込み操作は禁止されています",
+    "ko": "읽기 전용 연결 '{name}'에서는 쓰기 작업이 금지되어 있습니다",
+    "ru": "Подключение «{name}» только для чтения: запись запрещена"
+  },
+  "该 Redis 命令因安全策略被禁止执行：{command}": {
+    "en": "This Redis command is blocked by the safety policy: {command}",
+    "ja": "この Redis コマンドは安全ポリシーにより禁止されています：{command}",
+    "ko": "이 Redis 명령은 안전 정책에 따라 차단되었습니다: {command}",
+    "ru": "Эта команда Redis запрещена политикой безопасности: {command}"
+  },
+  "连接配置不可用，已拒绝执行 Redis 命令": {
+    "en": "Connection configuration unavailable; Redis command refused",
+    "ja": "接続設定を利用できないため、Redis コマンドを拒否しました",
+    "ko": "연결 구성을 사용할 수 없어 Redis 명령을 거부했습니다",
+    "ru": "Конфигурация подключения недоступна; команда Redis отклонена"
+  },
+  "连接配置不可用，已拒绝执行写操作": {
+    "en": "Connection configuration unavailable; write operation refused",
+    "ja": "接続設定を利用できないため、書き込み操作を拒否しました",
+    "ko": "연결 구성을 사용할 수 없어 쓰기 작업을 거부했습니다",
+    "ru": "Конфигурация подключения недоступна; операция записи отклонена"
+  },
+  "我已了解上述风险，确认继续导入": {
+    "en": "I understand the risks above and want to continue the import",
+    "ja": "上記のリスクを理解したうえで、インポートを続行します",
+    "ko": "위 위험을 이해했으며 가져오기를 계속합니다",
+    "ru": "Я понимаю указанные риски и подтверждаю продолжение импорта"
+  },
+  "警告：「清空后导入」会先删除表「{table}」中的所有现有行，再写入导入数据。": {
+    "en": "Warning: \"Truncate then import\" deletes all existing rows in table \"{table}\" before writing imported data.",
+    "ja": "警告：「クリアしてインポート」はインポートデータを書き込む前にテーブル「{table}」の既存行をすべて削除します。",
+    "ko": "경고: '비우고 가져오기'는 가져올 데이터를 쓰기 전에 '{table}' 테이블의 기존 행을 모두 삭제합니다.",
+    "ru": "Внимание: режим «Очистить и импортировать» удалит все существующие строки таблицы «{table}» перед записью импортируемых данных."
+  },
+  "警告：目标表「{table}」位于生产环境，导入将修改生产数据，请确认后再继续。": {
+    "en": "Warning: target table \"{table}\" is in production. Importing will modify production data; please confirm before continuing.",
+    "ja": "警告：対象テーブル「{table}」は本番環境にあります。インポートにより本番データが変更されます。確認してから続行してください。",
+    "ko": "경고: 대상 테이블 '{table}'이(가) 운영 환경에 있습니다. 가져오면 운영 데이터가 변경되므로 확인 후 계속하세요.",
+    "ru": "Внимание: целевая таблица «{table}» находится в рабочей среде. Импорт изменит рабочие данные; подтвердите продолжение."
+  },
+  "请先勾选确认风险后再开始导入": {
+    "en": "Please check the risk acknowledgment before starting the import",
+    "ja": "インポートを開始する前にリスク確認のチェックを入れてください",
+    "ko": "가져오기를 시작하기 전에 위험 확인에 체크하세요",
+    "ru": "Отметьте подтверждение риска перед началом импорта"
+  },
+  "{n} 行": {
+    "en": "{n} rows",
+    "ja": "{n} 行",
+    "ko": "{n}행",
+    "ru": "{n} строк"
+  },
+  "{n} 行受影响": {
+    "en": "{n} rows affected",
+    "ja": "{n} 行が影響を受けました",
+    "ko": "{n}행 영향",
+    "ru": "Затронуто строк: {n}"
+  },
+  "保存 SQL 文件…": {
+    "en": "Save SQL File…",
+    "ja": "SQL ファイルを保存…",
+    "ko": "SQL 파일 저장…",
+    "ru": "Сохранить SQL-файл…"
+  },
+  "结果 {index}": {
+    "en": "Result {index}",
+    "ja": "結果 {index}",
+    "ko": "결과 {index}",
+    "ru": "Результат {index}"
+  },
+  "保存键「{key}」的值": {
+    "en": "Save value of key \"{key}\"",
+    "ja": "キー「{key}」の値を保存",
+    "ko": "키 '{key}'의 값 저장",
+    "ru": "Сохранить значение ключа «{key}»"
+  },
+  "写入列表元素": {
+    "en": "Write list element",
+    "ja": "リスト要素を書き込む",
+    "ko": "목록 요소 쓰기",
+    "ru": "Записать элемент списка"
+  },
+  "删除 Hash 字段": {
+    "en": "Delete Hash field",
+    "ja": "Hash フィールドを削除",
+    "ko": "Hash 필드 삭제",
+    "ru": "Удалить поле Hash"
+  },
+  "删除键「{key}」": {
+    "en": "Delete key \"{key}\"",
+    "ja": "キー「{key}」を削除",
+    "ko": "키 '{key}' 삭제",
+    "ru": "Удалить ключ «{key}»"
+  },
+  "将键「{key}」的 TTL 设为 {ttl}": {
+    "en": "Set TTL of key \"{key}\" to {ttl}",
+    "ja": "キー「{key}」の TTL を {ttl} に設定",
+    "ko": "키 '{key}'의 TTL을 {ttl}(으)로 설정",
+    "ru": "Установить TTL ключа «{key}» в {ttl}"
+  },
+  "将键「{old}」重命名为「{new}」": {
+    "en": "Rename key \"{old}\" to \"{new}\"",
+    "ja": "キー「{old}」を「{new}」に名前変更",
+    "ko": "키 '{old}'의 이름을 '{new}'(으)로 변경",
+    "ru": "Переименовать ключ «{old}» в «{new}»"
+  },
+  "已写入列表元素": {
+    "en": "List element written",
+    "ja": "リスト要素を書き込みました",
+    "ko": "목록 요소를 썼습니다",
+    "ru": "Элемент списка записан"
+  },
+  "新建键「{key}」": {
+    "en": "Create key \"{key}\"",
+    "ja": "キー「{key}」を新規作成",
+    "ko": "키 '{key}' 새로 만들기",
+    "ru": "Создать ключ «{key}»"
+  },
+  "更新 Hash 字段": {
+    "en": "Update Hash field",
+    "ja": "Hash フィールドを更新",
+    "ko": "Hash 필드 업데이트",
+    "ru": "Обновить поле Hash"
+  },
+  "添加有序集合成员": {
+    "en": "Add sorted-set member",
+    "ja": "ソート済みセットのメンバーを追加",
+    "ko": "정렬된 집합 구성원 추가",
+    "ru": "Добавить элемент ZSet"
+  },
+  "添加集合成员": {
+    "en": "Add set member",
+    "ja": "セットのメンバーを追加",
+    "ko": "집합 구성원 추가",
+    "ru": "Добавить элемент Set"
+  },
+  "移除列表元素": {
+    "en": "Remove list element",
+    "ja": "リスト要素を削除",
+    "ko": "목록 요소 제거",
+    "ru": "Удалить элемент списка"
+  },
+  "移除有序集合成员": {
+    "en": "Remove sorted-set member",
+    "ja": "ソート済みセットのメンバーを削除",
+    "ko": "정렬된 집합 구성원 제거",
+    "ru": "Удалить элемент ZSet"
+  },
+  "移除集合成员": {
+    "en": "Remove set member",
+    "ja": "セットのメンバーを削除",
+    "ko": "집합 구성원 제거",
+    "ru": "Удалить элемент Set"
+  },
+  "警告：此命令将修改生产环境连接「{connection}」的 db{db}，请在上方确认后执行。": {
+    "en": "Warning: this command will modify db{db} on production connection \"{connection}\". Confirm above before executing.",
+    "ja": "警告：このコマンドは本番接続「{connection}」の db{db} を変更します。実行前に上で確認してください。",
+    "ko": "경고: 이 명령은 운영 연결 '{connection}'의 db{db}을(를) 수정합니다. 실행하기 전에 위에서 확인하세요.",
+    "ru": "Внимание: эта команда изменит db{db} в рабочем подключении «{connection}». Подтвердите выполнение выше."
+  },
+  "警告：此操作将修改生产环境连接「{connection}」的 db{db}：{action}。确认后再继续。": {
+    "en": "Warning: this will modify db{db} on production connection \"{connection}\": {action}. Confirm before continuing.",
+    "ja": "警告：この操作は本番接続「{connection}」の db{db} を変更します：{action}。確認してから続行してください。",
+    "ko": "경고: 이 작업은 운영 연결 '{connection}'의 db{db}을(를) 수정합니다: {action}. 확인 후 계속하세요.",
+    "ru": "Внимание: это изменит db{db} в рабочем подключении «{connection}»: {action}. Подтвердите продолжение."
+  },
+  "警告：确认在生产环境「{connection} / db{db}」执行命令「{cmd}」？": {
+    "en": "Warning: run command \"{cmd}\" in production \"{connection} / db{db}\"?",
+    "ja": "警告：本番環境「{connection} / db{db}」でコマンド「{cmd}」を実行しますか？",
+    "ko": "경고: 운영 환경 '{connection} / db{db}'에서 명령 '{cmd}'을(를) 실행할까요?",
+    "ru": "Внимание: выполнить команду «{cmd}» в рабочей среде «{connection} / db{db}»?"
+  },
+  "追加 Stream 消息": {
+    "en": "Append Stream message",
+    "ja": "Stream メッセージを追加",
+    "ko": "Stream 메시지 추가",
+    "ru": "Добавить сообщение Stream"
+  },
+  "该列定义为 NOT NULL，不能设为 NULL": {
+    "en": "This column is defined NOT NULL and cannot be set to NULL.",
+    "ja": "この列は NOT NULL として定義されているため、NULL に設定できません。",
+    "ko": "이 열은 NOT NULL로 정의되어 있어 NULL로 설정할 수 없습니다.",
+    "ru": "Столбец определён как NOT NULL, его нельзя установить в NULL."
+  },
+  "{action}「{key}」": {
+    "en": "{action} \"{key}\"",
+    "ja": "{action}「{key}」",
+    "ko": "{action} \"{key}\"",
+    "ru": "{action} «{key}»"
+  },
+  "导出 CSV 时 NULL 单元格的输出文本（留空表示输出空字符串；CSV 无法区分 SQL NULL 与空字符串，请设置非空文本以便区分）。": {
+    "en": "Text written for NULL cells when exporting CSV (leave blank for empty string; CSV cannot distinguish SQL NULL from \"\", so set a non-empty marker to keep them apart).",
+    "ja": "CSV エクスポート時の NULL セルの出力値（空欄で空文字列。CSV は SQL NULL と空文字列を区別できないため、区別するには空でない文字列を設定してください）。",
+    "ko": "CSV 내보내기 시 NULL 셀의 출력 텍스트입니다(비워 두면 빈 문자열. CSV는 SQL NULL과 빈 문자열을 구분할 수 없으므로 구분하려면 비어 있지 않은 텍스트를 설정하세요).",
+    "ru": "Текст для значений NULL при экспорте CSV (пусто — пустая строка; CSV не различает SQL NULL и \"\", задайте непустой маркер, чтобы их различать)."
+  },
+  "SCAN 游标未推进，已中止预检": {
+    "en": "SCAN cursor did not advance; preflight aborted",
+    "ja": "SCAN カーソルが進まないため、事前スキャンを中止しました",
+    "ko": "SCAN 커서가 진행되지 않아 사전 검사를 중단했습니다",
+    "ru": "Курсор SCAN не продвинулся; предварительное сканирование прервано"
+  },
+  "TTL": {
+    "en": "TTL",
+    "ja": "TTL",
+    "ko": "TTL",
+    "ru": "TTL"
+  },
+  "TTL (秒)": {
+    "en": "TTL (seconds)",
+    "ja": "TTL（秒）",
+    "ko": "TTL(초)",
+    "ru": "TTL (секунды)"
+  },
+  "TTL 必须为正整数秒": {
+    "en": "TTL must be a positive whole number of seconds",
+    "ja": "TTL は正の整数（秒）である必要があります",
+    "ko": "TTL은 양의 정수(초)여야 합니다",
+    "ru": "TTL должен быть положительным целым числом секунд"
+  },
+  "TTL 秒数": {
+    "en": "TTL seconds",
+    "ja": "TTL 秒数",
+    "ko": "TTL 초",
+    "ru": "TTL в секундах"
+  },
+  "{count} 个键失败：{message}": {
+    "en": "{count} keys failed: {message}",
+    "ja": "{count} 件のキーが失敗しました：{message}",
+    "ko": "{count}개 키 실패: {message}",
+    "ru": "Не удалось обработать ключей: {count} ({message})"
+  },
+  "删除匹配的键 (DEL)": {
+    "en": "Delete matching keys (DEL)",
+    "ja": "一致するキーを削除 (DEL)",
+    "ko": "일치하는 키 삭제 (DEL)",
+    "ru": "Удалить подходящие ключи (DEL)"
+  },
+  "删除匹配键 (DEL)": {
+    "en": "Delete matching keys (DEL)",
+    "ja": "一致キーを削除 (DEL)",
+    "ko": "일치 키 삭제 (DEL)",
+    "ru": "Удалить совпадающие ключи (DEL)"
+  },
+  "匹配模式": {
+    "en": "Pattern",
+    "ja": "パターン",
+    "ko": "패턴",
+    "ru": "Шаблон"
+  },
+  "匹配键数量 {count} 超过单次上限 {limit}，已中止且未执行任何写入。请缩小匹配模式后重试。": {
+    "en": "Matched {count} keys, exceeding the per-operation limit of {limit}. Aborted with no writes. Narrow the pattern and try again.",
+    "ja": "一致したキー数 {count} が 1 回の上限 {limit} を超えたため中止しました。書き込みは行われていません。パターンを絞って再試行してください。",
+    "ko": "일치한 키 {count}개가 1회 한도 {limit}개를 초과하여 중단했습니다. 쓰기는 수행되지 않았습니다. 패턴을 좁혀 다시 시도하세요.",
+    "ru": "Найдено ключей: {count}, это превышает лимит {limit} за операцию. Действие прервано без записи. Уточните шаблон и повторите."
+  },
+  "单次批量操作最多处理 {max} 个键，请缩小匹配模式": {
+    "en": "A single bulk operation can handle at most {max} keys; narrow the pattern",
+    "ja": "1 回の一括操作で扱えるキーは最大 {max} 件です。パターンを絞ってください",
+    "ko": "한 번의 일괄 작업은 최대 {max}개 키까지 처리할 수 있습니다. 패턴을 좁히세요",
+    "ru": "За одну массовую операцию можно обработать не более {max} ключей; уточните шаблон"
+  },
+  "取消或部分失败后，已执行的写入无法回滚。": {
+    "en": "Writes already applied cannot be rolled back after cancellation or a partial failure.",
+    "ja": "キャンセルまたは一部失敗後、実行済みの書き込みはロールバックできません。",
+    "ko": "취소하거나 일부 실패한 경우 이미 적용된 쓰기는 롤백할 수 없습니다.",
+    "ru": "Уже применённые изменения нельзя откатить после отмены или частичной ошибки."
+  },
+  "失败：{n}": {
+    "en": "Failed: {n}",
+    "ja": "失敗：{n}",
+    "ko": "실패: {n}",
+    "ru": "Ошибок: {n}"
+  },
+  "实际执行时的键数量可能因并发的增删而变化。": {
+    "en": "The number of keys may change before execution because of concurrent changes.",
+    "ja": "実際の実行時には、並行する追加・削除によりキー数が変わる場合があります。",
+    "ko": "실행 시점에는 동시 변경으로 인해 키 수가 달라질 수 있습니다.",
+    "ru": "Число ключей может измениться к моменту выполнения из-за параллельных изменений."
+  },
+  "工作区": {
+    "en": "Workspace",
+    "ja": "ワークスペース",
+    "ko": "작업 영역",
+    "ru": "Рабочая область"
+  },
+  "工作区操作": {
+    "en": "Workspace actions",
+    "ja": "ワークスペース操作",
+    "ko": "작업 영역 작업",
+    "ru": "Действия рабочей области"
+  },
+  "已取消：剩余 {remaining} 个键未处理，已执行的写入无法回滚。": {
+    "en": "Cancelled: {remaining} keys were not processed; writes already applied cannot be rolled back.",
+    "ja": "キャンセル：残り {remaining} 件のキーは処理されていません。実行済みの書き込みはロールバックできません。",
+    "ko": "취소됨: 남은 {remaining}개 키는 처리되지 않았으며 이미 적용된 쓰기는 롤백할 수 없습니다.",
+    "ru": "Отменено: осталось необработанных ключей — {remaining}; уже применённые изменения нельзя откатить."
+  },
+  "已处理：{processed} / {total}": {
+    "en": "Processed: {processed} / {total}",
+    "ja": "処理済み：{processed} / {total}",
+    "ko": "처리됨: {processed} / {total}",
+    "ru": "Обработано: {processed} / {total}"
+  },
+  "已完成，已执行的写入无法回滚。": {
+    "en": "Completed. Writes already applied cannot be rolled back.",
+    "ja": "完了しました。実行済みの書き込みはロールバックできません。",
+    "ko": "완료되었습니다. 이미 적용된 쓰기는 롤백할 수 없습니다.",
+    "ru": "Готово. Уже применённые изменения нельзя откатить."
+  },
+  "已消失：{n}": {
+    "en": "Disappeared: {n}",
+    "ja": "消失：{n}",
+    "ko": "사라짐: {n}",
+    "ru": "Исчезло: {n}"
+  },
+  "快速打开": {
+    "en": "Quick Open",
+    "ja": "クイックオープン",
+    "ko": "빠른 열기",
+    "ru": "Быстрое открытие"
+  },
+  "快速打开…": {
+    "en": "Quick Open…",
+    "ja": "クイックオープン…",
+    "ko": "빠른 열기…",
+    "ru": "Быстрое открытие…"
+  },
+  "成功：{n}": {
+    "en": "Succeeded: {n}",
+    "ja": "成功：{n}",
+    "ko": "성공: {n}",
+    "ru": "Успешно: {n}"
+  },
+  "我确认在生产环境执行此批量操作": {
+    "en": "I confirm executing this bulk operation in production",
+    "ja": "この一括操作を本番環境で実行することを確認します",
+    "ko": "이 일괄 작업을 프로덕션 환경에서 실행함을 확인합니다",
+    "ru": "Я подтверждаю выполнение этой массовой операции в продакшене"
+  },
+  "批量操作": {
+    "en": "Bulk actions",
+    "ja": "一括操作",
+    "ko": "일괄 작업",
+    "ru": "Массовые операции"
+  },
+  "批量操作确认 · {action}": {
+    "en": "Confirm bulk action · {action}",
+    "ja": "一括操作の確認 · {action}",
+    "ko": "일괄 작업 확인 · {action}",
+    "ru": "Подтверждение массовой операции · {action}"
+  },
+  "搜索连接、数据库、表或操作…": {
+    "en": "Search connections, databases, tables, or actions…",
+    "ja": "接続、データベース、テーブル、操作を検索…",
+    "ko": "연결, 데이터베이스, 테이블 또는 작업 검색…",
+    "ru": "Поиск подключений, баз данных, таблиц или действий…"
+  },
+  "操作类型": {
+    "en": "Action",
+    "ja": "操作",
+    "ko": "작업",
+    "ru": "Действие"
+  },
+  "未加载 · 回车加载": {
+    "en": "Not loaded · Enter to load",
+    "ja": "未読み込み · Enter で読み込み",
+    "ko": "미로드 · Enter로 불러오기",
+    "ru": "Не загружено · Enter — загрузить"
+  },
+  "正在取消…": {
+    "en": "Cancelling…",
+    "ja": "キャンセル中…",
+    "ko": "취소 중…",
+    "ru": "Отмена…"
+  },
+  "正在执行：{processed} / {total}": {
+    "en": "Running: {processed} / {total}",
+    "ja": "実行中：{processed} / {total}",
+    "ko": "실행 중: {processed} / {total}",
+    "ru": "Выполняется: {processed} / {total}"
+  },
+  "正在统计匹配键…": {
+    "en": "Counting matching keys…",
+    "ja": "一致するキーを集計中…",
+    "ko": "일치하는 키를 집계 중…",
+    "ru": "Подсчёт подходящих ключей…"
+  },
+  "没有匹配的键，无法执行": {
+    "en": "No matching keys; nothing to execute",
+    "ja": "一致するキーがないため実行できません",
+    "ko": "일치하는 키가 없어 실행할 수 없습니다",
+    "ru": "Подходящих ключей нет; выполнять нечего"
+  },
+  "没有匹配的键，无法执行此批量操作。": {
+    "en": "No matching keys; this bulk operation cannot run.",
+    "ja": "一致するキーがないため、この一括操作は実行できません。",
+    "ko": "일치하는 키가 없어 이 일괄 작업을 실행할 수 없습니다.",
+    "ru": "Подходящих ключей нет; эту массовую операцию выполнить нельзя."
+  },
+  "移除 TTL (PERSIST)": {
+    "en": "Remove TTL (PERSIST)",
+    "ja": "TTL を削除 (PERSIST)",
+    "ko": "TTL 제거 (PERSIST)",
+    "ru": "Удалить TTL (PERSIST)"
+  },
+  "移除过期时间 (PERSIST)": {
+    "en": "Remove expiration (PERSIST)",
+    "ja": "有効期限を削除 (PERSIST)",
+    "ko": "만료 시간 제거 (PERSIST)",
+    "ru": "Удалить срок действия (PERSIST)"
+  },
+  "警告：此批量操作将修改生产环境连接「{connection}」的 db{db}。": {
+    "en": "Warning: this bulk operation will modify production connection \"{connection}\" db{db}.",
+    "ja": "警告：この一括操作は本番環境の接続「{connection}」の db{db} を変更します。",
+    "ko": "경고: 이 일괄 작업은 프로덕션 연결 “{connection}”의 db{db}을(를) 수정합니다.",
+    "ru": "Внимание: эта массовая операция изменит продакшен-подключение «{connection}», db{db}."
+  },
+  "设置 TTL 为 {ttl} 秒 (EXPIRE)": {
+    "en": "Set TTL to {ttl} seconds (EXPIRE)",
+    "ja": "TTL を {ttl} 秒に設定 (EXPIRE)",
+    "ko": "TTL을 {ttl}초로 설정 (EXPIRE)",
+    "ru": "Установить TTL {ttl} секунд (EXPIRE)"
+  },
+  "设置 TTL（秒数无效）": {
+    "en": "Set TTL (invalid seconds)",
+    "ja": "TTL を設定（秒数が無効）",
+    "ko": "TTL 설정(초 값이 잘못됨)",
+    "ru": "Установить TTL (некорректные секунды)"
+  },
+  "请先勾选生产环境确认": {
+    "en": "Tick the production confirmation first",
+    "ja": "先に本番環境の確認にチェックを入れてください",
+    "ko": "먼저 프로덕션 확인란을 체크하세요",
+    "ru": "Сначала отметьте подтверждение для продакшена"
+  },
+  "逻辑库": {
+    "en": "Logical DB",
+    "ja": "論理 DB",
+    "ko": "논리 DB",
+    "ru": "Логическая БД"
+  },
+  "集群模式：每个键按槽位单独路由，批量执行可能较慢。": {
+    "en": "Cluster mode: each key is routed by slot individually, so bulk execution may be slower.",
+    "ja": "クラスターモード：各キーはスロットごとに個別にルーティングされるため、一括実行は遅くなる場合があります。",
+    "ko": "클러스터 모드: 각 키가 슬롯별로 개별 라우팅되므로 일괄 실행이 느릴 수 있습니다.",
+    "ru": "Кластерный режим: каждый ключ маршрутизируется по слоту отдельно, поэтому массовое выполнение может быть медленнее."
+  },
+  "预检匹配": {
+    "en": "Preflight matches",
+    "ja": "事前一致数",
+    "ko": "사전 일치",
+    "ru": "Найдено при проверке"
+  },
+  "预检匹配：{n}": {
+    "en": "Preflight matches: {n}",
+    "ja": "事前一致数：{n}",
+    "ko": "사전 일치: {n}",
+    "ru": "Найдено при проверке: {n}"
+  },
+  "预检已取消，已扫描 {scanned} 个匹配键，未执行任何写入。": {
+    "en": "Preflight cancelled after scanning {scanned} matching keys; no writes were performed.",
+    "ja": "事前スキャンをキャンセルしました（一致キー {scanned} 件をスキャン済み）。書き込みは行われていません。",
+    "ko": "사전 검사를 취소했습니다(일치 키 {scanned}개 스캔됨). 쓰기는 수행되지 않았습니다.",
+    "ru": "Предварительное сканирование отменено после проверки ключей: {scanned}; запись не выполнялась."
   }
 }

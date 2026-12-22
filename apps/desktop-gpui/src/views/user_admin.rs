@@ -88,6 +88,9 @@ struct Preview {
     /// work on a list; the panel shows it joined the way it will run.
     statements: Vec<String>,
     confirm_production: bool,
+    /// Whether this specific preview targets a production database (or a
+    /// connection marked production-wide).
+    target_production: bool,
 }
 
 /// How a database row in the privilege editor is granted.
@@ -363,20 +366,27 @@ impl UserAdminView {
                         .rows
                         .iter()
                         .filter_map(|row| {
-                            let name = row.first()?.clone();
+                            let name = row.first()?.as_text()?.to_string();
                             if name.is_empty() {
                                 return None;
                             }
+                            let row_cells: Vec<String> = row
+                                .iter()
+                                .map(|cell| cell.display_text("NULL").to_string())
+                                .collect();
                             if dialect == Dialect::MySql {
-                                let host = row.get(1).cloned().unwrap_or_default();
-                                let mut cells = vec![format!("{}@{}", name, host)];
-                                cells.extend(row.iter().cloned());
+                                let host = row
+                                    .get(1)
+                                    .map(|cell| cell.display_text("NULL").to_string())
+                                    .unwrap_or_default();
+                                let mut cells = vec![format!("{}@{}", name, host.clone())];
+                                cells.extend(row_cells);
                                 Some(AdminUser { name, host, cells })
                             } else {
                                 Some(AdminUser {
                                     name,
                                     host: String::new(),
-                                    cells: row.clone(),
+                                    cells: row_cells,
                                 })
                             }
                         })
@@ -614,17 +624,40 @@ impl UserAdminView {
         })
     }
 
+    fn read_only_blocked(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.connection.is_read_only() {
+            self.error = Some(tr("只读连接，禁止执行写操作").to_string());
+            cx.notify();
+            return true;
+        }
+        false
+    }
+
     fn begin_preview(&mut self, statements: Vec<String>, cx: &mut Context<Self>) {
+        let production = self.is_production();
+        self.begin_preview_with_production(statements, production, cx);
+    }
+
+    fn begin_preview_with_production(
+        &mut self,
+        statements: Vec<String>,
+        production: bool,
+        cx: &mut Context<Self>,
+    ) {
         self.error = None;
         self.preview = Some(Preview {
             statements,
-            confirm_production: !self.is_production(),
+            confirm_production: !production,
+            target_production: production,
         });
         self.drawer_open = true;
         cx.notify();
     }
 
     pub(crate) fn begin_privileges(&mut self, revoke: bool, cx: &mut Context<Self>) {
+        if self.read_only_blocked(cx) {
+            return;
+        }
         self.preview = None;
         self.error = None;
         self.drawer_open = true;
@@ -652,6 +685,9 @@ impl UserAdminView {
     /// Open the create form empty, as 新建用户 does from both the toolbar and
     /// the row's context menu.
     pub(crate) fn begin_create(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.read_only_blocked(cx) {
+            return;
+        }
         for input in [&self.create_name, &self.create_host, &self.create_password] {
             input.update(cx, |state, cx| state.set_value("", window, cx));
         }
@@ -665,6 +701,9 @@ impl UserAdminView {
     /// Open the edit form on the selected account, pre-filled with its current
     /// name and host so a rename is a diff from what is on screen.
     pub(crate) fn begin_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.read_only_blocked(cx) {
+            return;
+        }
         let Some(user) = self.selected.and_then(|index| self.users.get(index)).cloned() else {
             self.error = Some(tr("请先选择用户").to_string());
             cx.notify();
@@ -686,6 +725,9 @@ impl UserAdminView {
     /// type, and privileges are not copied — the create form stays the one
     /// place a new account is defined.
     pub(crate) fn duplicate_user(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.read_only_blocked(cx) {
+            return;
+        }
         let Some(user) = self.selected.and_then(|index| self.users.get(index)).cloned() else {
             self.error = Some(tr("请先选择用户").to_string());
             cx.notify();
@@ -714,6 +756,9 @@ impl UserAdminView {
     }
 
     fn preview_create(&mut self, cx: &mut Context<Self>) {
+        if self.read_only_blocked(cx) {
+            return;
+        }
         match self.create_sql(cx) {
             Ok(sql) => self.begin_preview(vec![sql], cx),
             Err(error) => self.error = Some(error),
@@ -721,6 +766,9 @@ impl UserAdminView {
     }
 
     fn preview_password(&mut self, cx: &mut Context<Self>) {
+        if self.read_only_blocked(cx) {
+            return;
+        }
         match self.password_sql(cx) {
             Ok(sql) => self.begin_preview(vec![sql], cx),
             Err(error) => self.error = Some(error),
@@ -728,6 +776,9 @@ impl UserAdminView {
     }
 
     fn preview_edit(&mut self, cx: &mut Context<Self>) {
+        if self.read_only_blocked(cx) {
+            return;
+        }
         match self.edit_sql(cx) {
             Ok(sql) => self.begin_preview(vec![sql], cx),
             Err(error) => {
@@ -738,6 +789,9 @@ impl UserAdminView {
     }
 
     fn preview_drop(&mut self, cx: &mut Context<Self>) {
+        if self.read_only_blocked(cx) {
+            return;
+        }
         match self.drop_sql() {
             Ok(sql) => self.begin_preview(vec![sql], cx),
             Err(error) => self.error = Some(error),
@@ -745,17 +799,41 @@ impl UserAdminView {
     }
 
     fn preview_privileges(&mut self, revoke: bool, cx: &mut Context<Self>) {
+        if self.read_only_blocked(cx) {
+            return;
+        }
         match self.privileges_sql(revoke, cx) {
-            Ok(sql) => self.begin_preview(vec![sql], cx),
+            Ok(sql) => {
+                let production = self.privilege_scope_targets_production(cx);
+                self.begin_preview_with_production(vec![sql], production, cx);
+            }
             Err(error) => self.error = Some(error),
         }
     }
 
+    /// Whether the grant form's current scope can touch production: a database
+    /// target is checked by its name, while `*.*` falls back to the
+    /// connection-level protection.
+    fn privilege_scope_targets_production(&self, cx: &App) -> bool {
+        if self.grant_scope == GrantScope::Global {
+            return self.is_production();
+        }
+        let database = self.grant_database.read(cx).value().trim().to_string();
+        if database.is_empty() {
+            self.is_production()
+        } else {
+            self.is_production_database(&database)
+        }
+    }
+
     fn execute_preview(&mut self, cx: &mut Context<Self>) {
+        if self.read_only_blocked(cx) {
+            return;
+        }
         let Some(preview) = self.preview.take() else {
             return;
         };
-        if self.is_production() && !preview.confirm_production {
+        if preview.target_production && !preview.confirm_production {
             self.preview = Some(preview);
             return;
         }
@@ -784,6 +862,7 @@ impl UserAdminView {
                 this.preview = Some(Preview {
                     statements: rest,
                     confirm_production: true,
+                    target_production: this.is_production(),
                 });
             }
         });
@@ -803,17 +882,11 @@ impl UserAdminView {
     }
 
     fn is_production(&self) -> bool {
-        self.connection
-            .config
-            .get("is_production")
-            .and_then(serde_json::Value::as_bool)
-            .unwrap_or(false)
-            || self
-                .connection
-                .config
-                .get("production_databases")
-                .and_then(serde_json::Value::as_array)
-                .is_some_and(|databases| !databases.is_empty())
+        self.connection.has_production_protection()
+    }
+
+    fn is_production_database(&self, database: &str) -> bool {
+        self.connection.is_production_database(database)
     }
 
     // ------------------------------------------------------------- render
@@ -1329,8 +1402,9 @@ impl UserAdminView {
                     let mut rows: Vec<PrivDatabase> = data
                         .rows
                         .iter()
-                        .filter_map(|row| row.first().cloned())
+                        .filter_map(|row| row.first().and_then(CellValue::as_text))
                         .filter(|name| !name.is_empty())
+                        .map(str::to_string)
                         .map(|name| {
                             let mut db = PrivDatabase::new(name.clone(), false);
                             if let Some(old) =
@@ -1385,7 +1459,8 @@ impl UserAdminView {
                         db.tables = data
                             .rows
                             .iter()
-                            .filter_map(|row| row.first().cloned())
+                            .filter_map(|row| row.first().and_then(CellValue::as_text))
+                            .map(str::to_string)
                             .collect();
                         db.tables_loaded = true;
                     }
@@ -1970,8 +2045,19 @@ impl UserAdminView {
     }
 
     fn preview_priv_statements(&mut self, revoke: bool, cx: &mut Context<Self>) {
+        if self.read_only_blocked(cx) {
+            return;
+        }
+        let production = self.priv_databases.iter().any(|db| {
+            db.checked
+                && if db.global {
+                    self.is_production()
+                } else {
+                    self.is_production_database(&db.name)
+                }
+        });
         if let Some(statements) = self.priv_statements(revoke, cx) {
-            self.begin_preview(statements, cx);
+            self.begin_preview_with_production(statements, production, cx);
         }
     }
 
@@ -2242,7 +2328,7 @@ impl UserAdminView {
         let Some(preview) = self.preview.as_ref() else {
             return div().into_any_element();
         };
-        let production = self.is_production();
+        let production = preview.target_production;
         let execute = cx.entity().downgrade();
         let confirm = cx.entity().downgrade();
         let cancel = cx.entity().downgrade();

@@ -159,6 +159,23 @@ impl Omdb {
             .table_total_rows
             .map(|total| total_pages_for_rows(total, self.table_page_size).max(page));
         let can_go_last = self.table_has_more && self.active_table_supports_last_page();
+        let non_tabular_result = show_query
+            && self.columns.is_empty()
+            && self
+                .query_info
+                .as_ref()
+                .is_some_and(|info| info.status == QueryStatus::Success);
+        let affected_label = non_tabular_result.then(|| {
+            let sql = self
+                .query_info
+                .as_ref()
+                .map(|info| info.sql.as_str())
+                .unwrap_or("");
+            let value = reportable_affected_rows(sql, self.query_affected_rows)
+                .map(|rows| rows.to_string())
+                .unwrap_or_else(|| tr("未报告").to_string());
+            format!("{}: {value}", tr("受影响行数"))
+        });
         h_flex()
             .gap_2()
             .items_center()
@@ -170,7 +187,12 @@ impl Omdb {
                     &[("count", selected_count.to_string())],
                 )))
             })
-            .child(div().child(trf("共 {} 行", &[("", self.rows.len().to_string())])))
+            .when_some(affected_label, |this, label| {
+                this.child(div().child(label))
+            })
+            .when(!non_tabular_result, |this| {
+                this.child(div().child(trf("共 {} 行", &[("", self.rows.len().to_string())])))
+            })
             // Query results are one bounded run, not a paged table. Paging
             // here used to reload the active table behind the query result.
             .when(!show_query, |this| {

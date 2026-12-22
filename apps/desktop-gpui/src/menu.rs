@@ -42,7 +42,10 @@ pub(crate) fn install(cx: &mut App, state: MenuState) {
         Menu::new(tr("文件")).items([
             MenuItem::action(tr("新建连接…"), NewConnection),
             MenuItem::action(tr("新建查询"), NewQuery),
+            MenuItem::action(tr("快速打开…"), OpenQuickPalette),
             MenuItem::action(tr("打开 SQL 文件…"), OpenSqlFile),
+            MenuItem::action(tr("保存"), Save),
+            MenuItem::action(tr("另存为 SQL 文件…"), SaveSqlFileAs),
             MenuItem::separator(),
             MenuItem::action(tr("导入向导…"), OpenImportWizard),
             MenuItem::submenu(Menu::new(tr("导出结果")).items([
@@ -70,6 +73,8 @@ pub(crate) fn install(cx: &mut App, state: MenuState) {
             MenuItem::separator(),
             MenuItem::action(tr("格式化 SQL"), FormatSql),
             MenuItem::action(tr("查看执行计划"), ExplainQuery),
+            MenuItem::separator(),
+            MenuItem::action(tr("查询历史"), OpenQueryHistory),
         ]),
         Menu::new(tr("工具")).items([
             MenuItem::action(tr("结构同步"), OpenSchemaSync),
@@ -83,6 +88,7 @@ pub(crate) fn install(cx: &mut App, state: MenuState) {
         Menu::new(tr("视图")).items([
             MenuItem::action(tr("切换侧栏"), ToggleSidebar),
             MenuItem::action(tr("切换属性面板"), TogglePropsPanel),
+            MenuItem::action(tr("聚焦侧栏搜索"), FocusSidebarSearch),
             MenuItem::separator(),
             MenuItem::action(tr("显示字段类型"), ToggleGridTypes).checked(state.grid_show_types),
             MenuItem::action(tr("显示字段注释"), ToggleGridComments).checked(state.show_comments),
@@ -99,6 +105,9 @@ pub(crate) fn install(cx: &mut App, state: MenuState) {
             MenuItem::action(tr("最小化"), MinimizeWindow),
             MenuItem::action(tr("缩放"), ZoomWindow),
             MenuItem::action(tr("切换全屏"), ToggleFullscreen),
+            MenuItem::separator(),
+            MenuItem::action(tr("下一个标签页"), NextTab),
+            MenuItem::action(tr("上一个标签页"), PrevTab),
             MenuItem::separator(),
             MenuItem::action(tr("前置全部窗口"), BringAllToFront),
         ]),

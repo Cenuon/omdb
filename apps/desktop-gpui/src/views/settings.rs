@@ -978,7 +978,7 @@ impl SettingsView {
                         self.csv_null_text.clone(),
                         SETTING_CONTROL_WIDTH,
                         tr("CSV 中 NULL 导出文本"),
-                        tr("导出 CSV 时 NULL 单元格的输出文本（留空表示输出空字符串）。"),
+                        tr("导出 CSV 时 NULL 单元格的输出文本（留空表示输出空字符串；CSV 无法区分 SQL NULL 与空字符串，请设置非空文本以便区分）。"),
                         ["csv", "null", "export", "空值"],
                     )),
             );

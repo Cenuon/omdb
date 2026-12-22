@@ -78,6 +78,14 @@ impl Omdb {
                 connection_icon(&engine, is_open, colors.muted_foreground)
             })
             .child(div().min_w_0().truncate().child(connection.name.clone()));
+        if connection.is_read_only() {
+            row = row.child(ui::controls::status_tag(tr("只读"), colors.warning, colors));
+        }
+        if connection.production_badge_scope() == "connection"
+            && connection.has_production_protection()
+        {
+            row = row.child(ui::controls::status_tag("PROD", colors.danger, colors));
+        }
         if starred {
             row = row.child(div().flex_1()).child(
                 Icon::new(AssetIcon::StarFill)
@@ -147,6 +155,15 @@ impl Omdb {
         let menu_app = cx.entity().downgrade();
         let menu_conn = conn_id.clone();
         let menu_db = db_name.clone();
+        let connection = self
+            .connections
+            .iter()
+            .find(|connection| connection.id == connection_id);
+        let menu_read_only = connection.is_some_and(Connection::is_read_only);
+        let show_production = connection.is_some_and(|connection| {
+            connection.production_badge_scope() == "database"
+                && connection.is_production_database(database)
+        });
         // A connection starts its glyph at 12 + 13 (chevron) + 8 (gap) = 33.
         // A database is its child, so it starts one whole tree step further
         // in. The sticky copy calls this with the same depth, so scrolling
@@ -177,6 +194,9 @@ impl Omdb {
                 }
             }),
         )
+        .when(show_production, |this| {
+            this.child(ui::controls::status_tag("PROD", colors.danger, colors))
+        })
         .when_some(redis_count, |this, count| {
             this.child(
                 div()
@@ -188,6 +208,7 @@ impl Omdb {
             )
         })
         .context_menu(move |menu, window, cx| {
+            let read_only = menu_read_only;
             if is_redis {
                 redis_database_context_menu(
                     menu,
@@ -195,6 +216,7 @@ impl Omdb {
                     menu_app.clone(),
                     menu_conn.clone(),
                     menu_db.clone(),
+                    read_only,
                 )
             } else {
                 database_context_menu(
@@ -204,6 +226,7 @@ impl Omdb {
                     menu_app.clone(),
                     menu_conn.clone(),
                     menu_db.clone(),
+                    read_only,
                 )
             }
         })
@@ -464,6 +487,7 @@ impl Omdb {
                 let menu_app = cx.entity().downgrade();
                 let menu_conn = connection.id.clone();
                 let menu_db = database.clone();
+                let table_read_only = connection.is_read_only();
                 let menu_table = table.clone();
                 let menu_profiles = self
                     .connection_profiles
@@ -471,6 +495,7 @@ impl Omdb {
                     .cloned()
                     .unwrap_or_default();
                 let menu_active = self.active_profiles.get(&connection.id).cloned();
+                let menu_db_type = connection.db_type.clone();
                 children.push(
                     tree_row_tinted(
                         format!("t-{}|{}|{}", connection.id, database, table),
@@ -493,6 +518,11 @@ impl Omdb {
                             }
                         }),
                     )
+                    .when(
+                        connection.production_badge_scope() == "table"
+                            && connection.is_production_database(&database),
+                        |this| this.child(ui::controls::status_tag("PROD", colors.danger, colors)),
+                    )
                     .child(
                         div()
                             .flex_none()
@@ -512,6 +542,8 @@ impl Omdb {
                             menu_table.clone(),
                             menu_profiles.clone(),
                             menu_active.clone(),
+                            table_read_only,
+                            menu_db_type.clone(),
                         )
                     })
                     .into_any_element(),

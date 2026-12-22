@@ -47,6 +47,26 @@ fn quit() -> Box<dyn gpui_kit::Action> {
     Box::new(crate::Quit)
 }
 
+fn stop_query() -> Box<dyn gpui_kit::Action> {
+    Box::new(crate::StopQuery)
+}
+
+fn next_tab() -> Box<dyn gpui_kit::Action> {
+    Box::new(crate::NextTab)
+}
+
+fn prev_tab() -> Box<dyn gpui_kit::Action> {
+    Box::new(crate::PrevTab)
+}
+
+fn focus_sidebar_search() -> Box<dyn gpui_kit::Action> {
+    Box::new(crate::FocusSidebarSearch)
+}
+
+fn open_quick_palette() -> Box<dyn gpui_kit::Action> {
+    Box::new(crate::OpenQuickPalette)
+}
+
 fn new_query() -> Box<dyn gpui_kit::Action> {
     Box::new(crate::NewQuery)
 }
@@ -105,6 +125,14 @@ fn new_connection() -> Box<dyn gpui_kit::Action> {
 
 fn toggle_props_panel() -> Box<dyn gpui_kit::Action> {
     Box::new(crate::TogglePropsPanel)
+}
+
+fn save() -> Box<dyn gpui_kit::Action> {
+    Box::new(crate::Save)
+}
+
+fn save_sql_file_as() -> Box<dyn gpui_kit::Action> {
+    Box::new(crate::SaveSqlFileAs)
 }
 
 fn format_sql() -> Box<dyn gpui_kit::Action> {
@@ -176,6 +204,46 @@ pub(crate) const BINDINGS: &[BindingSpec] = &[
         default_keys: "cmd-enter",
         default_context: Some("Input"),
         action: run_query,
+    },
+    BindingSpec {
+        id: "omdb: stop_query",
+        name: "停止查询",
+        description: "停止正在运行的查询。",
+        default_keys: "cmd-.",
+        default_context: None,
+        action: stop_query,
+    },
+    BindingSpec {
+        id: "omdb: next_tab",
+        name: "下一个标签页",
+        description: "切换到下一个标签页（循环）。",
+        default_keys: "ctrl-tab",
+        default_context: None,
+        action: next_tab,
+    },
+    BindingSpec {
+        id: "omdb: prev_tab",
+        name: "上一个标签页",
+        description: "切换到上一个标签页（循环）。",
+        default_keys: "ctrl-shift-tab",
+        default_context: None,
+        action: prev_tab,
+    },
+    BindingSpec {
+        id: "omdb: focus_sidebar_search",
+        name: "聚焦侧栏搜索",
+        description: "展开侧栏并将焦点移到搜索框。",
+        default_keys: "alt-cmd-f",
+        default_context: None,
+        action: focus_sidebar_search,
+    },
+    BindingSpec {
+        id: "omdb: open_quick_palette",
+        name: "快速打开",
+        description: "跨连接搜索并打开表、数据库、连接或工作区操作。",
+        default_keys: "cmd-p",
+        default_context: None,
+        action: open_quick_palette,
     },
     BindingSpec {
         id: "omdb: open_settings",
@@ -288,6 +356,22 @@ pub(crate) const BINDINGS: &[BindingSpec] = &[
         default_keys: "alt-cmd-i",
         default_context: None,
         action: toggle_props_panel,
+    },
+    BindingSpec {
+        id: "omdb: save",
+        name: "保存",
+        description: "保存当前查询 SQL 文件，或提交当前标签页的修改。",
+        default_keys: "cmd-s",
+        default_context: None,
+        action: save,
+    },
+    BindingSpec {
+        id: "omdb: save_sql_file_as",
+        name: "另存为 SQL 文件",
+        description: "将当前查询另存为新的 SQL 文件。",
+        default_keys: "shift-cmd-s",
+        default_context: None,
+        action: save_sql_file_as,
     },
     BindingSpec {
         id: "omdb: format_sql",
@@ -547,6 +631,52 @@ mod tests {
         assert!(validate("cmd-k cmd-s", "", OperatingSystem::Mac).is_ok());
         assert!(validate("cmd-k", "", OperatingSystem::Mac).is_ok());
         assert!(validate("", "", OperatingSystem::Mac).is_err());
+    }
+
+    #[test]
+    fn default_bindings_are_unique_within_each_context() {
+        let mut seen = HashSet::new();
+        for spec in BINDINGS {
+            let context = spec.default_context.unwrap_or("");
+            let keys = spec
+                .default_keys
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ");
+            assert!(
+                seen.insert((context.to_string(), keys.clone())),
+                "duplicate default binding {keys:?} in context {context:?} ({})",
+                spec.id
+            );
+        }
+    }
+
+    #[test]
+    fn cmd_p_quick_open_binding_is_unique() {
+        let matches: Vec<&BindingSpec> = BINDINGS
+            .iter()
+            .filter(|spec| spec.default_keys.split_whitespace().next() == Some("cmd-p"))
+            .collect();
+        assert_eq!(matches.len(), 1, "cmd-p must bind exactly one action");
+        let spec = matches[0];
+        assert_eq!(spec.id, "omdb: open_quick_palette");
+        assert_eq!(spec.default_keys, "cmd-p");
+        assert!(
+            spec.default_context.is_none(),
+            "the palette shortcut must work from the whole workspace"
+        );
+        // No other default shortcut shares the cmd-p chord.
+        for other in BINDINGS {
+            if other.id == spec.id {
+                continue;
+            }
+            assert_ne!(
+                other.default_keys.split_whitespace().next(),
+                Some("cmd-p"),
+                "{} collides with cmd-p",
+                other.id
+            );
+        }
     }
 
     #[test]

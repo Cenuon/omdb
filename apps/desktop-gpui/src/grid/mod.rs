@@ -158,7 +158,7 @@ impl GridSelection {
 #[derive(Clone)]
 pub(crate) struct GridDelegate {
     pub(crate) columns: Vec<String>,
-    pub(crate) rows: Vec<Vec<String>>,
+    pub(crate) rows: Vec<Vec<CellValue>>,
     pub(crate) meta: Vec<ColumnMeta>,
     pub(crate) show_comments: bool,
     pub(crate) show_types: bool,
@@ -350,7 +350,7 @@ impl GridDelegate {
             .iter()
             .take(200)
             .filter_map(|row| row.get(data))
-            .map(|value| text_units(value))
+            .map(|value| text_units(value.display_text(&self.null_display_text)))
             .max()
             .unwrap_or(0);
         let value_width = longest as f32 * 7.6 + 20.;
@@ -561,7 +561,9 @@ impl TableDelegate for GridDelegate {
             .rows
             .iter()
             .filter_map(|row| row.get(data))
-            .map(|value| value.chars().count() as f32 * 7.8 * zoom)
+            .map(|value| {
+                value.display_text(&self.null_display_text).chars().count() as f32 * 7.8 * zoom
+            })
             .fold(0.0, f32::max);
         Some(px(name_width
             .max(type_width)
@@ -881,18 +883,16 @@ impl TableDelegate for GridDelegate {
                     .into_any_element();
             }
         }
-        let text = self
+        let cell_value = self
             .rows
             .get(row)
             .and_then(|cells| cells.get(data_col))
             .cloned()
             .unwrap_or_default();
-        let is_null = text == "NULL";
-        let display_text = if is_null && !self.null_display_text.is_empty() {
-            self.null_display_text.as_str()
-        } else {
-            text.as_str()
-        };
+        // Only a real SQL NULL renders with the NULL placeholder and muted
+        // italic styling; literal text "NULL" is ordinary data.
+        let is_null = cell_value.is_null();
+        let display_text = cell_value.display_text(&self.null_display_text);
         let numeric = self
             .meta
             .get(data_col)
@@ -995,7 +995,7 @@ impl TableDelegate for GridDelegate {
                         col,
                         data_col,
                         column_name.clone(),
-                        text.clone(),
+                        cell_value.clone(),
                     )
                 })
                 .into_any_element();
@@ -1055,7 +1055,7 @@ impl GridDelegate {
                         self.rows
                             .get(row)
                             .and_then(|cells| cells.get(data_col))
-                            .map(String::as_str)
+                            .map(|value| value.display_text(&self.null_display_text))
                             .unwrap_or("")
                     })
                     .collect::<Vec<_>>()
@@ -1097,10 +1097,14 @@ enum ColumnCopyFormat {
 
 fn column_copy_text(delegate: &GridDelegate, data_col: usize, format: ColumnCopyFormat) -> String {
     let name = delegate.columns.get(data_col).cloned().unwrap_or_default();
-    let values: Vec<&str> = delegate
+    let values: Vec<String> = delegate
         .rows
         .iter()
-        .map(|row| row.get(data_col).map(String::as_str).unwrap_or(""))
+        .map(|row| {
+            row.get(data_col)
+                .map(|value| value.display_text(&delegate.null_display_text).to_string())
+                .unwrap_or_default()
+        })
         .collect();
     let data = values.join("\n");
     match format {
@@ -1125,17 +1129,16 @@ fn column_copy_text(delegate: &GridDelegate, data_col: usize, format: ColumnCopy
             lines.join("\n")
         }
         ColumnCopyFormat::Json => {
-            let rows: Vec<serde_json::Value> = values
+            let rows: Vec<serde_json::Value> = delegate
+                .rows
                 .iter()
-                .map(|value| {
+                .map(|row| {
                     let mut object = serde_json::Map::new();
                     object.insert(
                         name.clone(),
-                        if *value == "NULL" {
-                            serde_json::Value::Null
-                        } else {
-                            serde_json::Value::String((*value).to_string())
-                        },
+                        row.get(data_col)
+                            .map(CellValue::to_json_value)
+                            .unwrap_or(serde_json::Value::Null),
                     );
                     serde_json::Value::Object(object)
                 })
@@ -1162,12 +1165,12 @@ fn column_insert_sql(delegate: &GridDelegate, data_col: usize) -> Result<String,
         .unwrap_or_default();
     let mut out = String::new();
     for row in &delegate.rows {
-        let value = row.get(data_col).map(String::as_str).unwrap_or_default();
+        let value = row.get(data_col).cloned().unwrap_or_default();
         out.push_str(&format!(
             "INSERT INTO {} ({}) VALUES ({});\n",
             connection.quote(table),
             connection.quote(name),
-            sql_literal(value, data_type)
+            sql_literal(&value, data_type)
         ));
     }
     if out.is_empty() {
@@ -1208,25 +1211,25 @@ fn column_update_sql(delegate: &GridDelegate, data_col: usize) -> Result<String,
             .iter()
             .map(|index| {
                 let meta = &delegate.meta[*index];
-                let value = row.get(*index).map(String::as_str).unwrap_or("NULL");
-                if value == "NULL" {
+                let value = row.get(*index).cloned().unwrap_or(CellValue::Null);
+                if value.is_null() {
                     format!("{} IS NULL", connection.quote(&meta.name))
                 } else {
                     format!(
                         "{} = {}",
                         connection.quote(&meta.name),
-                        sql_literal(value, &meta.data_type)
+                        sql_literal(&value, &meta.data_type)
                     )
                 }
             })
             .collect::<Vec<_>>()
             .join(" AND ");
-        let value = row.get(data_col).map(String::as_str).unwrap_or_default();
+        let value = row.get(data_col).cloned().unwrap_or_default();
         out.push_str(&format!(
             "UPDATE {} SET {} = {} WHERE {};\n",
             connection.quote(table),
             connection.quote(name),
-            sql_literal(value, data_type),
+            sql_literal(&value, data_type),
             predicates
         ));
     }
@@ -1255,7 +1258,12 @@ fn rows_copy_text(delegate: &GridDelegate, rows: &[usize], format: ColumnCopyFor
         .map(|values| {
             data_cols
                 .iter()
-                .map(|&col| values.get(col).map(String::as_str).unwrap_or(""))
+                .map(|&col| {
+                    values
+                        .get(col)
+                        .map(|value| value.display_text(&delegate.null_display_text))
+                        .unwrap_or("")
+                })
                 .collect::<Vec<_>>()
                 .join("\t")
         })
@@ -1266,7 +1274,13 @@ fn rows_copy_text(delegate: &GridDelegate, rows: &[usize], format: ColumnCopyFor
         .map(|values| {
             data_cols
                 .iter()
-                .map(|&col| csv_field(values.get(col).map(String::as_str).unwrap_or("")))
+                .map(|&col| {
+                    let text = values
+                        .get(col)
+                        .map(|value| value.display_text(&delegate.null_display_text))
+                        .unwrap_or("");
+                    csv_field(text)
+                })
                 .collect::<Vec<_>>()
                 .join(",")
         })
@@ -1298,16 +1312,16 @@ fn rows_copy_text(delegate: &GridDelegate, rows: &[usize], format: ColumnCopyFor
                     let mut object = serde_json::Map::new();
                     for &col in &data_cols {
                         let name = delegate.columns.get(col).cloned().unwrap_or_default();
-                        let value = values.get(col).map(String::as_str).unwrap_or("");
+                        let value = values.get(col).cloned().unwrap_or_default();
                         let data_type = delegate
                             .meta
                             .get(col)
                             .map(|meta| meta.data_type.as_str())
                             .unwrap_or_default();
                         let json_val = serde_json::from_str::<serde_json::Value>(&json_cell_text(
-                            value, data_type,
+                            &value, data_type,
                         ))
-                        .unwrap_or_else(|_| serde_json::Value::String(value.to_string()));
+                        .unwrap_or_else(|_| value.to_json_value());
                         object.insert(name, json_val);
                     }
                     serde_json::Value::Object(object)
@@ -1380,7 +1394,7 @@ fn row_update_sql(delegate: &GridDelegate, row: usize) -> Result<String, String>
     if primary.is_empty() {
         return Err(tr("这张表没有主键，无法生成 Update 语句").to_string());
     }
-    let assignments: Vec<(String, String, String)> = delegate
+    let assignments: Vec<(String, String, CellValue)> = delegate
         .meta
         .iter()
         .enumerate()
@@ -1393,7 +1407,7 @@ fn row_update_sql(delegate: &GridDelegate, row: usize) -> Result<String, String>
             )
         })
         .collect();
-    let keys: Vec<(String, String, String)> = primary
+    let keys: Vec<(String, String, CellValue)> = primary
         .iter()
         .map(|index| {
             let meta = &delegate.meta[*index];
@@ -1912,7 +1926,7 @@ fn header_context_menu(
                         if row >= this.rows.len() {
                             break;
                         }
-                        this.stage_cell_value(row, data_col, line, cx);
+                        this.stage_cell_value(row, data_col, CellValue::text(line), cx);
                         count += 1;
                     }
                     if count > 0 {
@@ -2105,10 +2119,10 @@ fn cell_context_menu(
     _view_col: usize,
     col: usize,
     column: String,
-    value: String,
+    value: CellValue,
 ) -> PopupMenu {
     let mut menu = app_menu(menu, cx);
-    let (editable, has_pk, data_type, target_rows) = {
+    let (editable, has_pk, data_type, target_rows, null_display_text) = {
         let delegate = table.read(cx).delegate();
         (
             delegate.editable,
@@ -2119,6 +2133,7 @@ fn cell_context_menu(
                 .map(|meta| meta.data_type.clone())
                 .unwrap_or_default(),
             delegate.context_target_rows(row),
+            delegate.null_display_text.clone(),
         )
     };
     let multi = target_rows.len() > 1;
@@ -2150,7 +2165,9 @@ fn cell_context_menu(
         PopupMenuItem::new(tr("设置为空白字符串"))
             .disabled(!editable)
             .on_click(move |_, _, cx| {
-                let _ = setter.update(cx, |this, cx| this.stage_cell_value(row, col, "", cx));
+                let _ = setter.update(cx, |this, cx| {
+                    this.stage_cell_value(row, col, CellValue::Text(String::new()), cx)
+                });
             }),
     );
     let setter = weak.clone();
@@ -2158,7 +2175,9 @@ fn cell_context_menu(
         PopupMenuItem::new(tr("设置为 NULL"))
             .disabled(!editable)
             .on_click(move |_, _, cx| {
-                let _ = setter.update(cx, |this, cx| this.stage_cell_value(row, col, "NULL", cx));
+                let _ = setter.update(cx, |this, cx| {
+                    this.stage_cell_value(row, col, CellValue::Null, cx)
+                });
             }),
     );
 
@@ -2167,28 +2186,25 @@ fn cell_context_menu(
         let v4 = uuid_weak.clone();
         let v7 = uuid_weak.clone();
         menu.item(PopupMenuItem::new("UUID v4").on_click(move |_, _, cx| {
-            let value = uuid::Uuid::new_v4().to_string();
-            let _ = v4.update(cx, |this, cx| this.stage_cell_value(row, col, &value, cx));
+            let value = CellValue::text(uuid::Uuid::new_v4().to_string());
+            let _ = v4.update(cx, |this, cx| this.stage_cell_value(row, col, value.clone(), cx));
         }))
         .item(PopupMenuItem::new("UUID v7").on_click(move |_, _, cx| {
-            let value = uuid::Uuid::now_v7().to_string();
-            let _ = v7.update(cx, |this, cx| this.stage_cell_value(row, col, &value, cx));
+            let value = CellValue::text(uuid::Uuid::now_v7().to_string());
+            let _ = v7.update(cx, |this, cx| this.stage_cell_value(row, col, value.clone(), cx));
         }))
     });
 
-    let edit = weak.clone();
-    let edit_table = table.clone();
+    // Always enabled: inspection is available for every cell (read-only
+    // connections, non-PK query results and pending-delete rows). The dialog
+    // itself decides whether editing is allowed.
+    let cell_editor = weak.clone();
     menu = menu.item(
-        PopupMenuItem::new(tr("在单元格编辑器中编辑"))
-            .disabled(!editable)
-            .on_click(move |_, window, cx| {
-                let Some(view) = edit_table.read(cx).delegate().data_to_view(col) else {
-                    return;
-                };
-                let _ = edit.update(cx, |this, cx| {
-                    this.begin_cell_edit(row, view, &edit_table, window, cx)
-                });
-            }),
+        PopupMenuItem::new(tr("查看 / 编辑单元格…")).on_click(move |_, window, cx| {
+            let _ = cell_editor.update(cx, |this, cx| {
+                this.open_cell_editor_dialog(row, col, window, cx)
+            });
+        }),
     );
 
     let add = weak.clone();
@@ -2219,7 +2235,8 @@ fn cell_context_menu(
                 }),
         );
 
-    let copy = multi_selected_tsv.unwrap_or_else(|| value.clone());
+    let copy = multi_selected_tsv
+        .unwrap_or_else(|| value.display_text(&null_display_text).to_string());
     let copy_label = if multi {
         trf(
             "复制选中行（{count} 行）",
@@ -2249,7 +2266,7 @@ fn cell_context_menu(
         let mut menu = app_menu(menu, cx);
         let csv = multi_selected_csv
             .clone()
-            .unwrap_or_else(|| csv_field(&copy_value));
+            .unwrap_or_else(|| csv_field(copy_value.display_text(&null_display_text)));
         let json = multi_selected_json
             .clone()
             .unwrap_or_else(|| json_cell_text(&copy_value, &copy_data_type));
@@ -2331,8 +2348,9 @@ fn cell_context_menu(
                 let text = cx.read_from_clipboard().and_then(|item| item.text());
                 match text {
                     Some(text) => {
-                        let _ =
-                            paste.update(cx, |this, cx| this.stage_cell_value(row, col, &text, cx));
+                        let _ = paste.update(cx, |this, cx| {
+                            this.stage_cell_value(row, col, CellValue::text(text), cx)
+                        });
                     }
                     None => {
                         let _ = paste.update(cx, |this, cx| this.show_notice(tr("剪贴板没有文本"), cx));
@@ -2436,9 +2454,17 @@ mod selection_tests {
         GridDelegate {
             columns: vec!["id".into(), "name".into(), "note".into()],
             rows: vec![
-                vec!["1".into(), "alice".into(), "a,b".into()],
-                vec!["2".into(), "bob".into(), "NULL".into()],
-                vec!["3".into(), "carol".into(), "ok".into()],
+                vec![
+                    CellValue::text("1"),
+                    CellValue::text("alice"),
+                    CellValue::text("a,b"),
+                ],
+                vec![CellValue::text("2"), CellValue::text("bob"), CellValue::Null],
+                vec![
+                    CellValue::text("3"),
+                    CellValue::text("carol"),
+                    CellValue::text("ok"),
+                ],
             ],
             meta: vec![
                 ColumnMeta {
@@ -2455,7 +2481,7 @@ mod selection_tests {
                 ColumnMeta {
                     name: "note".into(),
                     data_type: "TEXT".into(),
-                    is_nullable: true,
+                    is_nullable: Some(true),
                     ..ColumnMeta::default()
                 },
             ],
@@ -2542,5 +2568,97 @@ mod selection_tests {
         assert_eq!(delegate.effective_selected_rows(), vec![0, 2]);
         assert_eq!(delegate.context_target_rows(2), vec![0, 2]);
         assert_eq!(delegate.context_target_rows(1), vec![1]);
+    }
+
+    #[test]
+    fn null_literal_null_and_empty_cells_render_copy_and_generate_sql_distinctly() {
+        let mut delegate = test_delegate();
+        delegate.null_display_text = "<null>".into();
+        delegate.rows = vec![
+            vec![CellValue::text("1"), CellValue::text("alice"), CellValue::Null],
+            vec![CellValue::text("2"), CellValue::text("bob"), CellValue::text("NULL")],
+            vec![CellValue::text("3"), CellValue::text("carol"), CellValue::text("")],
+        ];
+        delegate.sort_keys = vec![(2, false)];
+        delegate.row_offset = 100;
+        delegate.selection.begin_row(0, false, false, 0);
+        delegate.selection.finish_drag();
+        delegate.selection.begin_row(1, true, false, 0);
+        delegate.selection.finish_drag();
+        delegate.selection.begin_row(2, true, false, 0);
+        delegate.selection.finish_drag();
+
+        // Only SQL NULL is classified as NULL and rendered with the configured
+        // placeholder; literal "NULL" and "" keep their exact text.
+        let note = |row: usize| delegate.rows[row][2].clone();
+        assert!(note(0).is_null());
+        assert!(!note(1).is_null());
+        assert!(!note(2).is_null());
+        assert_eq!(note(0).display_text(&delegate.null_display_text), "<null>");
+        assert_eq!(note(1).display_text(&delegate.null_display_text), "NULL");
+        assert_eq!(note(2).display_text(&delegate.null_display_text), "");
+
+        // Row copy: TSV/CSV use the NULL placeholder; JSON keeps JSON null.
+        assert_eq!(
+            delegate.selected_tsv().as_deref(),
+            Some("1\talice\t<null>\n2\tbob\tNULL\n3\tcarol\t")
+        );
+        assert_eq!(
+            delegate.selected_csv().as_deref(),
+            Some("1,alice,<null>\n2,bob,NULL\n3,carol,")
+        );
+        let json: serde_json::Value =
+            serde_json::from_str(&delegate.selected_json().unwrap()).unwrap();
+        assert_eq!(json[0]["note"], serde_json::Value::Null);
+        assert_eq!(json[1]["note"], "NULL");
+        assert_eq!(json[2]["note"], "");
+
+        // Column copy keeps the same three states.
+        assert_eq!(
+            column_copy_text(&delegate, 2, ColumnCopyFormat::TsvData),
+            "<null>\nNULL\n"
+        );
+        let column_json: serde_json::Value = serde_json::from_str(&column_copy_text(
+            &delegate,
+            2,
+            ColumnCopyFormat::Json,
+        ))
+        .unwrap();
+        assert_eq!(column_json[0]["note"], serde_json::Value::Null);
+        assert_eq!(column_json[1]["note"], "NULL");
+        assert_eq!(column_json[2]["note"], "");
+
+        // Endpoint metadata is text for every row even after paging/sorting.
+        assert_eq!(delegate.row_offset, 100);
+        assert_eq!(delegate.sort_keys, vec![(2, false)]);
+        assert_eq!(delegate.effective_selected_rows(), vec![0, 1, 2]);
+
+        // SQL copy: NULL vs 'NULL' vs ''.
+        delegate.connection = Some(Connection {
+            id: "c1".into(),
+            name: "test".into(),
+            db_type: "mysql".into(),
+            driver_profile: None,
+            default_schema: None,
+            config: serde_json::json!({}),
+        });
+        delegate.table_name = Some("people".into());
+        let insert_column = column_insert_sql(&delegate, 2).unwrap();
+        assert!(insert_column.contains("VALUES (NULL);"));
+        assert!(insert_column.contains("VALUES ('NULL');"));
+        assert!(insert_column.contains("VALUES ('');"));
+        let update_column = column_update_sql(&delegate, 2).unwrap();
+        assert!(update_column.contains("`note` = NULL WHERE `id` = 1;"));
+        assert!(update_column.contains("`note` = 'NULL' WHERE `id` = 2;"));
+        assert!(update_column.contains("`note` = '' WHERE `id` = 3;"));
+
+        let insert_rows = rows_insert_sql(&delegate, &[0, 1, 2]).unwrap();
+        assert!(insert_rows.contains("'alice', NULL);"));
+        assert!(insert_rows.contains("'bob', 'NULL');"));
+        assert!(insert_rows.contains("'carol', '');"));
+        let update_rows = rows_update_sql(&delegate, &[0, 1, 2]).unwrap();
+        assert!(update_rows.contains("`note` = NULL WHERE `id` = 1;"));
+        assert!(update_rows.contains("`note` = 'NULL' WHERE `id` = 2;"));
+        assert!(update_rows.contains("`note` = '' WHERE `id` = 3;"));
     }
 }

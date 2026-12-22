@@ -433,6 +433,7 @@ impl Omdb {
         self.confirm_dialog = Some(ConfirmDialog {
             title: trf("删除连接「{name}」？", &[("name", name.to_string())]),
             message: tr("保存的密码、颜色、分组和配置文件会一并移除。").to_string(),
+            warning: None,
             confirm_label: tr("删除").to_string(),
             action: ConfirmAction::DeleteConnection(connection_id.to_string()),
         });
@@ -455,6 +456,7 @@ impl Omdb {
         self.confirm_dialog = Some(ConfirmDialog {
             title: trf("删除组「{name}」？", &[("name", name.to_string())]),
             message: tr("组内连接会保留，只移除这个分组。").to_string(),
+            warning: None,
             confirm_label: tr("删除组").to_string(),
             action: ConfirmAction::DeleteFolder(folder_id.to_string()),
         });
@@ -480,6 +482,12 @@ impl Omdb {
             ConfirmAction::DeleteTable(connection_id, database, table) => {
                 self.drop_table(&connection_id, &database, &table, cx)
             }
+            ConfirmAction::ClearTable(connection_id, database, table) => {
+                self.clear_table(&connection_id, &database, &table, window, cx)
+            }
+            ConfirmAction::TruncateTable(connection_id, database, table) => {
+                self.truncate_table(&connection_id, &database, &table, window, cx)
+            }
             ConfirmAction::FlushRedisDb(connection_id, db) => {
                 self.flush_redis_db(&connection_id, db, window, cx)
             }
@@ -496,6 +504,10 @@ impl Omdb {
             self.show_notice(tr("连接不可用"), cx);
             return;
         };
+        if connection.is_read_only() {
+            self.read_only_notice(cx);
+            return;
+        }
         let schema = self.database_schema(&connection, database);
         let sql = format!("DROP DATABASE {}", connection.quote(database));
         let call_id = connection_id.to_string();
@@ -591,6 +603,15 @@ impl Omdb {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self
+            .connections
+            .iter()
+            .find(|connection| connection.id == connection_id)
+            .is_some_and(Connection::is_read_only)
+        {
+            self.read_only_notice(cx);
+            return;
+        }
         self.open_text_prompt(
             tr("新建数据库"),
             tr("输入要创建的数据库名称"),
@@ -608,9 +629,23 @@ impl Omdb {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let Some(connection) = self
+            .connections
+            .iter()
+            .find(|connection| connection.id == connection_id)
+            .cloned()
+        else {
+            self.show_notice(tr("连接不可用"), cx);
+            return;
+        };
+        if connection.is_read_only() {
+            self.read_only_notice(cx);
+            return;
+        }
         self.confirm_dialog = Some(ConfirmDialog {
             title: trf("删除数据库「{database}」？", &[("database", database.to_string())]),
             message: tr("该库中的所有表和数据都会被永久删除。").to_string(),
+            warning: production_confirm_warning(&connection, database),
             confirm_label: tr("删除数据库").to_string(),
             action: ConfirmAction::DeleteDatabase(connection_id.to_string(), database.to_string()),
         });
@@ -626,11 +661,117 @@ impl Omdb {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let Some(connection) = self
+            .connections
+            .iter()
+            .find(|connection| connection.id == connection_id)
+            .cloned()
+        else {
+            self.show_notice(tr("连接不可用"), cx);
+            return;
+        };
+        if connection.is_read_only() {
+            self.read_only_notice(cx);
+            return;
+        }
         self.confirm_dialog = Some(ConfirmDialog {
             title: trf("删除表「{table}」？", &[("table", table.to_string())]),
             message: tr("表结构和数据都会被永久删除。").to_string(),
+            warning: production_confirm_warning(&connection, database),
             confirm_label: tr("删除表").to_string(),
             action: ConfirmAction::DeleteTable(
+                connection_id.to_string(),
+                database.to_string(),
+                table.to_string(),
+            ),
+        });
+        self.open_confirm_dialog(window, cx);
+        cx.notify();
+    }
+
+    pub(crate) fn confirm_clear_table(
+        &mut self,
+        connection_id: &str,
+        database: &str,
+        table: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(connection) = self
+            .connections
+            .iter()
+            .find(|connection| connection.id == connection_id)
+            .cloned()
+        else {
+            self.show_notice(tr("连接不可用"), cx);
+            return;
+        };
+        if connection.is_read_only() {
+            self.read_only_notice(cx);
+            return;
+        }
+        let quoted = connection.quote(table);
+        let message = trf(
+            "将对「{connection}」/「{database}」中的表「{table}」执行 DELETE FROM {table_sql}。这会删除表中的全部行；事务回滚和自增值重置的行为因数据库引擎而异。",
+            &[
+                ("connection", connection.name.clone()),
+                ("database", database.to_string()),
+                ("table", table.to_string()),
+                ("table_sql", quoted),
+            ],
+        );
+        self.confirm_dialog = Some(ConfirmDialog {
+            title: trf("清空表「{table}」？", &[("table", table.to_string())]),
+            message,
+            warning: production_confirm_warning(&connection, database),
+            confirm_label: tr("清空表").to_string(),
+            action: ConfirmAction::ClearTable(
+                connection_id.to_string(),
+                database.to_string(),
+                table.to_string(),
+            ),
+        });
+        self.open_confirm_dialog(window, cx);
+        cx.notify();
+    }
+
+    pub(crate) fn confirm_truncate_table(
+        &mut self,
+        connection_id: &str,
+        database: &str,
+        table: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(connection) = self
+            .connections
+            .iter()
+            .find(|connection| connection.id == connection_id)
+            .cloned()
+        else {
+            self.show_notice(tr("连接不可用"), cx);
+            return;
+        };
+        if connection.is_read_only() {
+            self.read_only_notice(cx);
+            return;
+        }
+        let quoted = connection.quote(table);
+        let message = trf(
+            "将对「{connection}」/「{database}」中的表「{table}」执行 TRUNCATE TABLE {table_sql}。这会删除表中的全部行；事务回滚和自增值重置的行为因数据库引擎而异。",
+            &[
+                ("connection", connection.name.clone()),
+                ("database", database.to_string()),
+                ("table", table.to_string()),
+                ("table_sql", quoted),
+            ],
+        );
+        self.confirm_dialog = Some(ConfirmDialog {
+            title: trf("截断表「{table}」？", &[("table", table.to_string())]),
+            message,
+            warning: production_confirm_warning(&connection, database),
+            confirm_label: tr("截断表").to_string(),
+            action: ConfirmAction::TruncateTable(
                 connection_id.to_string(),
                 database.to_string(),
                 table.to_string(),
@@ -665,6 +806,15 @@ impl Omdb {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self
+            .connections
+            .iter()
+            .find(|connection| connection.id == connection_id)
+            .is_some_and(Connection::is_read_only)
+        {
+            self.read_only_notice(cx);
+            return;
+        }
         self.open_text_prompt(
             tr("重命名表"),
             tr("修改表名"),
@@ -721,32 +871,36 @@ impl Omdb {
                 else {
                     return;
                 };
-                let database = self
-                    .databases
-                    .get(&connection_id)
-                    .and_then(|databases| databases.first())
-                    .cloned()
-                    .or_else(|| connection.default_schema.clone())
-                    .unwrap_or_default();
-                let schema = self.database_schema(&connection, &database);
-                let sql = format!("CREATE DATABASE {}", connection.quote(&value));
-                let apply_value = value.clone();
-                crate::api::run_sql(
-                    cx,
-                    connection,
-                    database,
-                    schema,
-                    sql,
-                    move |this, cx, result| {
-                        if let Err(message) = result {
-                            this.show_notice(&trf("操作失败: {message}", &[("message", message.to_string())]), cx);
-                            return;
-                        }
-                        this.open_connections.insert(connection_id);
-                        this.reload(cx);
-                        this.show_notice(&trf("已创建数据库「{apply_value}」", &[("apply_value", apply_value.to_string())]), cx);
-                    },
-                );
+                if connection.is_read_only() {
+                    self.read_only_notice(cx);
+                } else {
+                    let database = self
+                        .databases
+                        .get(&connection_id)
+                        .and_then(|databases| databases.first())
+                        .cloned()
+                        .or_else(|| connection.default_schema.clone())
+                        .unwrap_or_default();
+                    let schema = self.database_schema(&connection, &database);
+                    let sql = format!("CREATE DATABASE {}", connection.quote(&value));
+                    let apply_value = value.clone();
+                    crate::api::run_sql(
+                        cx,
+                        connection,
+                        database,
+                        schema,
+                        sql,
+                        move |this, cx, result| {
+                            if let Err(message) = result {
+                                this.show_notice(&trf("操作失败: {message}", &[("message", message.to_string())]), cx);
+                                return;
+                            }
+                            this.open_connections.insert(connection_id);
+                            this.reload(cx);
+                            this.show_notice(&trf("已创建数据库「{apply_value}」", &[("apply_value", apply_value.to_string())]), cx);
+                        },
+                    );
+                }
             }
             PromptAction::FindInDatabase(connection_id, database) => {
                 let key = format!("{connection_id}|{database}");
@@ -796,32 +950,36 @@ impl Omdb {
                 else {
                     return;
                 };
-                let schema = self.database_schema(&connection, &database);
-                let sql = format!(
-                    "RENAME TABLE {} TO {}",
-                    connection.quote(&table),
-                    connection.quote(&value)
-                );
-                let call_id = connection_id.clone();
-                let call_database = database.clone();
-                let call_table = table.clone();
-                let call_value = value.clone();
-                crate::api::run_sql(
-                    cx,
-                    connection,
-                    database,
-                    schema,
-                    sql,
-                    move |this, cx, result| {
-                        if let Err(message) = result {
-                            this.show_notice(&trf("操作失败: {message}", &[("message", message.to_string())]), cx);
-                            return;
-                        }
-                        this.close_table_tabs(&call_id, &call_database, &call_table, cx);
-                        this.refresh_database(&call_id, &call_database, cx);
-                        this.show_notice(&trf("已将表重命名为「{call_value}」", &[("call_value", call_value.to_string())]), cx);
-                    },
-                );
+                if connection.is_read_only() {
+                    self.read_only_notice(cx);
+                } else {
+                    let schema = self.database_schema(&connection, &database);
+                    let sql = format!(
+                        "RENAME TABLE {} TO {}",
+                        connection.quote(&table),
+                        connection.quote(&value)
+                    );
+                    let call_id = connection_id.clone();
+                    let call_database = database.clone();
+                    let call_table = table.clone();
+                    let call_value = value.clone();
+                    crate::api::run_sql(
+                        cx,
+                        connection,
+                        database,
+                        schema,
+                        sql,
+                        move |this, cx, result| {
+                            if let Err(message) = result {
+                                this.show_notice(&trf("操作失败: {message}", &[("message", message.to_string())]), cx);
+                                return;
+                            }
+                            this.close_table_tabs(&call_id, &call_database, &call_table, cx);
+                            this.refresh_database(&call_id, &call_database, cx);
+                            this.show_notice(&trf("已将表重命名为「{call_value}」", &[("call_value", call_value.to_string())]), cx);
+                        },
+                    );
+                }
             }
         }
         self.text_prompt = None;

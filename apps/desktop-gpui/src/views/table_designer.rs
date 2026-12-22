@@ -10,6 +10,7 @@
 
 use std::collections::HashSet;
 
+use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::tab::{Tab as UiTab, TabBar};
@@ -761,8 +762,13 @@ impl TableDesignerView {
         .detach();
     }
 
-    fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.saving || self.loading {
+            return;
+        }
+        if self.connection.is_read_only() {
+            self.error = Some(tr("只读连接，禁止执行写操作").to_string());
+            cx.notify();
             return;
         }
         let plan = self.build_ddl_plan(cx);
@@ -779,12 +785,151 @@ impl TableDesignerView {
             return;
         }
 
+        let is_production = self.connection.is_production_database(&self.database);
+        let destructive = crate::ddl_statements_destructive(&plan.statements);
+        if is_production || destructive {
+            self.confirm_save_destructive(&plan, is_production, destructive, window, cx);
+            return;
+        }
+
         let was_create = matches!(self.mode, DesignerMode::Create);
         let saved_table = self.table_name_input.read(cx).value().trim().to_string();
+        let statements = plan.statements;
+        self.execute_save(statements, was_create, saved_table, window, cx);
+    }
+
+    fn confirm_save_destructive(
+        &mut self,
+        plan: &DdlPlan,
+        is_production: bool,
+        destructive: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let weak = cx.entity().downgrade();
+        let statements = plan.statements.clone();
+        let was_create = matches!(self.mode, DesignerMode::Create);
+        let saved_table = self.table_name_input.read(cx).value().trim().to_string();
+        let connection_name = self.connection.name.clone();
+        let database = self.database.clone();
+        let table_label = match &self.mode {
+            DesignerMode::Create => {
+                if saved_table.is_empty() {
+                    tr("新表").to_string()
+                } else {
+                    saved_table.clone()
+                }
+            }
+            DesignerMode::Edit { original_table } => original_table.clone(),
+        };
+        let target_line = format!("{connection_name} / {database} / {table_label}");
+        let warning = match (is_production, destructive) {
+            (true, true) => Some(tr("目标位于生产环境，且 DDL 包含删除列、索引或约束等破坏性操作。")),
+            (true, false) => Some(tr("目标位于生产环境，DDL 将立即生效。")),
+            (false, true) => Some(tr("DDL 包含删除列、索引或约束等破坏性操作。")),
+            (false, false) => None,
+        };
+        let sql_preview = statements
+            .iter()
+            .map(|statement| format!("{statement};"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let title = if is_production {
+            tr("确认在生产环境执行 DDL")
+        } else {
+            tr("确认破坏性 DDL")
+        };
+        window.open_dialog(cx, move |dialog, _window, cx| {
+            let colors = cx.theme().colors;
+            let fonts = crate::fonts::active(cx);
+            let confirm_weak = weak.clone();
+            let confirm_statements = statements.clone();
+            let confirm_saved = saved_table.clone();
+            let body = v_flex()
+                .gap_2()
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(colors.muted_foreground)
+                        .child(target_line.clone()),
+                )
+                .when_some(warning, |this, warning| {
+                    this.child(
+                        div()
+                            .w_full()
+                            .p_2()
+                            .rounded(px(ui::tokens::CONTROL_RADIUS))
+                            .border_1()
+                            .border_color(colors.danger.opacity(0.4))
+                            .bg(colors.danger.opacity(0.08))
+                            .text_xs()
+                            .text_color(colors.danger)
+                            .child(warning),
+                    )
+                })
+                .child(
+                    div()
+                        .id("table-designer-confirm-sql")
+                        .max_h(px(240.))
+                        .overflow_y_scroll()
+                        .p_2()
+                        .rounded(px(ui::tokens::CONTROL_RADIUS))
+                        .border_1()
+                        .border_color(colors.border)
+                        .bg(crate::theme::raised())
+                        .font_family(fonts.query_family.clone())
+                        .text_xs()
+                        .child(sql_preview.clone()),
+                );
+            let footer = gpui_kit::component::dialog::DialogFooter::new()
+                .child(
+                    Button::new("td-save-confirm-cancel")
+                        .outline()
+                        .small()
+                        .label(tr("取消"))
+                        .on_click(|_, window, cx| window.close_dialog(cx)),
+                )
+                .child(
+                    Button::new("td-save-confirm-ok")
+                        .danger()
+                        .small()
+                        .label(tr("继续保存"))
+                        .on_click(move |_, window, cx| {
+                            window.close_dialog(cx);
+                            let statements = confirm_statements.clone();
+                            let saved = confirm_saved.clone();
+                            let _ = confirm_weak.update(cx, |this, cx| {
+                                this.execute_save(statements, was_create, saved, window, cx);
+                            });
+                        }),
+                );
+            dialog
+                .title(title)
+                .w(px(540.))
+                .child(body)
+                .footer(footer)
+        });
+    }
+
+    fn execute_save(
+        &mut self,
+        statements: Vec<String>,
+        was_create: bool,
+        saved_table: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.saving {
+            return;
+        }
+        if self.connection.is_read_only() {
+            self.error = Some(tr("只读连接，禁止执行写操作").to_string());
+            cx.notify();
+            return;
+        }
         let connection = self.connection.clone();
         let database = self.database.clone();
         let schema = self.schema.clone();
-        let statements = plan.statements;
         let tab_key = self.tab_key.clone();
         let main_app = self.main_app.clone();
 
@@ -861,8 +1006,10 @@ impl TableDesignerView {
 
     fn render_toolbar(&self, plan: &DdlPlan, colors: ThemeColor, cx: &mut Context<Self>) -> impl IntoElement {
         let is_create = matches!(self.mode, DesignerMode::Create);
+        let is_read_only = self.connection.is_read_only();
+        let is_production = self.connection.is_production_database(&self.database);
         let dirty = self.is_dirty(cx);
-        let save_disabled = self.saving || self.loading || (!is_create && !dirty);
+        let save_disabled = self.saving || self.loading || is_read_only || (!is_create && !dirty);
         let selected_idx = self.selected_field_index();
         let can_move_up = self.sub_tab == DesignerSubTab::Fields && selected_idx.is_some_and(|i| i > 0);
         let can_move_down = self.sub_tab == DesignerSubTab::Fields
@@ -992,6 +1139,12 @@ impl TableDesignerView {
         }
 
         bar.child(div().flex_1())
+            .when(is_production, |this| {
+                this.child(ui::controls::status_tag("PROD", colors.danger, colors))
+            })
+            .when(is_read_only, |this| {
+                this.child(ui::controls::status_tag(tr("只读"), colors.warning, colors))
+            })
             .child(
                 div()
                     .text_xs()
@@ -2285,6 +2438,25 @@ impl Render for TableDesignerView {
             .min_h_0()
             .bg(crate::theme::grid_surface(cx))
             .child(self.render_toolbar(&plan, colors, cx))
+            .when(self.connection.is_read_only(), |this| {
+                this.child(
+                    h_flex()
+                        .w_full()
+                        .px_3()
+                        .py_1p5()
+                        .gap_2()
+                        .items_center()
+                        .border_b_1()
+                        .border_color(colors.warning.opacity(0.4))
+                        .bg(colors.warning.opacity(0.1))
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(colors.foreground)
+                                .child(tr("只读连接：可以查看表结构，但无法保存更改。")),
+                        ),
+                )
+            })
             .when_some(self.error.clone(), |this, err| {
                 this.child(
                     h_flex()

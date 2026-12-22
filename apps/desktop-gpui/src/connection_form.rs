@@ -3617,21 +3617,7 @@ fn special_value(config: Option<&serde_json::Value>, key: &str) -> Option<String
                 })
                 .or_else(|| Some("0".to_string()))
         }
-        "advanced.productionScope" => Some(
-            if config
-                .get("is_production")
-                .and_then(serde_json::Value::as_bool)
-                .unwrap_or(false)
-                && config
-                    .get("production_databases")
-                    .and_then(serde_json::Value::as_array)
-                    .is_some_and(|values| !values.is_empty())
-            {
-                "selected".to_string()
-            } else {
-                "all".to_string()
-            },
-        ),
+        "advanced.productionScope" => Some(production_scope_value(Some(config)).to_string()),
         "advanced.productionDatabases" => config
             .get("production_databases")
             .and_then(serde_json::Value::as_array)
@@ -3673,6 +3659,35 @@ fn special_value(config: Option<&serde_json::Value>, key: &str) -> Option<String
     }
 }
 
+/// Load-side production toggle: on for canonical `is_production`, and for
+/// legacy desktop configs that stored only a non-empty selected database list.
+pub(crate) fn production_toggle_value(config: Option<&serde_json::Value>) -> bool {
+    config.is_some_and(|config| {
+        config
+            .get("is_production")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false)
+            || config
+                .get("production_databases")
+                .and_then(serde_json::Value::as_array)
+                .is_some_and(|values| !values.is_empty())
+    })
+}
+
+/// Load-side production scope: `selected` whenever the stored list is
+/// non-empty, regardless of `is_production`.
+pub(crate) fn production_scope_value(config: Option<&serde_json::Value>) -> &'static str {
+    if config
+        .and_then(|config| config.get("production_databases"))
+        .and_then(serde_json::Value::as_array)
+        .is_some_and(|values| !values.is_empty())
+    {
+        "selected"
+    } else {
+        "all"
+    }
+}
+
 pub(crate) fn build_fields(
     spec: DatabaseTypeSpec,
     window: &mut Window,
@@ -3710,7 +3725,11 @@ pub(crate) fn build_fields(
                 FieldTarget::Special(key) => special_value(config, key),
                 target => config_string_at(config, target),
             };
-            let bool_value = config_bool_at(config, spec.target);
+            let bool_value = if spec.key == "advanced.production" {
+                Some(production_toggle_value(config))
+            } else {
+                config_bool_at(config, spec.target)
+            };
             match spec.kind {
                 ExtraKind::Text | ExtraKind::Number => {
                     let value = prefilled

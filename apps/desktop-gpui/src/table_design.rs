@@ -442,7 +442,7 @@ pub(crate) fn column_spec_from_meta(
         data_type,
         length,
         decimals,
-        not_null: !meta.is_nullable || meta.is_primary_key,
+        not_null: !meta.is_nullable.unwrap_or(false) || meta.is_primary_key,
         primary_key: meta.is_primary_key,
         auto_increment,
         unsigned,
@@ -698,6 +698,15 @@ fn format_column_def(
     if let Some(def) = format_default_clause(&col.default_value) {
         if !(dialect == DesignerDialect::Postgres && col.auto_increment) {
             parts.push(def);
+        }
+    }
+
+    // MySQL stores `ON UPDATE CURRENT_TIMESTAMP[(fsp)]` in EXTRA, not in the
+    // default expression. Preserve it in generated column definitions and in
+    // the change detector below so a designer round-trip does not drop it.
+    if dialect == DesignerDialect::MySql {
+        if let Some(clause) = crate::dialect_ops::mysql_on_update_clause(&col.extra) {
+            parts.push(clause);
         }
     }
 
@@ -968,7 +977,10 @@ fn col_definition_changed(a: &ColumnSpec, b: &ColumnSpec, dialect: DesignerDiale
         || a.not_null != b.not_null
         || a.auto_increment != b.auto_increment
         || a.default_value.trim() != b.default_value.trim()
-        || (dialect == DesignerDialect::MySql && a.comment.trim() != b.comment.trim())
+        || (dialect == DesignerDialect::MySql
+            && (a.comment.trim() != b.comment.trim()
+                || crate::dialect_ops::mysql_on_update_clause(&a.extra)
+                    != crate::dialect_ops::mysql_on_update_clause(&b.extra)))
 }
 
 fn index_changed(a: &IndexSpec, b: &IndexSpec) -> bool {
@@ -1183,11 +1195,10 @@ pub(crate) fn generate_alter_ddl(
             }
             DesignerDialect::SqlServer => {
                 if renamed {
-                    statements.push(format!(
-                        "EXEC sp_rename '{}.{}', '{}', 'COLUMN'",
-                        orig_table,
-                        prev.name.trim(),
-                        col.name.trim()
+                    statements.push(crate::dialect_ops::sqlserver_sp_rename_sql(
+                        &dialect.qualify_table(schema, orig_table),
+                        col.name.trim(),
+                        "COLUMN",
                     ));
                 }
                 if changed {
@@ -1233,10 +1244,14 @@ pub(crate) fn generate_alter_ddl(
         if orig_cols.contains_key(&col.row_id) {
             continue;
         }
-        statements.push(format!(
-            "ALTER TABLE {qualified} ADD COLUMN {}",
-            format_column_def(col, dialect, false)
-        ));
+        let add_column = format_column_def(col, dialect, false);
+        statements.push(if dialect == DesignerDialect::Oracle {
+            // Oracle's ALTER TABLE ADD syntax takes the definition in
+            // parentheses; `ADD COLUMN` is not valid Oracle DDL.
+            format!("ALTER TABLE {qualified} ADD ({add_column})")
+        } else {
+            format!("ALTER TABLE {qualified} ADD COLUMN {add_column}")
+        });
         if matches!(dialect, DesignerDialect::Postgres | DesignerDialect::Oracle)
             && !col.comment.trim().is_empty()
         {
@@ -1392,9 +1407,11 @@ pub(crate) fn generate_alter_ddl(
                     dialect.quote_ident(new_table)
                 )
             }
-            DesignerDialect::SqlServer => {
-                format!("EXEC sp_rename '{orig_table}', '{new_table}'")
-            }
+            DesignerDialect::SqlServer => crate::dialect_ops::sqlserver_sp_rename_sql(
+                &dialect.qualify_table(schema, orig_table),
+                new_table,
+                "",
+            ),
         };
         statements.push(stmt);
     }
@@ -1613,5 +1630,105 @@ mod tests {
             .statements
             .iter()
             .any(|s| s == "RENAME TABLE `app`.`items` TO `app`.`items_v2`"));
+    }
+
+    #[test]
+    fn oracle_new_column_uses_add_parenthesized_definition() {
+        let id = DesignerDialect::Oracle.default_pk_column(1);
+        let original = TableDesignSpec {
+            table_name: "emp".into(),
+            columns: vec![id],
+            ..Default::default()
+        };
+        let mut next = original.clone();
+        let mut email = sample_col(2, "email", "VARCHAR2", "120");
+        email.not_null = true;
+        next.columns.push(email);
+
+        let plan = generate_alter_ddl(DesignerDialect::Oracle, "HR", &original, &next);
+        assert!(plan.errors.is_empty());
+        assert!(
+            plan.statements
+                .iter()
+                .any(|s| s == "ALTER TABLE \"HR\".\"emp\" ADD (\"email\" VARCHAR2(120) NOT NULL)"),
+            "statements: {:?}",
+            plan.statements
+        );
+        assert!(!plan.statements.iter().any(|s| s.contains("ADD COLUMN")));
+    }
+
+    #[test]
+    fn mysql_on_update_current_timestamp_is_preserved_and_diffed() {
+        let id = DesignerDialect::MySql.default_pk_column(1);
+        let mut updated = sample_col(2, "updated_at", "timestamp", "");
+        updated.default_value = "CURRENT_TIMESTAMP".into();
+        updated.extra = "DEFAULT_GENERATED on update CURRENT_TIMESTAMP(3)".into();
+        let original = TableDesignSpec {
+            table_name: "items".into(),
+            columns: vec![id, updated.clone()],
+            ..Default::default()
+        };
+        let create = generate_create_ddl(DesignerDialect::MySql, "app", &original);
+        let sql = &create.statements[0];
+        assert!(
+            sql.contains("`updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP(3)"),
+            "create sql: {sql}"
+        );
+
+        // A change to only EXTRA's ON UPDATE clause must be detected.
+        let mut next = original.clone();
+        next.columns[1].extra = "on update CURRENT_TIMESTAMP(6)".into();
+        assert!(col_definition_changed(&original.columns[1], &next.columns[1], DesignerDialect::MySql));
+        let plan = generate_alter_ddl(DesignerDialect::MySql, "app", &original, &next);
+        assert!(
+            plan.statements
+                .iter()
+                .any(|s| s.contains("MODIFY COLUMN `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP(6)")),
+            "statements: {:?}",
+            plan.statements
+        );
+
+        // Normalized whitespace/case is not a change.
+        let mut same = original.clone();
+        same.columns[1].extra = "ON UPDATE current_timestamp(3)".into();
+        assert!(!col_definition_changed(&original.columns[1], &same.columns[1], DesignerDialect::MySql));
+    }
+
+    #[test]
+    fn sqlserver_sp_rename_qualifies_and_escapes_identifiers() {
+        let original = TableDesignSpec {
+            table_name: "user's".into(),
+            columns: vec![sample_col(1, "id", "int", "")],
+            ..Default::default()
+        };
+        let mut next = original.clone();
+        next.columns.push(sample_col(2, "old'col", "nvarchar", "50"));
+        // Rename the new column by changing its name on the same row_id is
+        // awkward with sample_col's fresh row ids, so build the rename case
+        // directly.
+        let mut renamed = original.clone();
+        renamed.columns[0].name = "new'col".into();
+
+        let column_plan = generate_alter_ddl(DesignerDialect::SqlServer, "dbo", &original, &renamed);
+        assert!(
+            column_plan
+                .statements
+                .iter()
+                .any(|s| s == "EXEC sp_rename '[dbo].[user''s]', 'new''col', 'COLUMN'"),
+            "statements: {:?}",
+            column_plan.statements
+        );
+
+        let mut table_renamed = original.clone();
+        table_renamed.table_name = "next's".into();
+        let table_plan = generate_alter_ddl(DesignerDialect::SqlServer, "dbo", &original, &table_renamed);
+        assert!(
+            table_plan
+                .statements
+                .iter()
+                .any(|s| s == "EXEC sp_rename '[dbo].[user''s]', 'next''s'"),
+            "statements: {:?}",
+            table_plan.statements
+        );
     }
 }

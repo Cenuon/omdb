@@ -75,6 +75,11 @@ gpui_kit::actions!(
         ExportSqlAction,
         ExportMarkdownAction,
         StopQuery,
+        NextTab,
+        PrevTab,
+        FocusSidebarSearch,
+        Save,
+        SaveSqlFileAs,
         FormatSql,
         ExplainQuery,
         OpenSchemaSync,
@@ -83,6 +88,8 @@ gpui_kit::actions!(
         OpenDriversSettings,
         OpenMcpSettings,
         OpenMcpHistory,
+        OpenQueryHistory,
+        OpenQuickPalette,
         TogglePropsPanel,
         ToggleGridTypes,
         ToggleGridComments,
@@ -114,6 +121,7 @@ mod approval;
 mod backend;
 mod connection_form;
 mod connections;
+mod dialect_ops;
 mod er_model;
 mod fonts;
 mod grid;
@@ -767,6 +775,72 @@ impl Render for SidebarDividerDrag {
     }
 }
 
+/// Normalized database name used by the conservative fallback checks. Mirrors
+/// `omdb_core::production_safety`'s normalization (trim, strip identifier
+/// quoting, lowercase) so a fallback never widens another path's match.
+pub(crate) fn normalize_production_database_name(value: &str) -> String {
+    value
+        .trim()
+        .trim_matches(|ch| matches!(ch, '`' | '"' | '[' | ']'))
+        .to_ascii_lowercase()
+}
+
+/// Connection-wide or selected-database production semantics shared by the
+/// fallback paths (desktop `Connection` and sync connection items).
+pub(crate) fn production_database_matches(
+    is_production: bool,
+    production_databases: &[String],
+    database: &str,
+) -> bool {
+    is_production
+        || (!database.trim().is_empty()
+            && production_databases.iter().any(|name| {
+                normalize_production_database_name(name)
+                    == normalize_production_database_name(database)
+            }))
+}
+
+/// Resolve the connection form's production triad into the canonical stored
+/// contract. `selected` with an empty list is a validation error: neither
+/// broadening to all databases nor silently disabling protection is safe.
+pub(crate) fn resolve_production_settings(
+    enabled: bool,
+    scope: &str,
+    databases_value: &str,
+) -> Result<(bool, Vec<String>), &'static str> {
+    if !enabled {
+        return Ok((false, Vec::new()));
+    }
+    if scope == "selected" {
+        let databases: Vec<String> = databases_value
+            .split([',', '\n'])
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+            .map(str::to_string)
+            .collect();
+        if databases.is_empty() {
+            return Err("请至少选择一个生产数据库，或将保护范围改为全部数据库");
+        }
+        Ok((false, databases))
+    } else {
+        Ok((true, Vec::new()))
+    }
+}
+
+/// Heightened warning copy for destructive confirmations that target a
+/// production database (uses the shared canonical production check).
+pub(crate) fn production_confirm_warning(connection: &Connection, database: &str) -> Option<String> {
+    connection.is_production_database(database).then(|| {
+        trf(
+            "警告：目标数据库「{database}」位于生产环境（连接「{connection}」）。此操作会立即影响生产数据，请确认后再继续。",
+            &[
+                ("database", database.to_string()),
+                ("connection", connection.name.clone()),
+            ],
+        )
+    })
+}
+
 #[derive(Debug, Clone, Deserialize)]
 struct Connection {
     id: String,
@@ -798,6 +872,95 @@ impl Connection {
             config["default_schema"] = json!(schema);
         }
         config
+    }
+
+    /// The connection as the typed core config, when the stored JSON is complete.
+    /// Helpers below delegate to `omdb_core::production_safety` so the desktop
+    /// and the shared core cannot disagree about what "production" means.
+    fn core_config(&self) -> Option<omdb_core::models::connection::ConnectionConfig> {
+        serde_json::from_value(self.full_config()).ok()
+    }
+
+    fn raw_production_flags(&self) -> (bool, Vec<String>) {
+        let is_production = self
+            .config
+            .get("is_production")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false);
+        let production_databases = self
+            .config
+            .get("production_databases")
+            .and_then(serde_json::Value::as_array)
+            .map(|values| {
+                values
+                    .iter()
+                    .filter_map(serde_json::Value::as_str)
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default();
+        (is_production, production_databases)
+    }
+
+    pub(crate) fn is_read_only(&self) -> bool {
+        self.config
+            .get("read_only")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false)
+    }
+
+    /// Whether the connection carries any production marker (connection-wide or
+    /// for selected databases).
+    pub(crate) fn has_production_protection(&self) -> bool {
+        let (is_production, production_databases) = self.raw_production_flags();
+        is_production || !production_databases.is_empty()
+    }
+
+    /// Canonical production check. Falls back to the raw flags only when the
+    /// typed config cannot be deserialized, matching the core's normalization
+    /// and its connection-wide semantics conservatively.
+    pub(crate) fn is_production_database(&self, database: &str) -> bool {
+        if let Some(config) = self.core_config() {
+            return omdb_core::production_safety::is_production_database(&config, database);
+        }
+        let (is_production, production_databases) = self.raw_production_flags();
+        production_database_matches(is_production, &production_databases, database)
+    }
+
+    /// Canonical check for a non-read SQL statement, including cross-database
+    /// references and conservative uncertainty.
+    pub(crate) fn targets_production_sql(&self, active_database: &str, sql: &str) -> bool {
+        if let Some(config) = self.core_config() {
+            return omdb_core::production_safety::targets_production_database(
+                &config,
+                active_database,
+                sql,
+            );
+        }
+        let (is_production, production_databases) = self.raw_production_flags();
+        if is_production {
+            return true;
+        }
+        if production_databases.is_empty() {
+            return false;
+        }
+        // The core cannot classify the target without a typed config, so an
+        // existing selected-database protection stays conservative.
+        true
+    }
+
+    /// Presentation-only scope for the sidebar `PROD` badge. Never affects
+    /// production safety enforcement.
+    pub(crate) fn production_badge_scope(&self) -> &'static str {
+        match self
+            .config
+            .get("production_badge_scope")
+            .and_then(serde_json::Value::as_str)
+        {
+            Some("connection") => "connection",
+            Some("table") => "table",
+            _ => "database",
+        }
     }
 
     fn color(&self) -> Option<&str> {
@@ -978,6 +1141,9 @@ impl Connection {
     }
 
     fn supports_inline_table_edit(&self) -> bool {
+        if self.is_read_only() {
+            return false;
+        }
         let spec = connection_type_for_config(&self.full_config());
         !self.uses_structured_table_data()
             && !matches!(
@@ -1222,8 +1388,10 @@ struct ColumnMeta {
     comment: String,
     #[serde(default, deserialize_with = "bool_or_default")]
     is_primary_key: bool,
-    #[serde(default, deserialize_with = "bool_or_default")]
-    is_nullable: bool,
+    /// `None` when the server did not report nullability (metadata unknown);
+    /// `Some(false)` is a known `NOT NULL` column.
+    #[serde(default)]
+    is_nullable: Option<bool>,
     #[serde(default)]
     column_default: Option<String>,
     #[serde(default)]
@@ -1403,12 +1571,100 @@ fn fetch_tables(connection_id: &str, database: &str, schema: &str) -> Result<Vec
         .unwrap_or_default())
 }
 
+/// The value of one database cell.
+///
+/// SQL `NULL` is an explicit variant instead of the three-character string
+/// `"NULL"`, so a real `NULL` stays distinct from literal text `"NULL"` and
+/// from the empty string `""` through parsing, rendering, editing, copying,
+/// SQL generation and export.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub(crate) enum CellValue {
+    Null,
+    Text(String),
+}
+
+impl Default for CellValue {
+    /// An unspecified cell is empty text, never SQL `NULL`.
+    fn default() -> Self {
+        Self::Text(String::new())
+    }
+}
+
+impl CellValue {
+    pub(crate) fn text(value: impl Into<String>) -> Self {
+        Self::Text(value.into())
+    }
+
+    pub(crate) fn is_null(&self) -> bool {
+        matches!(self, Self::Null)
+    }
+
+    pub(crate) fn as_text(&self) -> Option<&str> {
+        match self {
+            Self::Null => None,
+            Self::Text(text) => Some(text),
+        }
+    }
+
+    /// The stored text of this cell; `NULL` has no text and reads as empty.
+    pub(crate) fn text_or_empty(&self) -> &str {
+        self.as_text().unwrap_or_default()
+    }
+
+    /// Text prepared for display or clipboard copy. Only `Null` uses
+    /// `null_display_text`; literal text `"NULL"` and `""` stay exactly as
+    /// stored. An empty configured placeholder falls back to `"NULL"` so a
+    /// NULL cell never turns into a visually blank cell by accident.
+    pub(crate) fn display_text<'a>(&'a self, null_display_text: &'a str) -> &'a str {
+        match self {
+            Self::Null => {
+                if null_display_text.is_empty() {
+                    "NULL"
+                } else {
+                    null_display_text
+                }
+            }
+            Self::Text(text) => text.as_str(),
+        }
+    }
+
+    /// Parse a cell from a JSON result row. JSON `null` is SQL `NULL`; a JSON
+    /// string `"NULL"` stays literal text.
+    pub(crate) fn from_json(value: &serde_json::Value) -> Self {
+        match value {
+            serde_json::Value::Null => Self::Null,
+            serde_json::Value::String(text) => Self::Text(text.clone()),
+            other => Self::Text(other.to_string()),
+        }
+    }
+
+    /// JSON value for export: `Null` becomes JSON `null`, text stays a JSON
+    /// string even when it reads `"NULL"` or is empty.
+    pub(crate) fn to_json_value(&self) -> serde_json::Value {
+        match self {
+            Self::Null => serde_json::Value::Null,
+            Self::Text(text) => serde_json::Value::String(text.clone()),
+        }
+    }
+}
+
 struct TableData {
     columns: Vec<String>,
     column_types: Vec<String>,
-    rows: Vec<Vec<String>>,
+    rows: Vec<Vec<CellValue>>,
     has_more: bool,
     total_rows: Option<u64>,
+    /// Server-reported write count. `None` when the response omitted it; the
+    /// UI additionally hides `0` for DDL because no meaningful count exists.
+    /// `/api/query/execute` runs one statement with
+    /// `execute_sql_statement_with_options_typed`, so this is single-statement
+    /// metadata, never a fabricated multi-statement aggregate.
+    affected_rows: Option<u64>,
+    /// The result set was cut off by the server/result byte limit. Distinct
+    /// from `has_more`, which is table-browser pagination.
+    truncated: bool,
+    /// Server notices/warnings/PRINT messages emitted while executing.
+    messages: Vec<omdb_core::types::QueryMessage>,
 }
 
 const OBJECT_LIST_LIMIT: usize = 5000;
@@ -1421,10 +1677,9 @@ fn has_mysql_table_stats(db_type: &str) -> bool {
     )
 }
 
-fn object_cell(row: &[String], index: usize) -> String {
+fn object_cell(row: &[CellValue], index: usize) -> String {
     row.get(index)
-        .filter(|value| value.as_str() != "NULL")
-        .cloned()
+        .map(|value| value.text_or_empty().to_string())
         .unwrap_or_default()
 }
 
@@ -1537,11 +1792,105 @@ fn fetch_ddl(
 
 const DUMP_ROW_LIMIT: usize = 10_000;
 
-fn sql_string_literal(value: &str) -> String {
-    if value == "NULL" {
-        return "NULL".to_string();
+/// Raw JSON rows fetched for a SQL dump, before display formatting can lose
+/// the difference between SQL `NULL` and the literal string `"NULL"`.
+struct DumpRows {
+    columns: Vec<String>,
+    column_types: Vec<String>,
+    rows: Vec<Vec<serde_json::Value>>,
+    truncated: bool,
+}
+
+/// A finished dump plus the tables whose data hit [`DUMP_ROW_LIMIT`], so the
+/// caller can warn in the completion notice as well as in the file.
+struct DumpResult {
+    sql: String,
+    truncated_tables: Vec<String>,
+}
+
+fn parse_dump_rows_response(
+    value: &serde_json::Value,
+    limit: usize,
+) -> Result<DumpRows, String> {
+    if let Some(error) = value.get("error").and_then(|error| error.as_object()) {
+        let message = error
+            .get("detail")
+            .or_else(|| error.get("message"))
+            .and_then(|message| message.as_str())
+            .unwrap_or(tr("查询失败"));
+        return Err(message.to_string());
     }
-    format!("'{}'", value.replace('\'', "''"))
+    let columns = value
+        .get("columns")
+        .and_then(serde_json::Value::as_array)
+        .map(|columns| {
+            columns
+                .iter()
+                .filter_map(serde_json::Value::as_str)
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default();
+    let column_types = value
+        .get("column_types")
+        .and_then(serde_json::Value::as_array)
+        .map(|types| {
+            types
+                .iter()
+                .filter_map(serde_json::Value::as_str)
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default();
+    let mut rows: Vec<Vec<serde_json::Value>> = value
+        .get("rows")
+        .and_then(serde_json::Value::as_array)
+        .map(|rows| {
+            rows.iter()
+                .map(|row| {
+                    row.as_array()
+                        .map(|cells| cells.to_vec())
+                        .unwrap_or_default()
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let server_truncated = value
+        .get("truncated")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false);
+    let truncated = dialect_ops::dump_rows_truncated(rows.len(), limit, server_truncated);
+    rows.truncate(limit);
+    Ok(DumpRows {
+        columns,
+        column_types,
+        rows,
+        truncated,
+    })
+}
+
+/// Fetch `SELECT *` as raw JSON so `Value::Null` and `Value::String("NULL")`
+/// stay distinguishable when literals are rendered. Asking for `limit + 1`
+/// rows detects truncation without relying solely on the server flag.
+fn fetch_dump_rows(
+    connection: &Connection,
+    database: &str,
+    schema: &str,
+    table: &str,
+) -> Result<DumpRows, String> {
+    let query = format!(
+        "SELECT * FROM {}",
+        dialect_ops::qualify_table(&connection.db_type, schema, table)
+    );
+    let payload = json!({
+        "connectionId": connection.id,
+        "database": database,
+        "schema": schema,
+        "sql": query,
+        "maxRows": DUMP_ROW_LIMIT + 1,
+    });
+    let value = post_json(&format!("{API}/api/query/execute"), &payload)?;
+    parse_dump_rows_response(&value, DUMP_ROW_LIMIT)
 }
 
 /// Whole-database SQL dump used by the database context menu: table DDL, and
@@ -1551,45 +1900,49 @@ fn dump_database_sql(
     database: &str,
     schema: &str,
     with_data: bool,
-) -> Result<String, String> {
+) -> Result<DumpResult, String> {
     let tables = fetch_tables(&connection.id, database, schema)?;
     let mut sql = format!("-- omdb dump of {database}\n\n");
+    let mut truncated_tables = Vec::new();
     for table in &tables {
         let ddl = fetch_ddl(&connection.id, database, schema, table)?;
-        sql.push_str(&format!(
-            "DROP TABLE IF EXISTS {};\n",
-            connection.quote(table)
+        sql.push_str(&dialect_ops::dump_drop_table_sql(
+            &connection.db_type,
+            schema,
+            table,
         ));
         sql.push_str(ddl.trim().trim_end_matches(';'));
         sql.push_str(";\n\n");
         if !with_data {
             continue;
         }
-        let query = format!("SELECT * FROM {}", connection.quote(table));
-        let data = run_sql(connection, database, schema, &query, DUMP_ROW_LIMIT, None)?;
-        if data.rows.is_empty() {
-            continue;
-        }
-        let columns = data
-            .columns
-            .iter()
-            .map(|column| connection.quote(column))
-            .collect::<Vec<_>>()
-            .join(", ");
-        for row in &data.rows {
-            let values = row
-                .iter()
-                .map(|value| sql_string_literal(value))
-                .collect::<Vec<_>>()
-                .join(", ");
+        let data = fetch_dump_rows(connection, database, schema, table)?;
+        if data.truncated {
             sql.push_str(&format!(
-                "INSERT INTO {} ({columns}) VALUES ({values});\n",
-                connection.quote(table)
+                "-- WARNING: table {table} truncated at {} rows\n",
+                DUMP_ROW_LIMIT
             ));
+            truncated_tables.push(table.clone());
         }
-        sql.push('\n');
+        for row in &data.rows {
+            sql.push_str(&dialect_ops::dump_insert_sql(
+                &connection.db_type,
+                schema,
+                table,
+                &data.columns,
+                &data.column_types,
+                row,
+            ));
+            sql.push('\n');
+        }
+        if !data.rows.is_empty() {
+            sql.push('\n');
+        }
     }
-    Ok(sql)
+    Ok(DumpResult {
+        sql,
+        truncated_tables,
+    })
 }
 
 fn dump_table_sql(
@@ -1598,39 +1951,45 @@ fn dump_table_sql(
     schema: &str,
     table: &str,
     with_data: bool,
-) -> Result<String, String> {
+) -> Result<DumpResult, String> {
     let mut sql = format!("-- omdb dump of {database}.{table}\n\n");
     let ddl = fetch_ddl(&connection.id, database, schema, table)?;
-    sql.push_str(&format!(
-        "DROP TABLE IF EXISTS {};\n",
-        connection.quote(table)
+    sql.push_str(&dialect_ops::dump_drop_table_sql(
+        &connection.db_type,
+        schema,
+        table,
     ));
     sql.push_str(ddl.trim().trim_end_matches(';'));
     sql.push_str(";\n\n");
+    let mut truncated_tables = Vec::new();
     if with_data {
-        let query = format!("SELECT * FROM {}", connection.quote(table));
-        let data = run_sql(connection, database, schema, &query, DUMP_ROW_LIMIT, None)?;
+        let data = fetch_dump_rows(connection, database, schema, table)?;
+        if data.truncated {
+            sql.push_str(&format!(
+                "-- WARNING: table {table} truncated at {} rows\n",
+                DUMP_ROW_LIMIT
+            ));
+            truncated_tables.push(table.to_string());
+        }
+        for row in &data.rows {
+            sql.push_str(&dialect_ops::dump_insert_sql(
+                &connection.db_type,
+                schema,
+                table,
+                &data.columns,
+                &data.column_types,
+                row,
+            ));
+            sql.push('\n');
+        }
         if !data.rows.is_empty() {
-            let columns = data
-                .columns
-                .iter()
-                .map(|column| connection.quote(column))
-                .collect::<Vec<_>>()
-                .join(", ");
-            for row in &data.rows {
-                let values = row
-                    .iter()
-                    .map(|value| sql_string_literal(value))
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                sql.push_str(&format!(
-                    "INSERT INTO {} ({columns}) VALUES ({values});\n",
-                    connection.quote(table)
-                ));
-            }
+            sql.push('\n');
         }
     }
-    Ok(sql)
+    Ok(DumpResult {
+        sql,
+        truncated_tables,
+    })
 }
 
 fn fetch_rows(
@@ -1745,8 +2104,8 @@ fn total_pages_for_rows(total_rows: u64, page_size: usize) -> usize {
     usize::try_from(total_rows.div_ceil(page_size).max(1)).unwrap_or(usize::MAX)
 }
 
-fn parse_count_cell(raw: &str) -> Option<u64> {
-    let trimmed = raw.trim();
+fn parse_count_cell(raw: &CellValue) -> Option<u64> {
+    let trimmed = raw.as_text()?.trim();
     if trimmed.is_empty() {
         return None;
     }
@@ -1844,7 +2203,7 @@ fn fetch_table_total_rows(
     }
     data.rows[0]
         .first()
-        .and_then(|cell| parse_count_cell(cell))
+        .and_then(parse_count_cell)
         .ok_or_else(|| tr("无法获取表总行数").to_string())
 }
 
@@ -1893,6 +2252,7 @@ fn fetch_all_rows(
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum DangerousSqlKind {
     Drop,
+    AlterDrop,
     Truncate,
     DeleteWithoutWhere,
     UpdateWithoutWhere,
@@ -1902,6 +2262,7 @@ impl DangerousSqlKind {
     pub(crate) fn label(self) -> &'static str {
         match self {
             Self::Drop => tr("检测到 DROP 语句，可能永久删除对象或数据"),
+            Self::AlterDrop => tr("检测到 ALTER ... DROP 语句，可能删除列、索引或约束"),
             Self::Truncate => tr("检测到 TRUNCATE 语句，将清空整张表"),
             Self::DeleteWithoutWhere => tr("检测到无 WHERE 条件的 DELETE 语句，将删除全部行"),
             Self::UpdateWithoutWhere => tr("检测到无 WHERE 条件的 UPDATE 语句，将更新全部行"),
@@ -1909,7 +2270,9 @@ impl DangerousSqlKind {
     }
 }
 
-pub(crate) fn detect_dangerous_sql(sql: &str) -> Option<DangerousSqlKind> {
+/// Replace string literals and comments with spaces, keeping the statement
+/// structure intact for keyword inspection.
+fn sanitized_sql_text(sql: &str) -> String {
     let bytes = sql.as_bytes();
     let mut sanitized = String::with_capacity(sql.len());
     let mut i = 0usize;
@@ -1975,29 +2338,151 @@ pub(crate) fn detect_dangerous_sql(sql: &str) -> Option<DangerousSqlKind> {
             }
         }
     }
+    sanitized
+}
 
+/// Uppercase word tokens of a sanitized statement together with their
+/// parenthesis depth. Depth lets a CTE-prefixed mutation find its top-level
+/// verb without mistaking a column or CTE body for it.
+fn sql_word_tokens_with_depth(statement: &str) -> Vec<(String, usize)> {
+    let mut tokens = Vec::new();
+    let mut current = String::new();
+    let mut depth = 0usize;
+    for ch in statement.chars() {
+        if ch.is_ascii_alphanumeric() || ch == '_' {
+            current.push(ch.to_ascii_uppercase());
+        } else {
+            if !current.is_empty() {
+                tokens.push((std::mem::take(&mut current), depth));
+            }
+            match ch {
+                '(' => depth += 1,
+                ')' => depth = depth.saturating_sub(1),
+                _ => {}
+            }
+        }
+    }
+    if !current.is_empty() {
+        tokens.push((current, depth));
+    }
+    tokens
+}
+
+/// Keyword tokens outside string literals and comments, in order.
+pub(crate) fn sanitized_sql_word_tokens(sql: &str) -> Vec<String> {
+    sql_word_tokens_with_depth(&sanitized_sql_text(sql))
+        .into_iter()
+        .map(|(token, _)| token)
+        .collect()
+}
+
+pub(crate) fn detect_dangerous_sql(sql: &str) -> Option<DangerousSqlKind> {
+    let sanitized = sanitized_sql_text(sql);
     for statement in sanitized.split(';') {
-        let tokens: Vec<String> = statement
-            .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
-            .filter(|part| !part.is_empty())
-            .map(|part| part.to_ascii_uppercase())
-            .collect();
-        let Some(first) = tokens.first().map(String::as_str) else {
+        let tokens = sql_word_tokens_with_depth(statement);
+        let Some((first, _)) = tokens.first() else {
             continue;
         };
-        match first {
+        let has = |word: &str| tokens.iter().any(|(token, _)| token == word);
+        let top_level = |word: &str| {
+            tokens
+                .iter()
+                .any(|(token, depth)| *depth == 0 && token == word)
+        };
+        match first.as_str() {
             "DROP" => return Some(DangerousSqlKind::Drop),
             "TRUNCATE" => return Some(DangerousSqlKind::Truncate),
-            "DELETE" if !tokens.iter().any(|token| token == "WHERE") => {
-                return Some(DangerousSqlKind::DeleteWithoutWhere);
+            "ALTER" if has("DROP") => return Some(DangerousSqlKind::AlterDrop),
+            "DELETE" if !top_level("WHERE") => {
+                return Some(DangerousSqlKind::DeleteWithoutWhere)
             }
-            "UPDATE" if !tokens.iter().any(|token| token == "WHERE") => {
-                return Some(DangerousSqlKind::UpdateWithoutWhere);
+            "UPDATE" if !top_level("WHERE") => {
+                return Some(DangerousSqlKind::UpdateWithoutWhere)
+            }
+            "WITH" => {
+                let mutation = tokens
+                    .iter()
+                    .find(|(token, depth)| {
+                        *depth == 0
+                            && matches!(
+                                token.as_str(),
+                                "DELETE" | "UPDATE" | "INSERT" | "MERGE" | "SELECT"
+                            )
+                    })
+                    .map(|(token, _)| token.as_str());
+                match mutation {
+                    Some("DELETE") if !top_level("WHERE") => {
+                        return Some(DangerousSqlKind::DeleteWithoutWhere)
+                    }
+                    Some("UPDATE") if !top_level("WHERE") => {
+                        return Some(DangerousSqlKind::UpdateWithoutWhere)
+                    }
+                    _ => {}
+                }
             }
             _ => {}
         }
     }
     None
+}
+
+/// Whether a generated DDL plan contains destructive operations (any DROP or
+/// TRUNCATE keyword outside literals and comments).
+pub(crate) fn ddl_statements_destructive(statements: &[String]) -> bool {
+    statements.iter().any(|statement| {
+        sanitized_sql_word_tokens(statement)
+            .iter()
+            .any(|token| matches!(token.as_str(), "DROP" | "TRUNCATE"))
+    })
+}
+
+pub(crate) fn sql_proof_supported(db_type: omdb_core::models::connection::DatabaseType) -> bool {
+    use omdb_core::models::connection::DatabaseType;
+    matches!(
+        db_type,
+        DatabaseType::Mysql
+            | DatabaseType::Postgres
+            | DatabaseType::Gaussdb
+            | DatabaseType::OpenGauss
+            | DatabaseType::Kingbase
+            | DatabaseType::Oracle
+            | DatabaseType::OceanbaseOracle
+            | DatabaseType::Dameng
+    )
+}
+
+/// Conservative read-only classification used by the production confirmation:
+/// the shared AST classifier must say `ReadOnly`, and for dialects with a
+/// strict single-statement proof that proof must also pass. Anything else is
+/// unproven and therefore confirms on a production target.
+pub(crate) fn sql_is_proven_read_only(connection: &Connection, sql: &str) -> bool {
+    let Some(db_type) = connection.database_type() else {
+        return false;
+    };
+    let risk = omdb_core::sql_risk::classify_sql_risk_for_database(sql, db_type);
+    if !matches!(risk, Ok(omdb_core::sql_risk::SqlRisk::ReadOnly)) {
+        return false;
+    }
+    if !sql_proof_supported(db_type) {
+        return true;
+    }
+    matches!(
+        omdb_core::sql_risk::prove_read_only_for_database(sql, db_type),
+        omdb_core::sql_risk::ReadProof::ProvenReadOnly
+    )
+}
+
+/// Readable reason label for the confirmation dialog when a statement is
+/// dangerous, combining the local readable labels with the shared classifier.
+pub(crate) fn dangerous_sql_reason(connection: &Connection, sql: &str) -> Option<&'static str> {
+    if let Some(kind) = detect_dangerous_sql(sql) {
+        return Some(kind.label());
+    }
+    let Some(db_type) = connection.database_type() else {
+        return None;
+    };
+    omdb_core::sql_risk::is_dangerous_sql_for_database(sql, db_type)
+        .then(|| tr("检测到高风险 SQL 语句，可能修改或删除数据"))
 }
 
 fn explain_sql(connection: &Connection, sql: &str) -> String {
@@ -2034,6 +2519,230 @@ fn run_sql(
     parse_table_data_response(&value)
 }
 
+/// One statement result as returned by `/api/query/execute-multi`.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct ExecuteMultiStatement {
+    pub columns: Vec<String>,
+    pub column_types: Vec<String>,
+    pub rows: Vec<Vec<CellValue>>,
+    pub affected_rows: Option<u64>,
+    pub truncated: bool,
+    pub messages: Vec<omdb_core::types::QueryMessage>,
+    pub elapsed_ms: Option<u128>,
+    pub execution_error: bool,
+    pub error: Option<String>,
+    pub statement_index: Option<usize>,
+    /// Source SQL matched to `statement_index` after parsing.
+    pub sql: String,
+}
+
+/// What the background query worker produced: one result, or a batch result.
+enum QueryRunOutcome {
+    Single {
+        data: TableData,
+        schema_columns: Vec<ColumnMeta>,
+        edit_table: Option<String>,
+    },
+    Multi {
+        statements: Vec<ExecuteMultiStatement>,
+        schema_columns: Vec<ColumnMeta>,
+    },
+}
+
+/// Statement splitter for the connection's dialect, shared by routing and
+/// EXPLAIN's single-statement guard. Unknown engines fall back to the generic
+/// splitter.
+pub(crate) fn split_sql_statements_for_connection(
+    connection: &Connection,
+    sql: &str,
+) -> Vec<String> {
+    match connection.database_type() {
+        Some(db_type) => omdb_core::sql::split_sql_statements_for_database(sql, db_type),
+        None => omdb_core::sql::split_sql_statements(sql),
+    }
+}
+
+pub(crate) fn sql_statement_count(connection: &Connection, sql: &str) -> usize {
+    split_sql_statements_for_connection(connection, sql).len()
+}
+
+/// EXPLAIN only supports one statement at a time.
+pub(crate) fn explain_requires_single_statement(connection: &Connection, sql: &str) -> bool {
+    sql_statement_count(connection, sql) > 1
+}
+
+fn statement_error_detail(item: &serde_json::Value) -> Option<String> {
+    match item.get("error") {
+        Some(serde_json::Value::String(message)) if !message.trim().is_empty() => {
+            Some(message.clone())
+        }
+        Some(serde_json::Value::Object(error)) => error
+            .get("detail")
+            .or_else(|| error.get("message"))
+            .and_then(serde_json::Value::as_str)
+            .filter(|message| !message.trim().is_empty())
+            .map(str::to_string)
+            .or_else(|| {
+                error
+                    .get("messageKey")
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_string)
+            }),
+        _ => None,
+    }
+}
+
+fn parse_execute_multi_statement(item: &serde_json::Value) -> ExecuteMultiStatement {
+    let columns = item
+        .get("columns")
+        .and_then(|columns| columns.as_array())
+        .map(|columns| {
+            columns
+                .iter()
+                .filter_map(|name| name.as_str())
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default();
+    let column_types = item
+        .get("column_types")
+        .and_then(|types| types.as_array())
+        .map(|types| {
+            types
+                .iter()
+                .filter_map(|name| name.as_str())
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default();
+    let rows = item
+        .get("rows")
+        .and_then(|rows| rows.as_array())
+        .map(|rows| {
+            rows.iter()
+                .map(|row| {
+                    row.as_array()
+                        .map(|cells| cells.iter().map(CellValue::from_json).collect())
+                        .unwrap_or_default()
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let messages = item
+        .get("messages")
+        .and_then(|messages| messages.as_array())
+        .map(|messages| {
+            messages
+                .iter()
+                .filter_map(|message| {
+                    serde_json::from_value::<omdb_core::types::QueryMessage>(message.clone()).ok()
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let execution_error = item
+        .get("execution_error")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false);
+    let error = statement_error_detail(item).or_else(|| {
+        execution_error.then(|| tr("语句执行失败").to_string())
+    });
+    ExecuteMultiStatement {
+        columns,
+        column_types,
+        rows,
+        affected_rows: item.get("affected_rows").and_then(serde_json::Value::as_u64),
+        truncated: item
+            .get("truncated")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false),
+        messages,
+        elapsed_ms: item
+            .get("execution_time_ms")
+            .and_then(serde_json::Value::as_u64)
+            .map(u128::from),
+        execution_error,
+        error,
+        statement_index: item
+            .get("statement_index")
+            .and_then(serde_json::Value::as_u64)
+            .map(|index| index as usize),
+        sql: String::new(),
+    }
+}
+
+pub(crate) fn parse_execute_multi_response(
+    value: &serde_json::Value,
+) -> Result<Vec<ExecuteMultiStatement>, String> {
+    let Some(items) = value.as_array() else {
+        return Err(tr("多语句执行返回格式无效").to_string());
+    };
+    Ok(items.iter().map(parse_execute_multi_statement).collect())
+}
+
+fn run_sql_multi(
+    connection: &Connection,
+    database: &str,
+    schema: &str,
+    sql: &str,
+    max_rows: usize,
+    execution_id: Option<&str>,
+) -> Result<Vec<ExecuteMultiStatement>, String> {
+    let mut payload = json!({
+        "connectionId": connection.id,
+        "database": database,
+        "schema": schema,
+        "sql": sql,
+        "maxRows": max_rows,
+    });
+    if let Some(execution_id) = execution_id {
+        payload["executionId"] = json!(execution_id);
+    }
+    let value = post_json(&format!("{API}/api/query/execute-multi"), &payload)?;
+    let mut statements = parse_execute_multi_response(&value)?;
+    let sql_statements = split_sql_statements_for_connection(connection, sql);
+    for (position, statement) in statements.iter_mut().enumerate() {
+        let index = statement.statement_index.unwrap_or(position);
+        statement.sql = sql_statements.get(index).cloned().unwrap_or_default();
+    }
+    Ok(statements)
+}
+
+/// History fields aggregated for one submitted multi-statement batch.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct BatchHistorySummary {
+    pub success: bool,
+    pub error: Option<String>,
+    pub affected_rows: Option<i64>,
+}
+
+pub(crate) fn summarize_batch_history(
+    statements: &[ExecuteMultiStatement],
+) -> BatchHistorySummary {
+    let mut first_error: Option<String> = None;
+    let mut total_affected: u64 = 0;
+    let mut any_affected = false;
+    for statement in statements {
+        let error = statement
+            .error
+            .clone()
+            .or_else(|| statement.execution_error.then(|| tr("语句执行失败").to_string()));
+        if first_error.is_none() {
+            first_error = error;
+        }
+        if let Some(affected) = statement.affected_rows {
+            total_affected = total_affected.saturating_add(affected);
+            any_affected = true;
+        }
+    }
+    BatchHistorySummary {
+        success: first_error.is_none(),
+        error: first_error,
+        affected_rows: any_affected
+            .then(|| i64::try_from(total_affected).unwrap_or(i64::MAX)),
+    }
+}
+
 fn parse_table_data_response(value: &serde_json::Value) -> Result<TableData, String> {
     let columns = value
         .get("columns")
@@ -2064,7 +2773,7 @@ fn parse_table_data_response(value: &serde_json::Value) -> Result<TableData, Str
             rows.iter()
                 .map(|row| {
                     row.as_array()
-                        .map(|cells| cells.iter().map(cell_text).collect())
+                        .map(|cells| cells.iter().map(CellValue::from_json).collect())
                         .unwrap_or_default()
                 })
                 .collect()
@@ -2075,6 +2784,25 @@ fn parse_table_data_response(value: &serde_json::Value) -> Result<TableData, Str
         .and_then(|flag| flag.as_bool())
         .unwrap_or(false);
     let total_rows = value.get("total_count").and_then(|count| count.as_u64());
+    let affected_rows = value.get("affected_rows").and_then(|rows| rows.as_u64());
+    // `truncated` is the server's result-set cut-off flag. Pagination's
+    // `has_more` is a separate concept and must never stand in for it.
+    let truncated = value
+        .get("truncated")
+        .and_then(|flag| flag.as_bool())
+        .unwrap_or(false);
+    let messages = value
+        .get("messages")
+        .and_then(|messages| messages.as_array())
+        .map(|messages| {
+            messages
+                .iter()
+                .filter_map(|message| {
+                    serde_json::from_value::<omdb_core::types::QueryMessage>(message.clone()).ok()
+                })
+                .collect()
+        })
+        .unwrap_or_default();
     if let Some(error) = value.get("error").and_then(|error| error.as_object()) {
         let message = error
             .get("detail")
@@ -2089,7 +2817,40 @@ fn parse_table_data_response(value: &serde_json::Value) -> Result<TableData, Str
         rows,
         has_more,
         total_rows,
+        affected_rows,
+        truncated,
+        messages,
     })
+}
+
+/// First SQL keyword of the buffer, ignoring comments and string literals.
+fn first_sql_keyword(sql: &str) -> String {
+    sanitized_sql_word_tokens(sql)
+        .into_iter()
+        .next()
+        .unwrap_or_default()
+}
+
+/// Whether the leading statement is DML whose `affected_rows` count is
+/// meaningful even when it is zero (a `DELETE` that matched nothing reported
+/// `0`, which must not read as "not reported").
+pub(crate) fn sql_is_dml_statement(sql: &str) -> bool {
+    matches!(
+        first_sql_keyword(sql).as_str(),
+        "INSERT" | "UPDATE" | "DELETE" | "MERGE" | "REPLACE" | "UPSERT" | "COPY" | "LOAD"
+    )
+}
+
+/// The `affected_rows` value worth showing for a statement. DDL (where the
+/// server reports 0 because no row count exists) returns `None`, rendered as
+/// `未报告` instead of a misleading `0`.
+pub(crate) fn reportable_affected_rows(sql: &str, affected_rows: Option<u64>) -> Option<u64> {
+    let rows = affected_rows?;
+    if rows > 0 || sql_is_dml_statement(sql) {
+        Some(rows)
+    } else {
+        None
+    }
 }
 
 fn sql_tables(sql: &str) -> Vec<String> {
@@ -2317,38 +3078,31 @@ pub(crate) fn sql_spans_lex(value: &str, lex: &mut SqlLex) -> Vec<gpui_kit::AnyE
         .collect()
 }
 
-fn cell_text(value: &serde_json::Value) -> String {
-    match value {
-        serde_json::Value::Null => "NULL".to_string(),
-        serde_json::Value::String(text) => text.clone(),
-        other => other.to_string(),
-    }
-}
-
 /// Format a single database cell as a JSON value for the cell context menu.
-fn json_cell_text(value: &str, data_type: &str) -> String {
-    if value == "NULL" {
-        return "null".to_string();
-    }
+fn json_cell_text(value: &CellValue, data_type: &str) -> String {
+    let text = match value {
+        CellValue::Null => return "null".to_string(),
+        CellValue::Text(text) => text.as_str(),
+    };
     let ty = data_type.to_ascii_lowercase();
     if ty.contains("json") {
-        if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(value) {
-            return serde_json::to_string(&parsed).unwrap_or_else(|_| value.to_string());
+        if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(text) {
+            return serde_json::to_string(&parsed).unwrap_or_else(|_| text.to_string());
         }
     }
     if is_numeric_type(data_type) {
-        if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(value) {
+        if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(text) {
             if parsed.is_number() {
                 return parsed.to_string();
             }
         }
     }
     if matches!(ty.as_str(), "boolean" | "bool")
-        && matches!(value.to_ascii_lowercase().as_str(), "true" | "false")
+        && matches!(text.to_ascii_lowercase().as_str(), "true" | "false")
     {
-        return value.to_ascii_lowercase();
+        return text.to_ascii_lowercase();
     }
-    serde_json::to_string(value).unwrap_or_default()
+    serde_json::to_string(text).unwrap_or_default()
 }
 
 struct CsvExportOptions<'a> {
@@ -2391,10 +3145,14 @@ fn export_csv_with_options(data: &TableData, options: &CsvExportOptions<'_>) -> 
         out.push_str(
             &row.iter()
                 .map(|value| {
-                    let text = if value == "NULL" {
-                        options.null_text
-                    } else {
-                        value.as_str()
+                    let text = match value {
+                        // Only a real SQL NULL uses the configured marker;
+                        // literal "NULL" and "" stay exactly as stored. With
+                        // the default empty `csv_null_text`, CSV cannot tell
+                        // SQL NULL from "" apart — set a non-empty marker to
+                        // keep them distinct.
+                        CellValue::Null => options.null_text,
+                        CellValue::Text(text) => text.as_str(),
                     };
                     csv_field_with_delimiter(text, options.delimiter)
                 })
@@ -2406,6 +3164,7 @@ fn export_csv_with_options(data: &TableData, options: &CsvExportOptions<'_>) -> 
     out
 }
 
+#[cfg(test)]
 fn export_csv(data: &TableData) -> String {
     export_csv_with_options(
         data,
@@ -2427,7 +3186,9 @@ fn export_json(data: &TableData) -> Result<String, String> {
             for (index, column) in data.columns.iter().enumerate() {
                 object.insert(
                     column.clone(),
-                    json!(row.get(index).cloned().unwrap_or_default()),
+                    row.get(index)
+                        .map(CellValue::to_json_value)
+                        .unwrap_or(serde_json::Value::Null),
                 );
             }
             serde_json::Value::Object(object)
@@ -2455,7 +3216,7 @@ fn export_markdown(data: &TableData) -> String {
         out.push('|');
         for value in row {
             out.push(' ');
-            out.push_str(&escape(value));
+            out.push_str(&escape(value.display_text("NULL")));
             out.push_str(" |");
         }
         out.push('\n');
@@ -2485,7 +3246,7 @@ fn export_html(data: &TableData) -> String {
         out.push_str("<tr>");
         for value in row {
             out.push_str("<td>");
-            out.push_str(&html_escape(value));
+            out.push_str(&html_escape(value.display_text("NULL")));
             out.push_str("</td>");
         }
         out.push_str("</tr>\n");
@@ -2494,41 +3255,64 @@ fn export_html(data: &TableData) -> String {
     out
 }
 
-fn sql_literal(value: &str, data_type: &str) -> String {
-    if value == "NULL" {
-        return "NULL".to_string();
-    }
-    if is_numeric_type(data_type) && value.parse::<f64>().is_ok() {
-        value.to_string()
-    } else {
-        format!("'{}'", value.replace('\'', "''"))
+fn sql_literal(value: &CellValue, data_type: &str) -> String {
+    match value {
+        CellValue::Null => "NULL".to_string(),
+        CellValue::Text(text) => {
+            if is_numeric_type(data_type) && text.parse::<f64>().is_ok() {
+                text.clone()
+            } else {
+                format!("'{}'", text.replace('\'', "''"))
+            }
+        }
     }
 }
 
-fn edit_sql_literal(value: &str, data_type: &str, db_type: &str) -> String {
-    if value == "NULL" {
-        return "NULL".to_string();
-    }
-    if is_numeric_type(data_type) && value.parse::<f64>().is_ok() {
-        return value.to_string();
+fn edit_sql_literal(value: &CellValue, data_type: &str, db_type: &str) -> String {
+    let text = match value {
+        CellValue::Null => return "NULL".to_string(),
+        CellValue::Text(text) => text,
+    };
+    if is_numeric_type(data_type) && text.parse::<f64>().is_ok() {
+        return text.clone();
     }
     let mysql = matches!(
         db_type,
         "mysql" | "mariadb" | "tidb" | "oceanbase" | "goldendb" | "databend"
     );
     let escaped = if mysql {
-        value.replace('\\', "\\\\").replace('\'', "''")
+        text.replace('\\', "\\\\").replace('\'', "''")
     } else {
-        value.replace('\'', "''")
+        text.replace('\'', "''")
     };
     format!("'{escaped}'")
+}
+
+/// WHERE predicate for "filter by cell": real SQL NULL matches with
+/// `IS NULL`, while literal text `"NULL"` and the empty string compare as
+/// quoted literals.
+fn filter_by_cell_clause(
+    connection: &Connection,
+    column: &str,
+    column_type: &str,
+    value: &CellValue,
+) -> String {
+    if value.is_null() {
+        format!("{} IS NULL", connection.quote(column))
+    } else {
+        format!(
+            "{} = {}",
+            connection.quote(column),
+            edit_sql_literal(value, column_type, &connection.db_type)
+        )
+    }
 }
 
 fn update_row_sql(
     connection: &Connection,
     table: &str,
-    assignments: &[(String, String, String)],
-    keys: &[(String, String, String)],
+    assignments: &[(String, String, CellValue)],
+    keys: &[(String, String, CellValue)],
 ) -> Result<String, String> {
     if assignments.is_empty() {
         return Err(tr("没有需要保存的修改").to_string());
@@ -2550,7 +3334,7 @@ fn update_row_sql(
     let predicates = keys
         .iter()
         .map(|(name, data_type, original)| {
-            if original == "NULL" {
+            if original.is_null() {
                 format!("{} IS NULL", connection.quote(name))
             } else {
                 format!(
@@ -2571,7 +3355,7 @@ fn update_row_sql(
 fn delete_row_sql(
     connection: &Connection,
     table: &str,
-    keys: &[(String, String, String)],
+    keys: &[(String, String, CellValue)],
 ) -> Result<String, String> {
     if keys.is_empty() {
         return Err(tr("这张表没有主键，无法删除").to_string());
@@ -2579,7 +3363,7 @@ fn delete_row_sql(
     let predicates = keys
         .iter()
         .map(|(name, data_type, original)| {
-            if original == "NULL" {
+            if original.is_null() {
                 format!("{} IS NULL", connection.quote(name))
             } else {
                 format!(
@@ -2597,19 +3381,37 @@ fn delete_row_sql(
     ))
 }
 
+/// INSERT for a row whose values are all supplied (for example copying an
+/// existing grid row): SQL NULL, literal `"NULL"`, and `""` are written as
+/// `NULL`, `'NULL'`, and `''` respectively.
 fn insert_row_sql(
     connection: &Connection,
     table: &str,
     columns: &[String],
     meta: &[ColumnMeta],
-    values: &[String],
+    values: &[CellValue],
+) -> Result<String, String> {
+    let supplied: Vec<Option<CellValue>> = values.iter().cloned().map(Some).collect();
+    insert_row_sql_from_columns(connection, table, columns, meta, &supplied)
+}
+
+/// INSERT where `None` means the cell was never supplied (a new row's
+/// untouched cell), so the column is omitted and the database default
+/// applies. `Some(CellValue::Text(""))` is an explicit empty string and is
+/// written as `''`.
+fn insert_row_sql_from_columns(
+    connection: &Connection,
+    table: &str,
+    columns: &[String],
+    meta: &[ColumnMeta],
+    values: &[Option<CellValue>],
 ) -> Result<String, String> {
     let mut names = Vec::new();
     let mut literals = Vec::new();
     for (index, value) in values.iter().enumerate() {
-        if value.is_empty() {
+        let Some(value) = value else {
             continue;
-        }
+        };
         let Some(column) = columns.get(index) else {
             continue;
         };
@@ -2691,7 +3493,7 @@ fn export_txt(data: &TableData) -> String {
     for row in &data.rows {
         out.push_str(
             &row.iter()
-                .map(|value| clean(value))
+                .map(|value| clean(value.display_text("NULL")))
                 .collect::<Vec<_>>()
                 .join("\t"),
         );
@@ -2724,7 +3526,11 @@ fn write_xlsx(path: &Path, data: &TableData, table: &str) -> Result<(), String> 
     for (row_index, row) in data.rows.iter().enumerate() {
         for (column_index, value) in row.iter().enumerate() {
             sheet
-                .write_string((row_index + 1) as u32, column_index as u16, value)
+                .write_string(
+                    (row_index + 1) as u32,
+                    column_index as u16,
+                    value.display_text("NULL"),
+                )
                 .map_err(|error| error.to_string())?;
         }
     }
@@ -2832,10 +3638,10 @@ struct PendingEdit {
     page: usize,
     column: String,
     column_type: String,
-    original: String,
-    value: String,
+    original: CellValue,
+    value: CellValue,
     /// Primary-key columns and the values that identify this row.
-    keys: Vec<(String, String, String)>,
+    keys: Vec<(String, String, CellValue)>,
 }
 
 
@@ -2860,9 +3666,9 @@ fn temporal_kind(data_type: &str) -> TemporalKind {
     }
 }
 
-fn parse_datetime(value: &str) -> Option<NaiveDateTime> {
-    let value = value.trim();
-    if value.is_empty() || value == "NULL" {
+fn parse_datetime(value: &CellValue) -> Option<NaiveDateTime> {
+    let value = value.as_text()?.trim();
+    if value.is_empty() {
         return None;
     }
     for format in [
@@ -2885,9 +3691,9 @@ fn parse_datetime(value: &str) -> Option<NaiveDateTime> {
     None
 }
 
-fn parse_time(value: &str) -> Option<NaiveTime> {
-    let value = value.trim();
-    if value.is_empty() || value == "NULL" {
+fn parse_time(value: &CellValue) -> Option<NaiveTime> {
+    let value = value.as_text()?.trim();
+    if value.is_empty() {
         return None;
     }
     for format in ["%H:%M:%S%.f", "%H:%M:%S", "%H:%M"] {
@@ -2920,10 +3726,33 @@ struct QueryTab {
     database: String,
     schema: String,
     table: String,
+    /// The SQL file this tab was opened from / saved to, if any.
+    file_path: Option<PathBuf>,
+    /// The last SQL known to be on disk (or the initial untouched template for
+    /// scratch tabs). `current_sql != saved_sql` marks the tab dirty.
+    saved_sql: String,
     /// The result this tab last showed. The shared grid/columns/rows fields are
     /// a single surface that every tab borrows while active, so switching away
     /// saves the snapshot here and switching back restores it.
     result: Option<QueryResultState>,
+}
+
+/// One statement's result inside a multi-statement query run.
+#[derive(Clone)]
+pub(crate) struct StatementResult {
+    pub(crate) grid: Option<Entity<TableState<GridDelegate>>>,
+    pub(crate) columns: Vec<String>,
+    pub(crate) column_meta: Vec<ColumnMeta>,
+    pub(crate) rows: Vec<Vec<CellValue>>,
+    pub(crate) affected_rows: Option<u64>,
+    pub(crate) truncated: bool,
+    pub(crate) messages: Vec<omdb_core::types::QueryMessage>,
+    pub(crate) error: Option<String>,
+    pub(crate) elapsed_ms: Option<u128>,
+    pub(crate) statement_index: usize,
+    /// Source SQL of this statement, used for DML detection and the info panel.
+    pub(crate) statement_sql: String,
+    pub(crate) status: QueryStatus,
 }
 
 #[derive(Clone)]
@@ -2931,12 +3760,18 @@ struct QueryResultState {
     grid: Option<Entity<TableState<GridDelegate>>>,
     columns: Vec<String>,
     column_meta: Vec<ColumnMeta>,
-    rows: Vec<Vec<String>>,
+    rows: Vec<Vec<CellValue>>,
     error: Option<String>,
     query_ms: Option<u128>,
     query_info: Option<QueryInfo>,
     query_edit: Option<QueryEditTarget>,
     result_tab: ResultTab,
+    affected_rows: Option<u64>,
+    truncated: bool,
+    messages: Vec<omdb_core::types::QueryMessage>,
+    /// Per-statement results for a multi-statement run (empty for single).
+    results: Vec<StatementResult>,
+    selected_result: usize,
 }
 
 /// One table tab's loaded surface. Keeping the grid entity preserves rows,
@@ -2947,7 +3782,7 @@ struct TableResultState {
     grid: Option<Entity<TableState<GridDelegate>>>,
     columns: Vec<String>,
     column_meta: Vec<ColumnMeta>,
-    rows: Vec<Vec<String>>,
+    rows: Vec<Vec<CellValue>>,
     table_has_more: bool,
     table_page: usize,
     table_total_rows: Option<u64>,
@@ -2959,7 +3794,32 @@ struct TableResultState {
     query_ms: Option<u128>,
     pending_edits: HashMap<(usize, usize), PendingEdit>,
     new_rows: HashSet<usize>,
-    pending_deletes: HashMap<usize, Vec<(String, String, String)>>,
+    /// Cells of pending new rows that were explicitly staged, so an untouched
+    /// cell (`None`, column omitted) stays distinct from explicit `""`.
+    new_row_staged: HashSet<(usize, usize)>,
+    pending_deletes: HashMap<usize, Vec<(String, String, CellValue)>>,
+}
+
+/// Whether a saved background table result carries uncommitted changes.
+pub(crate) fn table_result_state_dirty(state: &TableResultState) -> bool {
+    !state.pending_edits.is_empty()
+        || !state.new_rows.is_empty()
+        || !state.pending_deletes.is_empty()
+}
+
+/// Dirty resolution shared by the tab dot and close prompts: the active table
+/// surface owns the shared pending-edit fields, while a background table tab's
+/// dirty state comes from its saved `TableResultState`.
+pub(crate) fn table_tab_dirty_from_flags(
+    active_table_surface: bool,
+    active_has_pending_changes: bool,
+    background_state_dirty: bool,
+) -> bool {
+    if active_table_surface {
+        active_has_pending_changes
+    } else {
+        background_state_dirty
+    }
 }
 
 #[derive(Clone)]
@@ -3007,12 +3867,232 @@ struct QueryInfo {
     columns: usize,
     status: QueryStatus,
     error: Option<String>,
+    affected_rows: Option<u64>,
+    truncated: bool,
+    messages: Vec<omdb_core::types::QueryMessage>,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum CloseTarget {
     Table(usize),
     Query(usize),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum BulkCloseAction {
+    Others(CloseTarget),
+    Right(CloseTarget),
+    All,
+}
+
+/// Unified SQL-tab dirty rule: pending grid edits OR editor text diverging
+/// from the last saved/initial SQL (both file-backed and scratch tabs).
+pub(crate) fn query_tab_dirty_flags(
+    has_pending_edits: bool,
+    current_sql: &str,
+    saved_sql: &str,
+) -> bool {
+    has_pending_edits || current_sql != saved_sql
+}
+
+/// What context-aware Save (Cmd+S) should do for the active surface.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SaveDispatch {
+    SaveQueryFile,
+    SaveQueryFileAs,
+    SaveTableEdits,
+    NoticeNoPendingEdits,
+    SaveTableDesigner,
+    NoticeNothingToSave,
+}
+
+pub(crate) fn save_dispatch_plan(
+    is_query_tab: bool,
+    query_file_backed: bool,
+    active_tab_kind: Option<TabKind>,
+    has_pending_edits: bool,
+) -> SaveDispatch {
+    if is_query_tab {
+        return if query_file_backed {
+            SaveDispatch::SaveQueryFile
+        } else {
+            SaveDispatch::SaveQueryFileAs
+        };
+    }
+    match active_tab_kind {
+        Some(TabKind::Table) => {
+            if has_pending_edits {
+                SaveDispatch::SaveTableEdits
+            } else {
+                SaveDispatch::NoticeNoPendingEdits
+            }
+        }
+        Some(TabKind::TableDesigner) => SaveDispatch::SaveTableDesigner,
+        _ => SaveDispatch::NoticeNothingToSave,
+    }
+}
+
+/// One entry in the unified tab order `[table tabs..., query tabs...]`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum UnifiedTab {
+    Table(usize),
+    Query(usize),
+}
+
+/// Cycles across the unified `[tabs..., queries...]` order with wrap-around.
+/// `None` means there are no tabs to cycle through.
+pub(crate) fn cycle_unified_tab(
+    tab_count: usize,
+    query_count: usize,
+    current: Option<UnifiedTab>,
+    forward: bool,
+) -> Option<UnifiedTab> {
+    let total = tab_count + query_count;
+    if total == 0 {
+        return None;
+    }
+    let current_index = match current {
+        Some(UnifiedTab::Table(index)) if index < tab_count => Some(index),
+        Some(UnifiedTab::Query(index)) if index < query_count => Some(tab_count + index),
+        _ => None,
+    };
+    let next_index = match current_index {
+        Some(index) if forward => (index + 1) % total,
+        Some(index) => (index + total - 1) % total,
+        None if forward => 0,
+        None => total - 1,
+    };
+    if next_index < tab_count {
+        Some(UnifiedTab::Table(next_index))
+    } else {
+        Some(UnifiedTab::Query(next_index - tab_count))
+    }
+}
+
+/// Locate a tab or query by its stable key instead of a captured numeric
+/// index, so an asynchronous confirmation dialog cannot close a different tab
+/// after the strip reordered.
+pub(crate) fn find_index_by_key<'a, I>(keys: I, key: &str) -> Option<usize>
+where
+    I: IntoIterator<Item = &'a str>,
+{
+    keys.into_iter().position(|candidate| candidate == key)
+}
+
+/// What a bulk close asked for, stored by stable key across confirmation.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum BulkCloseAnchor {
+    All,
+    OthersTable(String),
+    OthersQuery(String),
+    RightTable(String),
+    RightQuery(String),
+}
+
+/// Resolve a [`BulkCloseAnchor`] against the current tab/query key order.
+pub(crate) fn bulk_close_anchor_target(
+    anchor: &BulkCloseAnchor,
+    tab_keys: &[String],
+    query_keys: &[String],
+) -> Option<BulkCloseAction> {
+    match anchor {
+        BulkCloseAnchor::All => Some(BulkCloseAction::All),
+        BulkCloseAnchor::OthersTable(key) => {
+            let index = find_index_by_key(tab_keys.iter().map(String::as_str), key)?;
+            Some(BulkCloseAction::Others(CloseTarget::Table(index)))
+        }
+        BulkCloseAnchor::OthersQuery(key) => {
+            let index = find_index_by_key(query_keys.iter().map(String::as_str), key)?;
+            Some(BulkCloseAction::Others(CloseTarget::Query(index)))
+        }
+        BulkCloseAnchor::RightTable(key) => {
+            let index = find_index_by_key(tab_keys.iter().map(String::as_str), key)?;
+            Some(BulkCloseAction::Right(CloseTarget::Table(index)))
+        }
+        BulkCloseAnchor::RightQuery(key) => {
+            let index = find_index_by_key(query_keys.iter().map(String::as_str), key)?;
+            Some(BulkCloseAction::Right(CloseTarget::Query(index)))
+        }
+    }
+}
+
+/// Exact table-tab and query-tab indices removed by a bulk close action. A
+/// single source of truth keeps the dirty prompt and the performed close in
+/// agreement.
+pub(crate) fn bulk_close_targets(
+    action: BulkCloseAction,
+    tab_count: usize,
+    query_count: usize,
+) -> (Vec<usize>, Vec<usize>) {
+    let mut tabs = Vec::new();
+    let mut queries = Vec::new();
+    match action {
+        BulkCloseAction::Others(CloseTarget::Table(index)) => {
+            for i in 0..tab_count {
+                if i != index {
+                    tabs.push(i);
+                }
+            }
+            for i in 0..query_count {
+                queries.push(i);
+            }
+        }
+        BulkCloseAction::Others(CloseTarget::Query(index)) => {
+            for i in 0..tab_count {
+                tabs.push(i);
+            }
+            for i in 0..query_count {
+                if i != index {
+                    queries.push(i);
+                }
+            }
+        }
+        BulkCloseAction::Right(CloseTarget::Table(index)) => {
+            for i in (index + 1)..tab_count {
+                tabs.push(i);
+            }
+            for i in 0..query_count {
+                queries.push(i);
+            }
+        }
+        BulkCloseAction::Right(CloseTarget::Query(index)) => {
+            for i in (index + 1)..query_count {
+                queries.push(i);
+            }
+        }
+        BulkCloseAction::All => {
+            for i in 0..tab_count {
+                tabs.push(i);
+            }
+            for i in 0..query_count {
+                queries.push(i);
+            }
+        }
+    }
+    (tabs, queries)
+}
+
+/// Dirty titles among the exact target set of a bulk close.
+pub(crate) fn dirty_titles_for_bulk_close(
+    action: BulkCloseAction,
+    tab_titles: &[String],
+    query_titles: &[String],
+    is_table_dirty: impl Fn(usize) -> bool,
+    is_query_dirty: impl Fn(usize) -> bool,
+) -> Vec<String> {
+    let (tabs, queries) = bulk_close_targets(action, tab_titles.len(), query_titles.len());
+    let mut titles = Vec::new();
+    for index in tabs {
+        if is_table_dirty(index) {
+            titles.push(tab_titles[index].clone());
+        }
+    }
+    for index in queries {
+        if is_query_dirty(index) {
+            titles.push(query_titles[index].clone());
+        }
+    }
+    titles
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
@@ -3099,12 +4179,17 @@ enum ConfirmAction {
     DeleteFolder(String),
     DeleteDatabase(String, String),
     DeleteTable(String, String, String),
+    ClearTable(String, String, String),
+    TruncateTable(String, String, String),
     FlushRedisDb(String, u32),
 }
 
 struct ConfirmDialog {
     title: String,
     message: String,
+    /// Heightened warning shown in the danger tone above the message when the
+    /// target is a production database.
+    warning: Option<String>,
     confirm_label: String,
     action: ConfirmAction,
 }
@@ -3116,6 +4201,7 @@ enum TabKind {
     UserAdmin,
     Keymap,
     McpHistory,
+    QueryHistory,
     SchemaSync,
     DataSync,
     ErDiagram,
@@ -3167,6 +4253,41 @@ struct Tab {
     database: String,
     schema: String,
     table: String,
+}
+
+/// Which table tabs must refresh after CLEAR/TRUNCATE:
+/// - the active table tab on screen (when a table is in front), to be reloaded;
+/// - every other matching table tab's saved result key, to be invalidated so
+///   switching to it fetches fresh rows.
+///
+/// Matching uses the stable tab identity fields rather than list position, so
+/// duplicate/profile tabs for the same table are all handled and an unrelated
+/// active tab is never touched.
+pub(crate) fn table_tab_refresh_targets(
+    tabs: &[Tab],
+    connection_id: &str,
+    database: &str,
+    table: &str,
+    active: Option<usize>,
+    show_query: bool,
+) -> (Option<usize>, Vec<String>) {
+    let mut active_reload = None;
+    let mut invalidate = Vec::new();
+    for (index, tab) in tabs.iter().enumerate() {
+        if tab.kind != TabKind::Table
+            || tab.connection_id != connection_id
+            || tab.database != database
+            || tab.table != table
+        {
+            continue;
+        }
+        if !show_query && active == Some(index) {
+            active_reload = Some(index);
+        } else {
+            invalidate.push(tab.key.clone());
+        }
+    }
+    (active_reload, invalidate)
 }
 
 /// One row of a database's object list (the tab opened by double-clicking a
@@ -3451,7 +4572,7 @@ enum SuggestField {
     Order,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ExportFormat {
     Csv,
     Xlsx,
@@ -3495,6 +4616,43 @@ impl ExportFormat {
             ExportFormat::SqlInsert => "sql",
             ExportFormat::Txt => "txt",
         }
+    }
+}
+
+/// Explicit parameters for a sidebar-initiated table export. It never reads
+/// the active tab's columns, filter or order state.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct TableExportRequest {
+    pub connection_id: String,
+    pub database: String,
+    pub schema: String,
+    pub table: String,
+    pub format: ExportFormat,
+}
+
+impl TableExportRequest {
+    pub(crate) fn new(
+        connection_id: &str,
+        database: &str,
+        schema: &str,
+        table: &str,
+        format: ExportFormat,
+    ) -> Self {
+        Self {
+            connection_id: connection_id.to_string(),
+            database: database.to_string(),
+            schema: schema.to_string(),
+            table: table.to_string(),
+            format,
+        }
+    }
+
+    pub(crate) fn file_name(&self) -> String {
+        format!(
+            "{}.{}",
+            safe_export_stem(&self.table),
+            self.format.extension()
+        )
     }
 }
 
@@ -3863,6 +5021,7 @@ struct Omdb {
     /// Sizes returned by omdb-core, keyed as `connection|database|table`.
     table_sizes: HashMap<String, String>,
     error: Option<String>,
+    quick_palette: Option<crate::views::quick_palette::QuickPaletteState>,
     open_connections: HashSet<String>,
     databases: HashMap<String, Vec<String>>,
     open_databases: HashSet<String>,
@@ -3872,7 +5031,7 @@ struct Omdb {
     tabs: Vec<Tab>,
     active: Option<usize>,
     columns: Vec<String>,
-    rows: Vec<Vec<String>>,
+    rows: Vec<Vec<CellValue>>,
     loading: bool,
     /// Bumped whenever a new tree snapshot is requested; late responses from
     /// an older request are dropped instead of overwriting fresh state.
@@ -3928,6 +5087,12 @@ struct Omdb {
     notice_id: u64,
     tools_open: bool,
     query_ms: Option<u128>,
+    query_affected_rows: Option<u64>,
+    query_truncated: bool,
+    query_messages: Vec<omdb_core::types::QueryMessage>,
+    /// Multi-statement run results, shared across tabs via `QueryResultState`.
+    query_results: Vec<StatementResult>,
+    query_selected_result: usize,
     column_meta: Vec<ColumnMeta>,
     show_comments: bool,
     grid_show_types: bool,
@@ -3979,6 +5144,7 @@ struct Omdb {
     user_admin_tabs: HashMap<String, Entity<crate::views::user_admin::UserAdminView>>,
     keymap_tabs: HashMap<String, Entity<crate::views::keymap::KeymapView>>,
     mcp_history_tabs: HashMap<String, Entity<crate::views::mcp_history::McpHistoryView>>,
+    query_history_tabs: HashMap<String, Entity<crate::views::query_history::QueryHistoryView>>,
     schema_sync_tabs: HashMap<String, Entity<crate::views::schema_sync::SchemaSyncView>>,
     data_sync_tabs: HashMap<String, Entity<crate::views::data_sync::DataSyncView>>,
     er_diagram_tabs: HashMap<String, Entity<crate::views::er_diagram::ErDiagramView>>,
@@ -3991,7 +5157,9 @@ struct Omdb {
     confirm_dialog: Option<ConfirmDialog>,
     pending_edits: HashMap<(usize, usize), PendingEdit>,
     new_rows: HashSet<usize>,
-    pending_deletes: HashMap<usize, Vec<(String, String, String)>>,
+    /// Cells of pending new rows that were explicitly staged.
+    new_row_staged: HashSet<(usize, usize)>,
+    pending_deletes: HashMap<usize, Vec<(String, String, CellValue)>>,
     saving: bool,
     update: Option<UpdateInfo>,
     latest_update: Option<omdb_core::update::UpdateInfo>,
@@ -4276,6 +5444,13 @@ impl Omdb {
                     this.run_query(window, cx);
                 }
             }))
+            .on_action(cx.listener(|this, _: &Save, window, cx| {
+                this.save_active_context(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &SaveSqlFileAs, _, cx| {
+                this.save_sql_file_as(cx);
+            }))
+            .on_action(cx.listener(|this, _: &StopQuery, _, cx| this.stop_query(cx)))
             .on_action(
                 cx.listener(|this, _: &CloseTab, window, cx| {
                     this.close_active_tab(window, cx);
@@ -4559,6 +5734,21 @@ impl Render for Omdb {
                 }
             }))
             .on_action(cx.listener(|this, _: &StopQuery, _, cx| this.stop_query(cx)))
+            .on_action(cx.listener(|this, _: &NextTab, window, cx| {
+                this.cycle_tab(true, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &PrevTab, window, cx| {
+                this.cycle_tab(false, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &FocusSidebarSearch, window, cx| {
+                this.focus_sidebar_search(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &Save, window, cx| {
+                this.save_active_context(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &SaveSqlFileAs, _, cx| {
+                this.save_sql_file_as(cx);
+            }))
             .on_action(cx.listener(|this, _: &FormatSql, window, cx| {
                 this.format_query_sql(window, cx);
             }))
@@ -4590,6 +5780,12 @@ impl Render for Omdb {
             }))
             .on_action(cx.listener(|this, _: &OpenMcpHistory, window, cx| {
                 this.open_mcp_history_tab(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &OpenQueryHistory, window, cx| {
+                this.open_query_history_tab(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &OpenQuickPalette, window, cx| {
+                this.open_quick_palette(window, cx);
             }))
             .on_action(cx.listener(|this, _: &CheckForUpdates, window, cx| {
                 this.check_for_updates_interactive(window, cx);
@@ -5123,11 +6319,22 @@ mod export_tests {
             columns: vec!["id".into(), "name".into(), "note".into()],
             column_types: vec!["int".into(), "varchar".into(), "text".into()],
             rows: vec![
-                vec!["1".into(), "Ann, \"A\"".into(), "NULL".into()],
-                vec!["2".into(), "Bob".into(), "line\nnext".into()],
+                vec![
+                    CellValue::text("1"),
+                    CellValue::text("Ann, \"A\""),
+                    CellValue::Null,
+                ],
+                vec![
+                    CellValue::text("2"),
+                    CellValue::text("Bob"),
+                    CellValue::text("line\nnext"),
+                ],
             ],
             has_more: false,
             total_rows: None,
+            affected_rows: None,
+            truncated: false,
+            messages: Vec::new(),
         }
     }
 
@@ -5322,8 +6529,16 @@ mod export_tests {
 
     #[test]
     fn update_uses_primary_keys_and_escapes_strings() {
-        let keys = vec![("id".to_string(), "int".to_string(), "1".to_string())];
-        let assignments = vec![("name".to_string(), "varchar".to_string(), "O'Brien".to_string())];
+        let keys = vec![(
+            "id".to_string(),
+            "int".to_string(),
+            CellValue::text("1"),
+        )];
+        let assignments = vec![(
+            "name".to_string(),
+            "varchar".to_string(),
+            CellValue::text("O'Brien"),
+        )];
         let sql = update_row_sql(&connection(), "people", &assignments, &keys).unwrap();
         assert_eq!(
             sql,
@@ -5339,7 +6554,7 @@ mod export_tests {
                 data_type: "int".to_string(),
                 comment: String::new(),
                 is_primary_key: true,
-                is_nullable: false,
+                is_nullable: Some(false),
                 column_default: None,
                 extra: None,
             },
@@ -5348,7 +6563,7 @@ mod export_tests {
                 data_type: "varchar".to_string(),
                 comment: String::new(),
                 is_primary_key: false,
-                is_nullable: true,
+                is_nullable: Some(true),
                 column_default: None,
                 extra: None,
             },
@@ -5357,22 +6572,71 @@ mod export_tests {
                 data_type: "varchar".to_string(),
                 comment: String::new(),
                 is_primary_key: false,
-                is_nullable: true,
+                is_nullable: Some(true),
                 column_default: None,
                 extra: None,
             },
         ];
         let columns = vec!["id".to_string(), "name".to_string(), "note".to_string()];
-        let values = vec![String::new(), "A".to_string(), "NULL".to_string()];
-        let sql = insert_row_sql(&connection(), "people", &columns, &meta, &values).unwrap();
+        // Untouched new-row cells are omitted so column defaults apply.
+        let supplied = vec![
+            None,
+            Some(CellValue::text("A")),
+            Some(CellValue::Null),
+        ];
+        let sql =
+            insert_row_sql_from_columns(&connection(), "people", &columns, &meta, &supplied)
+                .unwrap();
         assert_eq!(
             sql,
             "INSERT INTO `people` (`name`, `note`) VALUES ('A', NULL)"
         );
-        let values = vec![String::new(), String::new(), String::new()];
-        let sql = insert_row_sql(&connection(), "people", &columns, &meta, &values).unwrap();
+        let supplied = vec![None, None, None];
+        let sql =
+            insert_row_sql_from_columns(&connection(), "people", &columns, &meta, &supplied)
+                .unwrap();
         assert_eq!(sql, "INSERT INTO `people` () VALUES ()");
-        let keys = vec![("id".to_string(), "int".to_string(), "1".to_string())];
+        // Staging an empty string on a new row is supplied text, distinct
+        // from an untouched (omitted) cell and from SQL NULL.
+        let supplied = vec![
+            Some(CellValue::text("1")),
+            Some(CellValue::text("")),
+            Some(CellValue::Null),
+        ];
+        let sql =
+            insert_row_sql_from_columns(&connection(), "people", &columns, &meta, &supplied)
+                .unwrap();
+        assert_eq!(
+            sql,
+            "INSERT INTO `people` (`id`, `name`, `note`) VALUES (1, '', NULL)"
+        );
+
+        // Supplied values keep SQL NULL, literal "NULL", and "" distinct.
+        let values = vec![
+            CellValue::text("1"),
+            CellValue::text("NULL"),
+            CellValue::text(""),
+        ];
+        let sql = insert_row_sql(&connection(), "people", &columns, &meta, &values).unwrap();
+        assert_eq!(
+            sql,
+            "INSERT INTO `people` (`id`, `name`, `note`) VALUES (1, 'NULL', '')"
+        );
+        let values = vec![
+            CellValue::text("1"),
+            CellValue::Null,
+            CellValue::Null,
+        ];
+        let sql = insert_row_sql(&connection(), "people", &columns, &meta, &values).unwrap();
+        assert_eq!(
+            sql,
+            "INSERT INTO `people` (`id`, `name`, `note`) VALUES (1, NULL, NULL)"
+        );
+        let keys = vec![(
+            "id".to_string(),
+            "int".to_string(),
+            CellValue::text("1"),
+        )];
         assert_eq!(
             delete_row_sql(&connection(), "people", &keys).unwrap(),
             "DELETE FROM `people` WHERE `id` = 1"
@@ -5381,13 +6645,29 @@ mod export_tests {
 
     #[test]
     fn cell_copy_formats_respect_null_and_json_types() {
-        assert_eq!(json_cell_text("NULL", "varchar"), "null");
-        assert_eq!(json_cell_text("42", "int"), "42");
-        assert_eq!(json_cell_text("{\"a\":1}", "json"), "{\"a\":1}");
-        assert_eq!(json_cell_text("hello", "varchar"), "\"hello\"");
-        assert_eq!(sql_literal("NULL", "int"), "NULL");
-        assert_eq!(sql_literal("42", "int"), "42");
-        assert_eq!(sql_literal("O'Reilly", "varchar"), "'O''Reilly'");
+        assert_eq!(json_cell_text(&CellValue::Null, "varchar"), "null");
+        assert_eq!(
+            json_cell_text(&CellValue::text("NULL"), "varchar"),
+            "\"NULL\""
+        );
+        assert_eq!(json_cell_text(&CellValue::text(""), "varchar"), "\"\"");
+        assert_eq!(json_cell_text(&CellValue::text("42"), "int"), "42");
+        assert_eq!(
+            json_cell_text(&CellValue::text("{\"a\":1}"), "json"),
+            "{\"a\":1}"
+        );
+        assert_eq!(
+            json_cell_text(&CellValue::text("hello"), "varchar"),
+            "\"hello\""
+        );
+        assert_eq!(sql_literal(&CellValue::Null, "int"), "NULL");
+        assert_eq!(sql_literal(&CellValue::text("NULL"), "int"), "'NULL'");
+        assert_eq!(sql_literal(&CellValue::text(""), "varchar"), "''");
+        assert_eq!(sql_literal(&CellValue::text("42"), "int"), "42");
+        assert_eq!(
+            sql_literal(&CellValue::text("O'Reilly"), "varchar"),
+            "'O''Reilly'"
+        );
     }
 
     #[test]
@@ -5409,19 +6689,39 @@ mod export_tests {
         );
         assert_eq!(temporal_kind("time"), TemporalKind::Time);
         assert_eq!(temporal_kind("varchar(20)"), TemporalKind::Text);
-        let value = parse_datetime("2025-11-05 22:38:02").unwrap();
+        let stamp = CellValue::text("2025-11-05 22:38:02");
+        let value = parse_datetime(&stamp).unwrap();
         assert_eq!(value.to_string(), "2025-11-05 22:38:02");
-        assert_eq!(parse_datetime("2025-11-05").unwrap().to_string(), "2025-11-05 00:00:00");
-        assert_eq!(parse_time("09:30:15").unwrap().to_string(), "09:30:15");
-        assert!(parse_time("NULL").is_none());
+        assert_eq!(
+            parse_datetime(&CellValue::text("2025-11-05"))
+                .unwrap()
+                .to_string(),
+            "2025-11-05 00:00:00"
+        );
+        assert_eq!(
+            parse_time(&CellValue::text("09:30:15")).unwrap().to_string(),
+            "09:30:15"
+        );
+        assert!(parse_time(&CellValue::Null).is_none());
+        // Literal text "NULL" is not a SQL NULL, but it is still not a time.
+        assert!(parse_time(&CellValue::text("NULL")).is_none());
+        assert!(parse_datetime(&CellValue::Null).is_none());
     }
 
     #[test]
     fn update_row_groups_columns_into_one_statement() {
-        let keys = vec![("id".to_string(), "int".to_string(), "3".to_string())];
+        let keys = vec![(
+            "id".to_string(),
+            "int".to_string(),
+            CellValue::text("3"),
+        )];
         let assignments = vec![
-            ("name".to_string(), "varchar".to_string(), "A".to_string()),
-            ("note".to_string(), "varchar".to_string(), "NULL".to_string()),
+            (
+                "name".to_string(),
+                "varchar".to_string(),
+                CellValue::text("A"),
+            ),
+            ("note".to_string(), "varchar".to_string(), CellValue::Null),
         ];
         let sql = update_row_sql(&connection(), "people", &assignments, &keys).unwrap();
         assert_eq!(
@@ -5432,8 +6732,12 @@ mod export_tests {
 
     #[test]
     fn update_matches_a_null_key_and_rejects_keyless_tables() {
-        let keys = vec![("id".to_string(), "int".to_string(), "NULL".to_string())];
-        let assignments = vec![("name".to_string(), "varchar".to_string(), "x".to_string())];
+        let keys = vec![("id".to_string(), "int".to_string(), CellValue::Null)];
+        let assignments = vec![(
+            "name".to_string(),
+            "varchar".to_string(),
+            CellValue::text("x"),
+        )];
         let sql = update_row_sql(&connection(), "people", &assignments, &keys).unwrap();
         assert!(sql.ends_with("WHERE `id` IS NULL"));
         assert!(update_row_sql(&connection(), "people", &assignments, &[]).is_err());
@@ -5940,13 +7244,14 @@ mod export_tests {
 
     #[test]
     fn parse_count_cell_parses_integers_and_zero_decimals() {
-        assert_eq!(parse_count_cell("0"), Some(0));
-        assert_eq!(parse_count_cell(" 42 "), Some(42));
-        assert_eq!(parse_count_cell("42.0"), Some(42));
-        assert_eq!(parse_count_cell("100.00"), Some(100));
-        assert_eq!(parse_count_cell("NULL"), None);
-        assert_eq!(parse_count_cell("42.5"), None);
-        assert_eq!(parse_count_cell(""), None);
+        assert_eq!(parse_count_cell(&CellValue::text("0")), Some(0));
+        assert_eq!(parse_count_cell(&CellValue::text(" 42 ")), Some(42));
+        assert_eq!(parse_count_cell(&CellValue::text("42.0")), Some(42));
+        assert_eq!(parse_count_cell(&CellValue::text("100.00")), Some(100));
+        assert_eq!(parse_count_cell(&CellValue::Null), None);
+        assert_eq!(parse_count_cell(&CellValue::text("NULL")), None);
+        assert_eq!(parse_count_cell(&CellValue::text("42.5")), None);
+        assert_eq!(parse_count_cell(&CellValue::text("")), None);
     }
 
     #[test]
@@ -6062,6 +7367,138 @@ mod export_tests {
         assert!(!without_total.has_more);
     }
 
+    #[test]
+    fn parse_table_data_response_reads_affected_rows_truncated_and_messages() {
+        let parsed = parse_table_data_response(&json!({
+            "columns": ["id"],
+            "column_types": ["INT"],
+            "rows": [["1"]],
+            "has_more": true,
+            "affected_rows": 7,
+            "truncated": true,
+            "messages": [
+                { "severity": "Warning", "message": "value clipped", "code": "01000", "detail": "column", "hint": "widen" },
+                { "severity": "NOTICE", "message": "ok" }
+            ]
+        }))
+        .expect("table data with metadata");
+        assert_eq!(parsed.affected_rows, Some(7));
+        assert!(parsed.truncated);
+        assert!(parsed.has_more, "pagination flag stays independent of truncated");
+        assert_eq!(parsed.messages.len(), 2);
+        assert_eq!(
+            parsed.messages[0].format_line(),
+            "WARNING: value clipped (code: 01000, detail: column, hint: widen)"
+        );
+        assert_eq!(parsed.messages[1].format_line(), "NOTICE: ok");
+
+        // has_more alone must never be read as truncated, and truncated alone
+        // never as pagination.
+        let paginated_only = parse_table_data_response(&json!({
+            "columns": ["id"],
+            "rows": [["1"]],
+            "has_more": true
+        }))
+        .expect("paginated data");
+        assert!(paginated_only.has_more);
+        assert!(!paginated_only.truncated);
+        assert_eq!(paginated_only.affected_rows, None);
+        assert!(paginated_only.messages.is_empty());
+
+        let truncated_only = parse_table_data_response(&json!({
+            "columns": [],
+            "rows": [],
+            "has_more": false,
+            "affected_rows": 0,
+            "truncated": true
+        }))
+        .expect("truncated data");
+        assert!(truncated_only.truncated);
+        assert!(!truncated_only.has_more);
+    }
+
+    #[test]
+    fn affected_rows_dddl_vs_dml_distinction() {
+        assert_eq!(
+            reportable_affected_rows("INSERT INTO t VALUES (1)", Some(1)),
+            Some(1)
+        );
+        assert_eq!(
+            reportable_affected_rows("UPDATE t SET x = 1 WHERE id = 2", Some(0)),
+            Some(0),
+            "DML zero is a real count"
+        );
+        assert_eq!(
+            reportable_affected_rows("DELETE FROM t WHERE id = 2", Some(0)),
+            Some(0)
+        );
+        assert_eq!(
+            reportable_affected_rows("CREATE TABLE t (id INT)", Some(0)),
+            None,
+            "DDL zero is not reported as a misleading count"
+        );
+        assert_eq!(
+            reportable_affected_rows("ALTER TABLE t ADD COLUMN x INT", Some(0)),
+            None
+        );
+        assert_eq!(
+            reportable_affected_rows("CREATE TABLE t (id INT)", Some(4)),
+            Some(4),
+            "a positive server count is always shown"
+        );
+        assert_eq!(reportable_affected_rows("UPDATE t SET x = 1", None), None);
+        assert!(sql_is_dml_statement("  -- note\n update t set x = 1"));
+        assert!(!sql_is_dml_statement("CREATE INDEX i ON t (x)"));
+    }
+
+    #[test]
+    fn parse_dump_rows_response_keeps_raw_values_and_truncates_at_limit() {
+        let parsed = parse_dump_rows_response(
+            &json!({
+                "columns": ["id", "note"],
+                "column_types": ["int", "varchar"],
+                "rows": [
+                    [1, null],
+                    [2, "NULL"],
+                    [3, "keep"]
+                ],
+                "truncated": false
+            }),
+            2,
+        )
+        .expect("dump rows");
+        assert!(parsed.truncated, "limit + 1 rows means truncated");
+        assert_eq!(parsed.rows.len(), 2);
+        assert_eq!(parsed.rows[0][1], json!(null));
+        assert_eq!(parsed.rows[1][1], json!("NULL"));
+        let insert = dialect_ops::dump_insert_sql(
+            "mysql",
+            "shop",
+            "t",
+            &parsed.columns,
+            &parsed.column_types,
+            &parsed.rows[0],
+        );
+        assert_eq!(insert, "INSERT INTO `shop`.`t` (`id`, `note`) VALUES (1, NULL);");
+        let insert_literal_null = dialect_ops::dump_insert_sql(
+            "mysql",
+            "shop",
+            "t",
+            &parsed.columns,
+            &parsed.column_types,
+            &parsed.rows[1],
+        );
+        assert_eq!(insert_literal_null, "INSERT INTO `shop`.`t` (`id`, `note`) VALUES (2, 'NULL');");
+
+        let server_flag = parse_dump_rows_response(
+            &json!({ "columns": ["id"], "rows": [[1]], "truncated": true }),
+            100,
+        )
+        .expect("server-truncated dump rows");
+        assert!(server_flag.truncated);
+        assert_eq!(server_flag.rows.len(), 1);
+    }
+
     #[gpui::test]
     fn table_pager_preserves_total_rows_across_tabs_and_resets_on_filter_clear(
         cx: &mut gpui::TestAppContext,
@@ -6122,11 +7559,11 @@ mod export_tests {
         let make_delegate = |conn: Connection, table_name: &str, app_weak: gpui_kit::WeakEntity<Omdb>| {
             GridDelegate {
                 columns: vec!["id".into()],
-                rows: vec![vec!["1".into()]],
+                rows: vec![vec![CellValue::text("1")]],
                 meta: vec![ColumnMeta {
                     name: "id".into(),
                     data_type: "int".into(),
-                    is_nullable: false,
+                    is_nullable: Some(false),
                     is_primary_key: true,
                     comment: String::new(),
                     column_default: None,
@@ -6183,7 +7620,11 @@ mod export_tests {
                 ];
                 this.active = Some(0);
                 this.columns = vec!["id".into()];
-                this.rows = vec![vec!["1".into()]];
+                this.rows = vec![
+                    vec![CellValue::Null],
+                    vec![CellValue::text("NULL")],
+                    vec![CellValue::text("")],
+                ];
                 this.table_page = 2;
                 this.table_has_more = true;
                 this.table_total_rows = None;
@@ -6224,6 +7665,15 @@ mod export_tests {
                 assert_eq!(this.table_page, 2);
                 assert_eq!(this.table_total_rows, Some(250));
                 assert!(this.active_table_supports_last_page());
+                // Cache restore keeps SQL NULL, literal "NULL", and "" apart.
+                assert_eq!(
+                    this.rows,
+                    vec![
+                        vec![CellValue::Null],
+                        vec![CellValue::text("NULL")],
+                        vec![CellValue::text("")],
+                    ]
+                );
 
                 this.clear_table_filters(window, cx);
                 assert_eq!(this.table_page, 1);
@@ -6311,11 +7761,11 @@ mod export_tests {
             |conn: Connection, table_name: &str, app_weak: gpui_kit::WeakEntity<Omdb>| {
                 GridDelegate {
                     columns: vec!["id".into()],
-                    rows: vec![vec!["1".into()]],
+                    rows: vec![vec![CellValue::text("1")]],
                     meta: vec![ColumnMeta {
                         name: "id".into(),
                         data_type: "int".into(),
-                        is_nullable: false,
+                        is_nullable: Some(false),
                         is_primary_key: true,
                         comment: String::new(),
                         column_default: None,
@@ -6363,7 +7813,7 @@ mod export_tests {
                 grid: Some(grid),
                 columns: vec!["id".into()],
                 column_meta: Vec::new(),
-                rows: vec![vec!["1".into()]],
+                rows: vec![vec![CellValue::text("1")]],
                 table_has_more: false,
                 table_page: 1,
                 table_total_rows: Some(1),
@@ -6375,6 +7825,7 @@ mod export_tests {
                 query_ms: None,
                 pending_edits: HashMap::new(),
                 new_rows: HashSet::new(),
+                new_row_staged: HashSet::new(),
                 pending_deletes: HashMap::new(),
             }
         };
@@ -6429,7 +7880,7 @@ mod export_tests {
                 this.show_query = false;
                 this.active = Some(0);
                 this.columns = vec!["id".into()];
-                this.rows = vec![vec!["1".into()]];
+                this.rows = vec![vec![CellValue::text("1")]];
                 this.grid = users_state.grid.clone();
                 users_grid = users_state.grid.clone();
                 this.table_page = 1;
@@ -6539,5 +7990,1034 @@ mod export_tests {
         );
 
         std::fs::remove_dir_all(&dir).ok();
+    }
+}
+
+#[cfg(test)]
+mod safety_tests {
+    use super::*;
+
+    fn mysql_config(extra: serde_json::Value) -> serde_json::Value {
+        let mut base = json!({
+            "host": "localhost",
+            "port": 3306,
+            "username": "root",
+            "password": "",
+            "database": "app",
+        });
+        if let (Some(base), Some(extra)) = (base.as_object_mut(), extra.as_object()) {
+            for (key, value) in extra {
+                base.insert(key.clone(), value.clone());
+            }
+        }
+        base
+    }
+
+    fn connection_with(config: serde_json::Value) -> Connection {
+        Connection {
+            id: "test".into(),
+            name: "test".into(),
+            db_type: "mysql".into(),
+            driver_profile: None,
+            default_schema: None,
+            config,
+        }
+    }
+
+    fn tab(kind: TabKind, key: &str, database: &str, table: &str) -> Tab {
+        Tab {
+            kind,
+            key: key.to_string(),
+            title: key.to_string(),
+            connection_id: "c".into(),
+            database: database.to_string(),
+            schema: "s".into(),
+            table: table.to_string(),
+        }
+    }
+
+    #[test]
+    fn connection_production_semantics_follow_core_contract() {
+        let core_wide = connection_with(mysql_config(json!({"is_production": true})));
+        assert!(core_wide.core_config().is_some(), "test config must use the core path");
+        assert!(core_wide.has_production_protection());
+        assert!(core_wide.is_production_database("anything"));
+        assert!(core_wide.is_production_database(""));
+        assert_eq!(core_wide.production_badge_scope(), "database");
+
+        let selected = connection_with(mysql_config(json!({
+            "is_production": false,
+            "production_databases": ["Prod_App", "`billing`"],
+            "production_badge_scope": "connection",
+        })));
+        assert!(selected.core_config().is_some(), "test config must use the core path");
+        assert!(selected.has_production_protection());
+        assert!(selected.is_production_database("prod_app"));
+        assert!(selected.is_production_database("BILLING"));
+        assert!(selected.is_production_database("`Prod_App`"));
+        assert!(!selected.is_production_database("staging"));
+        assert!(!selected.is_production_database(""));
+        assert_eq!(selected.production_badge_scope(), "connection");
+
+        let legacy = connection_with(mysql_config(json!({
+            "is_production": true,
+            "production_databases": ["app"],
+        })));
+        assert!(legacy.is_production_database("other_db"));
+        assert_eq!(legacy.production_badge_scope(), "database");
+
+        let none = connection_with(mysql_config(json!({})));
+        assert!(!none.has_production_protection());
+        assert!(!none.is_production_database("app"));
+
+        assert!(production_database_matches(
+            false,
+            &["Prod_App".to_string()],
+            "`prod_app`"
+        ));
+        assert!(!production_database_matches(
+            false,
+            &[],
+            "prod_app"
+        ));
+    }
+
+    #[test]
+    fn production_form_load_recognizes_canonical_selected_and_legacy_configs() {
+        let canonical_all = mysql_config(json!({"is_production": true}));
+        assert!(crate::connection_form::production_toggle_value(Some(&canonical_all)));
+        assert_eq!(
+            crate::connection_form::production_scope_value(Some(&canonical_all)),
+            "all"
+        );
+
+        let canonical_selected = mysql_config(json!({
+            "is_production": false,
+            "production_databases": ["app"],
+        }));
+        assert!(crate::connection_form::production_toggle_value(Some(&canonical_selected)));
+        assert_eq!(
+            crate::connection_form::production_scope_value(Some(&canonical_selected)),
+            "selected"
+        );
+
+        // Legacy desktop configs stored both flags; the toggle must still load
+        // as enabled and the scope as selected.
+        let legacy = mysql_config(json!({
+            "is_production": true,
+            "production_databases": ["app"],
+        }));
+        assert!(crate::connection_form::production_toggle_value(Some(&legacy)));
+        assert_eq!(
+            crate::connection_form::production_scope_value(Some(&legacy)),
+            "selected"
+        );
+
+        let off = mysql_config(json!({"is_production": false}));
+        assert!(!crate::connection_form::production_toggle_value(Some(&off)));
+        assert_eq!(
+            crate::connection_form::production_scope_value(Some(&off)),
+            "all"
+        );
+    }
+
+    #[test]
+    fn production_save_settings_validate_selected_scope_and_order() {
+        assert_eq!(
+            resolve_production_settings(false, "selected", "app"),
+            Ok((false, Vec::new()))
+        );
+        assert_eq!(
+            resolve_production_settings(true, "all", "app"),
+            Ok((true, Vec::new()))
+        );
+        assert_eq!(
+            resolve_production_settings(true, "selected", " app, billing \n"),
+            Ok((false, vec!["app".to_string(), "billing".to_string()]))
+        );
+        assert!(resolve_production_settings(true, "selected", " , \n ").is_err());
+        assert!(resolve_production_settings(true, "selected", "").is_err());
+    }
+
+    #[test]
+    fn production_sql_target_detection_handles_cross_database_and_normalization() {
+        let selected = connection_with(mysql_config(json!({
+            "is_production": false,
+            "production_databases": ["Prod_App"],
+        })));
+        assert!(selected.core_config().is_some());
+        assert!(!selected.targets_production_sql("staging", "SELECT * FROM staging.users"));
+        assert!(selected
+            .targets_production_sql("staging", "DELETE FROM prod_app.users WHERE id = 1"));
+        assert!(selected
+            .targets_production_sql("staging", "UPDATE `PROD_APP`.`users` SET x = 1"));
+        assert!(selected.targets_production_sql("prod_app", "SELECT 1"));
+
+        let core_wide = connection_with(mysql_config(json!({"is_production": true})));
+        assert!(core_wide.targets_production_sql("anything", "DELETE FROM t"));
+    }
+
+    #[test]
+    fn read_only_connections_block_inline_editing() {
+        let editable = connection_with(mysql_config(json!({"read_only": false})));
+        assert!(!editable.is_read_only());
+        assert!(editable.supports_inline_table_edit());
+
+        let read_only = connection_with(mysql_config(json!({"read_only": true})));
+        assert!(read_only.is_read_only());
+        assert!(!read_only.supports_inline_table_edit());
+    }
+
+    #[test]
+    fn sql_danger_classification_covers_cte_alter_and_multi_statement() {
+        assert_eq!(detect_dangerous_sql("DELETE FROM orders WHERE id = 1"), None);
+        assert_eq!(
+            detect_dangerous_sql("DELETE FROM orders"),
+            Some(DangerousSqlKind::DeleteWithoutWhere)
+        );
+        assert_eq!(
+            detect_dangerous_sql(
+                "WITH ids AS (SELECT id FROM orders WHERE id = 1) DELETE FROM orders"
+            ),
+            Some(DangerousSqlKind::DeleteWithoutWhere)
+        );
+        assert_eq!(
+            detect_dangerous_sql(
+                "WITH ids AS (SELECT id FROM orders) UPDATE orders SET status = 'x'"
+            ),
+            Some(DangerousSqlKind::UpdateWithoutWhere)
+        );
+        assert_eq!(
+            detect_dangerous_sql(
+                "WITH ids AS (SELECT id FROM orders) UPDATE orders SET status = 'x' WHERE id = 1"
+            ),
+            None
+        );
+        assert_eq!(
+            detect_dangerous_sql("ALTER TABLE users DROP COLUMN email"),
+            Some(DangerousSqlKind::AlterDrop)
+        );
+        assert_eq!(
+            detect_dangerous_sql("SELECT 1; DROP TABLE users"),
+            Some(DangerousSqlKind::Drop)
+        );
+        assert_eq!(
+            detect_dangerous_sql("ALTER TABLE users COMMENT 'DROP COLUMN'"),
+            None
+        );
+    }
+
+    #[test]
+    fn sql_read_only_proof_and_reason_are_conservative() {
+        let mysql = connection_with(mysql_config(json!({"is_production": true})));
+        assert!(sql_is_proven_read_only(
+            &mysql,
+            "SELECT * FROM users WHERE id = 1"
+        ));
+        assert!(!sql_is_proven_read_only(
+            &mysql,
+            "DELETE FROM users WHERE id = 1"
+        ));
+        assert!(!sql_is_proven_read_only(&mysql, "SELECT 1; SELECT 2"));
+        assert!(!sql_is_proven_read_only(
+            &mysql,
+            "WITH x AS (SELECT 1) DELETE FROM users"
+        ));
+        assert!(!sql_is_proven_read_only(
+            &mysql,
+            "ALTER TABLE users DROP COLUMN email"
+        ));
+        assert!(dangerous_sql_reason(&mysql, "WITH x AS (SELECT 1) DELETE FROM users").is_some());
+        assert!(dangerous_sql_reason(&mysql, "SELECT 1; DROP TABLE users").is_some());
+        assert!(dangerous_sql_reason(&mysql, "UPDATE users SET a = 1 WHERE id = 3").is_none());
+    }
+
+    #[test]
+    fn destructive_ddl_detection_covers_drops_and_ignores_literals() {
+        assert!(!ddl_statements_destructive(&[
+            "ALTER TABLE `u` ADD COLUMN `n` INT".to_string()
+        ]));
+        assert!(ddl_statements_destructive(&[
+            "ALTER TABLE `u` DROP COLUMN `n`".to_string()
+        ]));
+        assert!(ddl_statements_destructive(&[
+            "ALTER TABLE `u` DROP FOREIGN KEY `fk`".to_string()
+        ]));
+        assert!(!ddl_statements_destructive(&[
+            "CREATE INDEX `i` ON `u` (`a`)".to_string()
+        ]));
+        assert!(ddl_statements_destructive(&["DROP TABLE `u`".to_string()]));
+        assert!(ddl_statements_destructive(&[
+            "TRUNCATE TABLE `u`".to_string()
+        ]));
+        assert!(!ddl_statements_destructive(&[
+            "ALTER TABLE `u` COMMENT 'DROP COLUMN'".to_string()
+        ]));
+        assert!(ddl_statements_destructive(&[
+            "ALTER TABLE `u` ADD COLUMN `n` INT".to_string(),
+            "ALTER TABLE `u` DROP COLUMN `m`".to_string(),
+        ]));
+    }
+
+    #[test]
+    fn dirty_tab_detection_separates_active_and_background_state() {
+        let clean = TableResultState {
+            grid: None,
+            columns: vec![],
+            column_meta: vec![],
+            rows: vec![],
+            table_has_more: false,
+            table_page: 1,
+            table_total_rows: None,
+            selected_row: 0,
+            selected_column: 0,
+            where_value: String::new(),
+            order_value: String::new(),
+            filters_visible: false,
+            query_ms: None,
+            pending_edits: HashMap::new(),
+            new_rows: HashSet::new(),
+            new_row_staged: HashSet::new(),
+            pending_deletes: HashMap::new(),
+        };
+        assert!(!table_result_state_dirty(&clean));
+        let mut dirty = clean.clone();
+        dirty.new_rows.insert(0);
+        assert!(table_result_state_dirty(&dirty));
+        let mut deleted = clean;
+        deleted.pending_deletes.insert(
+            0,
+            vec![(
+                "id".to_string(),
+                "int".to_string(),
+                CellValue::text("1"),
+            )],
+        );
+        assert!(table_result_state_dirty(&deleted));
+
+        assert!(table_tab_dirty_from_flags(true, true, false));
+        assert!(!table_tab_dirty_from_flags(true, false, true));
+        assert!(!table_tab_dirty_from_flags(false, true, false));
+        assert!(table_tab_dirty_from_flags(false, false, true));
+    }
+
+    #[test]
+    fn bulk_close_targets_and_dirty_titles_match_exact_removed_set() {
+        let tab_titles: Vec<String> = ["A", "B", "C"].iter().map(|s| s.to_string()).collect();
+        let query_titles: Vec<String> = ["Q1", "Q2"].iter().map(|s| s.to_string()).collect();
+        let all_dirty = |_: usize| true;
+
+        let titles = dirty_titles_for_bulk_close(
+            BulkCloseAction::Others(CloseTarget::Table(1)),
+            &tab_titles,
+            &query_titles,
+            all_dirty,
+            all_dirty,
+        );
+        assert_eq!(titles, vec!["A", "C", "Q1", "Q2"]);
+
+        let titles = dirty_titles_for_bulk_close(
+            BulkCloseAction::Others(CloseTarget::Query(0)),
+            &tab_titles,
+            &query_titles,
+            all_dirty,
+            all_dirty,
+        );
+        assert_eq!(titles, vec!["A", "B", "C", "Q2"]);
+
+        let titles = dirty_titles_for_bulk_close(
+            BulkCloseAction::Right(CloseTarget::Table(0)),
+            &tab_titles,
+            &query_titles,
+            all_dirty,
+            all_dirty,
+        );
+        assert_eq!(titles, vec!["B", "C", "Q1", "Q2"]);
+
+        let titles = dirty_titles_for_bulk_close(
+            BulkCloseAction::Right(CloseTarget::Query(0)),
+            &tab_titles,
+            &query_titles,
+            all_dirty,
+            all_dirty,
+        );
+        assert_eq!(titles, vec!["Q2"]);
+
+        let titles = dirty_titles_for_bulk_close(
+            BulkCloseAction::All,
+            &tab_titles,
+            &query_titles,
+            all_dirty,
+            all_dirty,
+        );
+        assert_eq!(titles, vec!["A", "B", "C", "Q1", "Q2"]);
+
+        let titles = dirty_titles_for_bulk_close(
+            BulkCloseAction::Right(CloseTarget::Table(0)),
+            &tab_titles,
+            &query_titles,
+            |index| index == 1,
+            |index| index == 0,
+        );
+        assert_eq!(titles, vec!["B", "Q1"]);
+        assert_eq!(
+            bulk_close_targets(BulkCloseAction::Right(CloseTarget::Query(1)), 3, 2),
+            (vec![], vec![])
+        );
+    }
+
+    #[test]
+    fn clear_refresh_targets_active_and_background_table_tabs_without_touching_others() {
+        let tabs = vec![
+            tab(TabKind::Table, "t1", "app", "users"),
+            tab(TabKind::Table, "t2", "app", "orders"),
+            tab(TabKind::Table, "t3", "app", "users"),
+            tab(TabKind::TableDesigner, "d1", "app", "users"),
+        ];
+        let (active, background) =
+            table_tab_refresh_targets(&tabs, "c", "app", "users", Some(0), false);
+        assert_eq!(active, Some(0));
+        assert_eq!(background, vec!["t3"]);
+
+        // The active tab is a different table: no reload, only the matching
+        // background tab's saved result is invalidated.
+        let (active, background) =
+            table_tab_refresh_targets(&tabs, "c", "app", "users", Some(1), false);
+        assert_eq!(active, None);
+        assert_eq!(background, vec!["t1", "t3"]);
+
+        // A query is in front: never reload a table behind it.
+        let (active, background) =
+            table_tab_refresh_targets(&tabs, "c", "app", "users", Some(0), true);
+        assert_eq!(active, None);
+        assert_eq!(background, vec!["t1", "t3"]);
+    }
+
+    #[test]
+    fn quick_export_request_captures_explicit_target_and_format() {
+        let request = TableExportRequest::new("c1", "app", "public", "users", ExportFormat::Json);
+        assert_eq!(request.connection_id, "c1");
+        assert_eq!(request.database, "app");
+        assert_eq!(request.schema, "public");
+        assert_eq!(request.table, "users");
+        assert_eq!(request.format, ExportFormat::Json);
+        assert_eq!(request.file_name(), "users.json");
+        assert_eq!(
+            TableExportRequest::new("c", "d", "s", "a/b", ExportFormat::SqlInsert).file_name(),
+            "a_b.sql"
+        );
+        // Rows are fetched with explicit empty WHERE/ORDER, never the active
+        // tab's filter or ordering.
+        let connection = connection_with(mysql_config(json!({})));
+        let sql = table_data_select_sql(
+            &connection,
+            "app",
+            "public",
+            "users",
+            &["id".to_string()],
+            "",
+            "",
+            11,
+            0,
+        );
+        assert!(!sql.contains("WHERE"));
+        assert!(!sql.contains("ORDER BY"));
+        assert!(sql.contains("LIMIT 11"));
+    }
+}
+
+#[cfg(test)]
+mod batch3_query_tests {
+    use super::*;
+
+    fn connection(db_type: &str) -> Connection {
+        Connection {
+            id: "test".into(),
+            name: "test".into(),
+            db_type: db_type.into(),
+            driver_profile: None,
+            default_schema: None,
+            config: json!({}),
+        }
+    }
+
+    #[test]
+    fn statement_count_distinguishes_single_multi_and_procedural_bodies() {
+        let mysql = connection("mysql");
+        assert_eq!(sql_statement_count(&mysql, "SELECT 1"), 1);
+        assert_eq!(sql_statement_count(&mysql, "USE app; DELETE FROM users;"), 2);
+        assert_eq!(
+            sql_statement_count(&mysql, "SELECT 1; SELECT 2; SELECT 3"),
+            3
+        );
+        // A procedural body's internal semicolons stay inside one statement.
+        assert_eq!(
+            sql_statement_count(
+                &mysql,
+                "CREATE PROCEDURE p() BEGIN SELECT 1; SELECT 2; END;"
+            ),
+            1
+        );
+        // Explain refuses only multi-statement input.
+        assert!(explain_requires_single_statement(&mysql, "SELECT 1; SELECT 2"));
+        assert!(!explain_requires_single_statement(&mysql, "SELECT 1"));
+    }
+
+    #[test]
+    fn parse_execute_multi_response_preserves_statement_fields() {
+        let value = json!([
+            {
+                "columns": ["id", "name"],
+                "column_types": ["INT", "VARCHAR"],
+                "rows": [[1, "Ann"]],
+                "affected_rows": 0,
+                "execution_time_ms": 12,
+                "truncated": true,
+                "messages": [{"severity": "WARNING", "message": "careful"}]
+            },
+            {
+                "columns": [],
+                "rows": [],
+                "affected_rows": 3,
+                "execution_time_ms": 5,
+                "execution_error": false,
+                "statement_index": 1
+            },
+            {
+                "columns": [],
+                "rows": [],
+                "affected_rows": 0,
+                "execution_error": true,
+                "statement_index": 2,
+                "error": {"detail": "constraint violated"}
+            }
+        ]);
+        let statements = parse_execute_multi_response(&value).unwrap();
+        assert_eq!(statements.len(), 3);
+        assert_eq!(statements[0].columns, vec!["id", "name"]);
+        assert_eq!(statements[0].column_types, vec!["INT", "VARCHAR"]);
+        assert_eq!(
+            statements[0].rows,
+            vec![vec![CellValue::text("1"), CellValue::text("Ann")]]
+        );
+        assert!(statements[0].truncated);
+        assert_eq!(statements[0].elapsed_ms, Some(12));
+        assert_eq!(statements[0].messages.len(), 1);
+        assert!(statements[0].error.is_none());
+
+        assert_eq!(statements[1].affected_rows, Some(3));
+        assert_eq!(statements[1].statement_index, Some(1));
+        assert!(statements[1].error.is_none());
+
+        assert!(statements[2].execution_error);
+        assert_eq!(statements[2].error.as_deref(), Some("constraint violated"));
+        assert_eq!(statements[2].statement_index, Some(2));
+
+        assert!(parse_execute_multi_response(&json!({"not": "an array"})).is_err());
+    }
+
+    #[test]
+    fn batch_history_aggregates_success_error_and_affected_rows() {
+        let ok = parse_execute_multi_response(&json!([
+            {"columns": ["id"], "rows": [[1]], "affected_rows": 0, "execution_time_ms": 1},
+            {"columns": [], "rows": [], "affected_rows": 4, "execution_time_ms": 2}
+        ]))
+        .unwrap();
+        let summary = summarize_batch_history(&ok);
+        assert!(summary.success);
+        assert!(summary.error.is_none());
+        assert_eq!(summary.affected_rows, Some(4));
+
+        let failed = parse_execute_multi_response(&json!([
+            {"columns": [], "rows": [], "affected_rows": 4, "execution_time_ms": 2},
+            {"execution_error": true, "statement_index": 1, "error": {"detail": "boom"}}
+        ]))
+        .unwrap();
+        let summary = summarize_batch_history(&failed);
+        assert!(!summary.success);
+        assert_eq!(summary.error.as_deref(), Some("boom"));
+        assert_eq!(summary.affected_rows, Some(4));
+    }
+}
+
+#[cfg(test)]
+mod batch3_tabs_tests {
+    use super::*;
+
+    #[test]
+    fn query_tab_dirty_flags_cover_scratch_and_file_backed_tabs() {
+        // Blank untouched scratch tab is clean.
+        assert!(!query_tab_dirty_flags(false, "", ""));
+        // Editing a scratch tab marks it dirty.
+        assert!(query_tab_dirty_flags(false, "SELECT 1", ""));
+        // A file-backed tab is clean until its text diverges from saved SQL.
+        assert!(!query_tab_dirty_flags(false, "SELECT 1;", "SELECT 1;"));
+        assert!(query_tab_dirty_flags(false, "SELECT 2;", "SELECT 1;"));
+        // Saving clears the dirty state even for a previously edited tab.
+        assert!(!query_tab_dirty_flags(false, "SELECT 2;", "SELECT 2;"));
+        // Pending grid edits always count as dirty.
+        assert!(query_tab_dirty_flags(true, "SELECT 1;", "SELECT 1;"));
+    }
+
+    #[test]
+    fn close_resolution_uses_stable_keys_after_reordering() {
+        let keys = ["tab-b", "tab-a", "tab-c"];
+        assert_eq!(find_index_by_key(keys, "tab-a"), Some(1));
+        assert_eq!(find_index_by_key(keys, "tab-c"), Some(2));
+        assert_eq!(find_index_by_key(keys, "missing"), None);
+
+        let tab_keys = vec!["tab-b".to_string(), "tab-a".to_string()];
+        let query_keys = vec!["query-2".to_string(), "query-1".to_string()];
+        // The target key resolves to its current position, not the captured one.
+        assert_eq!(
+            bulk_close_anchor_target(
+                &BulkCloseAnchor::OthersQuery("query-1".into()),
+                &tab_keys,
+                &query_keys
+            ),
+            Some(BulkCloseAction::Others(CloseTarget::Query(1)))
+        );
+        assert_eq!(
+            bulk_close_anchor_target(
+                &BulkCloseAnchor::RightTable("tab-a".into()),
+                &tab_keys,
+                &query_keys
+            ),
+            Some(BulkCloseAction::Right(CloseTarget::Table(1)))
+        );
+        assert_eq!(
+            bulk_close_anchor_target(
+                &BulkCloseAnchor::OthersTable("gone".into()),
+                &tab_keys,
+                &query_keys
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn save_dispatch_routes_by_active_surface() {
+        assert_eq!(
+            save_dispatch_plan(true, true, None, false),
+            SaveDispatch::SaveQueryFile
+        );
+        assert_eq!(
+            save_dispatch_plan(true, false, Some(TabKind::Table), false),
+            SaveDispatch::SaveQueryFileAs
+        );
+        assert_eq!(
+            save_dispatch_plan(false, false, Some(TabKind::Table), true),
+            SaveDispatch::SaveTableEdits
+        );
+        assert_eq!(
+            save_dispatch_plan(false, false, Some(TabKind::Table), false),
+            SaveDispatch::NoticeNoPendingEdits
+        );
+        assert_eq!(
+            save_dispatch_plan(false, false, Some(TabKind::TableDesigner), false),
+            SaveDispatch::SaveTableDesigner
+        );
+        assert_eq!(
+            save_dispatch_plan(false, false, Some(TabKind::Database), false),
+            SaveDispatch::NoticeNothingToSave
+        );
+        assert_eq!(
+            save_dispatch_plan(false, false, None, false),
+            SaveDispatch::NoticeNothingToSave
+        );
+    }
+
+    #[test]
+    fn unified_tab_cycle_wraps_across_tables_and_queries() {
+        // Empty workspace.
+        assert_eq!(cycle_unified_tab(0, 0, None, true), None);
+        assert_eq!(cycle_unified_tab(0, 0, None, false), None);
+
+        // Single tab stays put in both directions.
+        assert_eq!(
+            cycle_unified_tab(1, 0, Some(UnifiedTab::Table(0)), true),
+            Some(UnifiedTab::Table(0))
+        );
+        assert_eq!(
+            cycle_unified_tab(1, 0, Some(UnifiedTab::Table(0)), false),
+            Some(UnifiedTab::Table(0))
+        );
+        assert_eq!(
+            cycle_unified_tab(0, 1, Some(UnifiedTab::Query(0)), true),
+            Some(UnifiedTab::Query(0))
+        );
+
+        // Mixed order [Table(0), Table(1), Query(0), Query(1)].
+        assert_eq!(
+            cycle_unified_tab(2, 2, Some(UnifiedTab::Table(1)), true),
+            Some(UnifiedTab::Query(0))
+        );
+        assert_eq!(
+            cycle_unified_tab(2, 2, Some(UnifiedTab::Query(1)), true),
+            Some(UnifiedTab::Table(0))
+        );
+        assert_eq!(
+            cycle_unified_tab(2, 2, Some(UnifiedTab::Table(0)), false),
+            Some(UnifiedTab::Query(1))
+        );
+        assert_eq!(
+            cycle_unified_tab(2, 2, Some(UnifiedTab::Query(0)), false),
+            Some(UnifiedTab::Table(1))
+        );
+        // No active tab starts at the first (forward) or last (backward).
+        assert_eq!(
+            cycle_unified_tab(2, 2, None, true),
+            Some(UnifiedTab::Table(0))
+        );
+        assert_eq!(
+            cycle_unified_tab(2, 2, None, false),
+            Some(UnifiedTab::Query(1))
+        );
+    }
+}
+
+
+#[cfg(test)]
+mod cell_value_tests {
+    use super::*;
+
+    fn mysql() -> Connection {
+        Connection {
+            id: "test".into(),
+            name: "test".into(),
+            db_type: "mysql".into(),
+            driver_profile: None,
+            default_schema: None,
+            config: json!({}),
+        }
+    }
+
+    fn distinct_data() -> TableData {
+        TableData {
+            columns: vec!["id".into(), "note".into()],
+            column_types: vec!["int".into(), "varchar".into()],
+            rows: vec![
+                vec![CellValue::text("1"), CellValue::Null],
+                vec![CellValue::text("2"), CellValue::text("NULL")],
+                vec![CellValue::text("3"), CellValue::text("")],
+            ],
+            has_more: false,
+            total_rows: None,
+            affected_rows: None,
+            truncated: false,
+            messages: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn parse_table_data_response_distinguishes_null_literal_null_and_empty() {
+        let parsed = parse_table_data_response(&json!({
+            "columns": ["id", "note"],
+            "column_types": ["int", "varchar"],
+            "rows": [[1, null], [2, "NULL"], [3, ""], [4, 4]]
+        }))
+        .expect("parse table data");
+        assert_eq!(
+            parsed.rows,
+            vec![
+                vec![CellValue::text("1"), CellValue::Null],
+                vec![CellValue::text("2"), CellValue::text("NULL")],
+                vec![CellValue::text("3"), CellValue::text("")],
+                vec![CellValue::text("4"), CellValue::text("4")],
+            ]
+        );
+        assert!(parsed.rows[0][1].is_null());
+        assert!(!parsed.rows[1][1].is_null());
+        assert_eq!(parsed.rows[1][1].as_text(), Some("NULL"));
+        assert_eq!(parsed.rows[2][1].as_text(), Some(""));
+        assert_eq!(parsed.rows[0][1].text_or_empty(), "");
+        // Only SQL NULL takes the display placeholder; literal "NULL" and ""
+        // are unchanged even when the placeholder is custom.
+        assert_eq!(parsed.rows[0][1].display_text("<null>"), "<null>");
+        assert_eq!(parsed.rows[1][1].display_text("<null>"), "NULL");
+        assert_eq!(parsed.rows[2][1].display_text("<null>"), "");
+        assert_eq!(parsed.rows[0][1].display_text(""), "NULL");
+    }
+
+    #[test]
+    fn parse_execute_multi_response_keeps_three_cell_states() {
+        let statements = parse_execute_multi_response(&json!([{
+            "columns": ["a", "b", "c"],
+            "column_types": ["varchar", "varchar", "varchar"],
+            "rows": [[null, "NULL", ""]]
+        }]))
+        .expect("parse multi");
+        assert_eq!(
+            statements[0].rows,
+            vec![vec![
+                CellValue::Null,
+                CellValue::text("NULL"),
+                CellValue::text(""),
+            ]]
+        );
+    }
+
+    #[test]
+    fn sql_literals_and_row_predicates_keep_three_states_distinct() {
+        let connection = mysql();
+        assert_eq!(sql_literal(&CellValue::Null, "varchar"), "NULL");
+        assert_eq!(sql_literal(&CellValue::text("NULL"), "varchar"), "'NULL'");
+        assert_eq!(sql_literal(&CellValue::text(""), "varchar"), "''");
+        assert_eq!(sql_literal(&CellValue::text("42"), "int"), "42");
+        assert_eq!(sql_literal(&CellValue::text("NULL"), "int"), "'NULL'");
+        assert_eq!(edit_sql_literal(&CellValue::Null, "varchar", "mysql"), "NULL");
+        assert_eq!(
+            edit_sql_literal(&CellValue::text("NULL"), "varchar", "mysql"),
+            "'NULL'"
+        );
+        assert_eq!(
+            edit_sql_literal(&CellValue::text(""), "varchar", "postgres"),
+            "''"
+        );
+
+        let assignments = vec![
+            ("note".to_string(), "varchar".to_string(), CellValue::Null),
+            (
+                "flag".to_string(),
+                "varchar".to_string(),
+                CellValue::text("NULL"),
+            ),
+            ("empty".to_string(), "varchar".to_string(), CellValue::text("")),
+        ];
+        let null_key = vec![("id".to_string(), "int".to_string(), CellValue::Null)];
+        let sql = update_row_sql(&connection, "people", &assignments, &null_key).unwrap();
+        assert_eq!(
+            sql,
+            "UPDATE `people` SET `note` = NULL, `flag` = 'NULL', `empty` = '' WHERE `id` IS NULL"
+        );
+
+        // Single primary key: literal "NULL" and "" compare as quoted values.
+        let literal_key = vec![(
+            "id".to_string(),
+            "int".to_string(),
+            CellValue::text("NULL"),
+        )];
+        let sql = update_row_sql(&connection, "people", &assignments, &literal_key).unwrap();
+        assert!(sql.ends_with("WHERE `id` = 'NULL'"));
+        let empty_key = vec![("id".to_string(), "int".to_string(), CellValue::text(""))];
+        let sql = update_row_sql(&connection, "people", &assignments, &empty_key).unwrap();
+        assert!(sql.ends_with("WHERE `id` = ''"));
+
+        // Composite primary key mixes IS NULL with quoted literals.
+        let composite = vec![
+            ("a".to_string(), "int".to_string(), CellValue::Null),
+            (
+                "b".to_string(),
+                "varchar".to_string(),
+                CellValue::text("NULL"),
+            ),
+            ("c".to_string(), "varchar".to_string(), CellValue::text("")),
+        ];
+        let sql = update_row_sql(&connection, "people", &assignments, &composite).unwrap();
+        assert!(sql.ends_with("WHERE `a` IS NULL AND `b` = 'NULL' AND `c` = ''"));
+        assert_eq!(
+            delete_row_sql(&connection, "people", &composite).unwrap(),
+            "DELETE FROM `people` WHERE `a` IS NULL AND `b` = 'NULL' AND `c` = ''"
+        );
+        assert_eq!(
+            delete_row_sql(&connection, "people", &null_key).unwrap(),
+            "DELETE FROM `people` WHERE `id` IS NULL"
+        );
+        assert_eq!(
+            delete_row_sql(&connection, "people", &literal_key).unwrap(),
+            "DELETE FROM `people` WHERE `id` = 'NULL'"
+        );
+        assert_eq!(
+            delete_row_sql(&connection, "people", &empty_key).unwrap(),
+            "DELETE FROM `people` WHERE `id` = ''"
+        );
+    }
+
+    #[test]
+    fn quick_filter_predicate_keeps_three_states_distinct() {
+        let connection = mysql();
+        assert_eq!(
+            filter_by_cell_clause(&connection, "note", "varchar", &CellValue::Null),
+            "`note` IS NULL"
+        );
+        assert_eq!(
+            filter_by_cell_clause(&connection, "note", "varchar", &CellValue::text("NULL")),
+            "`note` = 'NULL'"
+        );
+        assert_eq!(
+            filter_by_cell_clause(&connection, "note", "varchar", &CellValue::text("")),
+            "`note` = ''"
+        );
+        assert_eq!(
+            filter_by_cell_clause(&connection, "id", "int", &CellValue::text("42")),
+            "`id` = 42"
+        );
+        let mut postgres = connection;
+        postgres.db_type = "postgres".into();
+        assert_eq!(
+            filter_by_cell_clause(&postgres, "note", "text", &CellValue::text("NULL")),
+            "\"note\" = 'NULL'"
+        );
+    }
+
+    #[test]
+    fn json_and_sql_exports_keep_three_states_distinct() {
+        let data = distinct_data();
+        let json_text = export_json(&data).unwrap();
+        let value: serde_json::Value = serde_json::from_str(&json_text).unwrap();
+        assert_eq!(value[0]["note"], serde_json::Value::Null);
+        assert_eq!(value[1]["note"], "NULL");
+        assert_eq!(value[2]["note"], "");
+
+        let sql = export_sql_insert(&data, "notes", &mysql());
+        assert!(sql.contains("(1, NULL);"));
+        assert!(sql.contains("(2, 'NULL');"));
+        assert!(sql.contains("(3, '');"));
+    }
+
+    #[test]
+    fn csv_export_uses_null_text_only_for_sql_null() {
+        let data = distinct_data();
+        // Default empty csv_null_text cannot distinguish SQL NULL from "".
+        let empty_marker = export_csv_with_options(
+            &data,
+            &CsvExportOptions {
+                delimiter: ",",
+                include_bom: false,
+                include_headers: false,
+                null_text: "",
+            },
+        );
+        assert_eq!(empty_marker, "1,\n2,NULL\n3,\n");
+        let marker = export_csv_with_options(
+            &data,
+            &CsvExportOptions {
+                delimiter: ",",
+                include_bom: false,
+                include_headers: false,
+                null_text: "\\N",
+            },
+        );
+        assert_eq!(marker, "1,\\N\n2,NULL\n3,\n");
+        let legacy = export_csv(&data);
+        assert!(legacy.contains("1,NULL\n"));
+        assert!(legacy.contains("2,NULL\n"));
+        assert!(legacy.contains("3,\n"));
+    }
+
+    #[test]
+    fn text_format_exports_handle_null_explicitly() {
+        let data = distinct_data();
+        let markdown = export_markdown(&data);
+        let lines: Vec<&str> = markdown.lines().collect();
+        assert_eq!(lines[2], "| 1 | NULL |");
+        assert_eq!(lines[3], "| 2 | NULL |");
+        assert_eq!(lines[4], "| 3 |  |");
+
+        let html = export_html(&data);
+        assert!(html.contains("<tr><td>1</td><td>NULL</td></tr>"));
+        assert!(html.contains("<tr><td>2</td><td>NULL</td></tr>"));
+        assert!(html.contains("<tr><td>3</td><td></td></tr>"));
+
+        let txt = export_txt(&data);
+        assert_eq!(txt, "id\tnote\n1\tNULL\n2\tNULL\n3\t\n");
+
+        let path = std::env::temp_dir().join(format!(
+            "omdb-cell-value-{}.xlsx",
+            uuid::Uuid::new_v4()
+        ));
+        write_export(&path, ExportFormat::Xlsx, &data, "notes", &mysql()).unwrap();
+        let bytes = std::fs::read(&path).unwrap();
+        assert_eq!(&bytes[..2], b"PK");
+        std::fs::remove_file(path).ok();
+    }
+
+    #[test]
+    fn column_meta_nullability_distinguishes_unknown_from_not_null() {
+        // Missing is_nullable is unknown metadata (None), not a false NOT NULL.
+        let unknown: ColumnMeta = serde_json::from_value(json!({
+            "name": "note",
+            "data_type": "varchar"
+        }))
+        .unwrap();
+        assert_eq!(unknown.is_nullable, None);
+        let not_null: ColumnMeta = serde_json::from_value(json!({
+            "name": "note",
+            "data_type": "varchar",
+            "is_nullable": false
+        }))
+        .unwrap();
+        assert_eq!(not_null.is_nullable, Some(false));
+        let nullable: ColumnMeta = serde_json::from_value(json!({
+            "name": "note",
+            "data_type": "varchar",
+            "is_nullable": true
+        }))
+        .unwrap();
+        assert_eq!(nullable.is_nullable, Some(true));
+    }
+
+    #[test]
+    fn pending_edit_keeps_original_for_revert_and_value_for_save() {
+        let edit = PendingEdit {
+            tab_key: "t".into(),
+            page: 0,
+            column: "note".into(),
+            column_type: "varchar".into(),
+            original: CellValue::Null,
+            value: CellValue::text("NULL"),
+            keys: vec![(
+                "id".to_string(),
+                "int".to_string(),
+                CellValue::text("1"),
+            )],
+        };
+        // Revert restores the original SQL NULL; save writes the literal text.
+        assert_eq!(edit.original, CellValue::Null);
+        let sql = update_row_sql(
+            &mysql(),
+            "notes",
+            &[(
+                edit.column.clone(),
+                edit.column_type.clone(),
+                edit.value.clone(),
+            )],
+            &edit.keys,
+        )
+        .unwrap();
+        assert_eq!(
+            sql,
+            "UPDATE `notes` SET `note` = 'NULL' WHERE `id` = 1"
+        );
+
+        let mut empty = edit.clone();
+        empty.value = CellValue::text("");
+        let sql = update_row_sql(
+            &mysql(),
+            "notes",
+            &[(
+                empty.column.clone(),
+                empty.column_type.clone(),
+                empty.value.clone(),
+            )],
+            &empty.keys,
+        )
+        .unwrap();
+        assert_eq!(sql, "UPDATE `notes` SET `note` = '' WHERE `id` = 1");
+
+        let mut nulled = edit;
+        nulled.value = CellValue::Null;
+        let sql = update_row_sql(
+            &mysql(),
+            "notes",
+            &[(
+                nulled.column.clone(),
+                nulled.column_type.clone(),
+                nulled.value.clone(),
+            )],
+            &nulled.keys,
+        )
+        .unwrap();
+        assert_eq!(sql, "UPDATE `notes` SET `note` = NULL WHERE `id` = 1");
     }
 }

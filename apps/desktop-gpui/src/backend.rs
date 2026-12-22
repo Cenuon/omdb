@@ -15,7 +15,13 @@ use serde_json::{json, Value};
 use omdb_core::connection::{AppState, PoolKind};
 use omdb_core::models::connection::{ConnectionConfig, ConnectionResponse, DatabaseType};
 use omdb_core::persistence::secret_codec::SecretKeyPolicy;
-use omdb_core::query::{execute_sql_statement_with_options_typed, QueryExecutionOptions};
+use omdb_core::history::{
+    HistoryConnectionFilter, HistoryCursor, HistoryEntry, HistorySearchRequest,
+};
+use omdb_core::query::{
+    execute_multi_core_with_options_for_client, execute_sql_statement_with_options_typed,
+    execute_statements_in_transaction_typed, QueryExecutionOptions,
+};
 use omdb_core::query_cancel::RunningTaskMetadata;
 use omdb_core::storage::{McpGlobalPolicyState, McpHttpServerSettings, Storage};
 
@@ -646,6 +652,21 @@ async fn route_get(
         "/api/mcp/status" => json_value(crate::mcp::status().await?),
         "/api/mcp/catalog" => json_value(crate::mcp::catalog()?),
         "/api/mcp/history" => mcp_history(&state).await,
+        "/api/query/history" => query_history_search(&state, params).await,
+        "/api/query/history/connections" => {
+            let options = state.storage.load_history_connection_options().await?;
+            let options = options
+                .into_iter()
+                .map(|option| {
+                    json!({
+                        "connectionId": option.connection_id,
+                        "connectionName": option.connection_name,
+                        "databases": option.databases,
+                    })
+                })
+                .collect::<Vec<_>>();
+            Ok(Value::Array(options))
+        }
         "/api/mcp/plugin-views" => {
             json_value(omdb_core::plugin_mcp::list_plugin_views(&state).await?)
         }
@@ -687,6 +708,9 @@ async fn route_post(state: Arc<AppState>, path: &str, payload: &Value) -> Result
             Ok(Value::Null)
         }
         "/api/query/execute" => execute_query(&state, payload).await,
+        "/api/query/execute-multi" => execute_query_multi(&state, payload).await,
+        "/api/query/execute-transaction" => execute_transaction(&state, payload).await,
+        "/api/query/history" => record_query_history(&state, payload).await,
         "/api/table/data" => fetch_table_data(&state, payload).await,
         "/api/table/count" => fetch_table_count(&state, payload).await,
         "/api/query/cancel" => {
@@ -943,19 +967,7 @@ async fn execute_query(state: &Arc<AppState>, payload: &Value) -> Result<Value, 
         .map(str::to_string)
         .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
 
-    let write_timeout_secs = if sql_looks_like_write(sql) {
-        state
-            .configs
-            .read()
-            .await
-            .get(connection_id)
-            .and_then(|config| config.external_config.as_ref())
-            .and_then(|external| external.get("writeTimeoutSecs"))
-            .and_then(Value::as_u64)
-            .unwrap_or(0)
-    } else {
-        0
-    };
+    let write_timeout_secs = write_timeout_secs_for_sql(state, connection_id, sql).await;
     let registered = state.running_queries.register_task(
         execution_id.clone(),
         RunningTaskMetadata::query(connection_id, database, None),
@@ -983,6 +995,62 @@ async fn execute_query(state: &Arc<AppState>, payload: &Value) -> Result<Value, 
     json_value(result)
 }
 
+/// Execute a multi-statement batch through the shared core splitter/executor
+/// and return the per-statement [`ExecuteMultiResult`] array, preserving each
+/// statement's columns, rows, affected rows, truncation, messages, timing,
+/// `execution_error`, structured `error` and `statement_index`.
+///
+/// Uses the same write-timeout policy and cancellation registration as
+/// `/api/query/execute`.
+async fn execute_query_multi(state: &Arc<AppState>, payload: &Value) -> Result<Value, String> {
+    let connection_id = string_field(payload, "connectionId")?;
+    let database = string_field(payload, "database")?;
+    let sql = string_field(payload, "sql")?;
+    let schema = payload
+        .get("schema")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let max_rows = payload
+        .get("maxRows")
+        .and_then(Value::as_u64)
+        .map(|value| value as usize);
+    let execution_id = payload
+        .get("executionId")
+        .and_then(Value::as_str)
+        .filter(|value| !value.trim().is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+
+    let write_timeout_secs = write_timeout_secs_for_sql(state, connection_id, sql).await;
+    let registered = state.running_queries.register_task(
+        execution_id.clone(),
+        RunningTaskMetadata::query(connection_id, database, None),
+    );
+    let cancel_token = registered.token();
+    let result = execute_multi_core_with_options_for_client(
+        state,
+        connection_id,
+        database,
+        sql,
+        non_empty_str(Some(schema)),
+        Some(cancel_token),
+        QueryExecutionOptions {
+            max_rows,
+            execution_id: Some(execution_id),
+            timeout_secs: Some(write_timeout_secs),
+            ..Default::default()
+        },
+    )
+    .await;
+    let finish_result: Result<(), omdb_core::query::QueryExecutionError> = result
+        .as_ref()
+        .map(|_| ())
+        .map_err(|error| omdb_core::query::QueryExecutionError::Legacy(error.clone()));
+    registered.finish_with_late_cancel(&finish_result, false);
+    let results = result.map_err(|error| error)?;
+    json_value(results)
+}
+
 fn sql_looks_like_write(sql: &str) -> bool {
     let first = sql
         .trim_start_matches(|c: char| c.is_whitespace() || c == '(')
@@ -1008,6 +1076,286 @@ fn sql_looks_like_write(sql: &str) -> bool {
             | "comment"
             | "call"
     )
+}
+
+const WRITE_KEYWORDS: &[&str] = &[
+    "INSERT", "UPDATE", "DELETE", "MERGE", "REPLACE", "UPSERT", "CREATE", "ALTER", "DROP",
+    "TRUNCATE", "RENAME", "GRANT", "REVOKE", "COMMENT", "CALL", "COPY",
+];
+
+/// Whether SQL needs the connection's `writeTimeoutSecs`.
+///
+/// The old check only looked at the first lexical token, so `SELECT 1; UPDATE
+/// ...` was treated as a read and ran without the configured write timeout.
+/// The shared classifier looks at every statement (it returns the highest risk
+/// across a multi-statement batch), and for dialects with a strict single-
+/// statement proof we additionally require that proof before calling the SQL a
+/// read. Everything unproven or unparseable fails closed to "write".
+fn sql_requires_write_timeout(
+    sql: &str,
+    database_type: Option<omdb_core::models::connection::DatabaseType>,
+) -> bool {
+    if let Some(db_type) = database_type {
+        match omdb_core::sql_risk::classify_sql_risk_for_database(sql, db_type) {
+            Ok(omdb_core::sql_risk::SqlRisk::ReadOnly) => {
+                if crate::sql_proof_supported(db_type) {
+                    !matches!(
+                        omdb_core::sql_risk::prove_read_only_for_database(sql, db_type),
+                        omdb_core::sql_risk::ReadProof::ProvenReadOnly
+                    )
+                } else {
+                    false
+                }
+            }
+            // Write / DDL / explicit transaction / parse failure all fail
+            // closed to a write budget.
+            _ => true,
+        }
+    } else if sql_looks_like_write(sql) {
+        true
+    } else {
+        // Unknown engine: scan every statement's keywords (literals and
+        // comments are stripped) so a read followed by a write still matches.
+        crate::sanitized_sql_word_tokens(sql)
+            .iter()
+            .any(|token| WRITE_KEYWORDS.contains(&token.as_str()))
+    }
+}
+
+async fn write_timeout_secs_for_sql(
+    state: &Arc<AppState>,
+    connection_id: &str,
+    sql: &str,
+) -> u64 {
+    let (database_type, configured) = {
+        let configs = state.configs.read().await;
+        let Some(config) = configs.get(connection_id) else {
+            return 0;
+        };
+        let configured = config
+            .external_config
+            .as_ref()
+            .and_then(|external| external.get("writeTimeoutSecs"))
+            .and_then(Value::as_u64)
+            .unwrap_or(0);
+        (Some(config.db_type), configured)
+    };
+    if configured == 0 {
+        return 0;
+    }
+    if sql_requires_write_timeout(sql, database_type) {
+        configured
+    } else {
+        0
+    }
+}
+
+/// Execute an atomic batch of statements inside one transaction.
+///
+/// The transaction helper in `omdb-core` rejects backends that cannot provide
+/// a rollbackable transaction; the caller keeps pending edits and reports that
+/// error instead of falling back to sequential auto-commit execution.
+async fn execute_transaction(state: &Arc<AppState>, payload: &Value) -> Result<Value, String> {
+    let connection_id = string_field(payload, "connectionId")?;
+    let database = string_field(payload, "database")?;
+    let schema = payload
+        .get("schema")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let statements: Vec<String> = payload
+        .get("statements")
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default();
+    if statements.is_empty() {
+        return Ok(json!({ "affected_rows": 0, "statements": 0 }));
+    }
+    let batch_sql = statements.join(";\n");
+    let write_timeout_secs = write_timeout_secs_for_sql(state, connection_id, &batch_sql).await;
+    let result = execute_statements_in_transaction_typed(
+        state,
+        connection_id,
+        database,
+        &statements,
+        non_empty_str(Some(schema)),
+        None,
+        Some(write_timeout_secs),
+    )
+    .await
+    .map_err(|error| error.into_legacy_string())?;
+    json_value(result)
+}
+
+fn build_query_history_entry(payload: &Value) -> Result<HistoryEntry, String> {
+    let sql = string_field(payload, "sql")?.to_string();
+    let connection_id = payload
+        .get("connectionId")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
+    let connection_name = payload
+        .get("connectionName")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
+    let database = payload
+        .get("database")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
+    // Preserve the caller's timestamp when it has one so tests and callers can
+    // pin ordering; otherwise stamp now as RFC 3339, the storage contract.
+    let executed_at = payload
+        .get("executedAt")
+        .and_then(Value::as_str)
+        .filter(|value| !value.trim().is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| chrono::Utc::now().to_rfc3339());
+    let execution_time_ms = payload
+        .get("executionTimeMs")
+        .and_then(Value::as_u64)
+        .unwrap_or(0) as u128;
+    let success = payload
+        .get("success")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let error = payload
+        .get("error")
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    let affected_rows = payload.get("affectedRows").and_then(|value| {
+        value
+            .as_i64()
+            .or_else(|| value.as_u64().and_then(|number| i64::try_from(number).ok()))
+    });
+    Ok(HistoryEntry {
+        id: uuid::Uuid::new_v4().to_string(),
+        connection_id,
+        connection_name,
+        database,
+        sql,
+        executed_at,
+        execution_time_ms,
+        success,
+        error,
+        activity_kind: "query".to_string(),
+        operation: String::new(),
+        target: String::new(),
+        affected_rows,
+        rollback_sql: None,
+        details_json: None,
+        source: "sql".to_string(),
+        mcp_tool_name: None,
+        mcp_request_json: None,
+        mcp_response_json: None,
+        mcp_session_id: None,
+    })
+}
+
+/// Record one user editor run in SQL history (`source = "sql"`).
+async fn record_query_history(state: &Arc<AppState>, payload: &Value) -> Result<Value, String> {
+    let entry = build_query_history_entry(payload)?;
+    state.storage.save_history_entry(&entry).await?;
+    Ok(json!({ "id": entry.id }))
+}
+
+/// Build the history search request for desktop SQL history. `source` is
+/// always `sql`, keeping it isolated from MCP history, and the cursor's exact
+/// `executed_at` string is preserved.
+fn build_sql_history_request(
+    params: &std::collections::HashMap<String, String>,
+) -> HistorySearchRequest {
+    let search_text = params.get("search").cloned().unwrap_or_default();
+    let success = match params.get("status").map(String::as_str) {
+        Some("success") => Some(true),
+        Some("failed") => Some(false),
+        _ => None,
+    };
+    let connection_id = params.get("connection_id").cloned().unwrap_or_default();
+    let connection_name = params.get("connection_name").cloned().unwrap_or_default();
+    let connections = if connection_id.is_empty() && connection_name.is_empty() {
+        Vec::new()
+    } else {
+        vec![HistoryConnectionFilter {
+            connection_id,
+            connection_name,
+        }]
+    };
+    let cursor = match (
+        params.get("cursor_executed_at"),
+        params.get("cursor_id"),
+    ) {
+        (Some(executed_at), Some(id)) if !executed_at.is_empty() && !id.is_empty() => {
+            Some(HistoryCursor {
+                executed_at: executed_at.clone(),
+                id: id.clone(),
+            })
+        }
+        _ => None,
+    };
+    let limit = params
+        .get("limit")
+        .and_then(|value| value.parse::<usize>().ok())
+        .unwrap_or(50);
+    HistorySearchRequest {
+        search_text,
+        connections,
+        success,
+        cursor,
+        limit,
+        // Desktop SQL history must never collide with MCP entries.
+        source: Some("sql".to_string()),
+        ..Default::default()
+    }
+}
+
+/// Search desktop SQL history only (`source = "sql"`), keeping it isolated
+/// from MCP call history and preserving the exact `executed_at` string and
+/// pagination cursor.
+async fn query_history_search(
+    state: &Arc<AppState>,
+    params: &std::collections::HashMap<String, String>,
+) -> Result<Value, String> {
+    let result = state
+        .storage
+        .search_history_entries(build_sql_history_request(params))
+        .await?;
+    let entries = result
+        .entries
+        .into_iter()
+        .map(|entry| {
+            json!({
+                "id": entry.id,
+                "connectionId": entry.connection_id,
+                "connectionName": entry.connection_name,
+                "database": entry.database,
+                "sql": entry.sql,
+                // Exact storage string, not re-formatted.
+                "executedAt": entry.executed_at,
+                "executionTimeMs": u64::try_from(entry.execution_time_ms).unwrap_or(u64::MAX),
+                "success": entry.success,
+                "error": entry.error,
+                "affectedRows": entry.affected_rows,
+            })
+        })
+        .collect::<Vec<_>>();
+    let next_cursor = result.next_cursor.map(|cursor| {
+        json!({
+            "executedAt": cursor.executed_at,
+            "id": cursor.id,
+        })
+    });
+    Ok(json!({
+        "entries": entries,
+        "nextCursor": next_cursor,
+        "total": result.total,
+    }))
 }
 
 fn string_field<'a>(payload: &'a Value, key: &str) -> Result<&'a str, String> {
@@ -2022,5 +2370,121 @@ mod tests {
         assert_eq!(table["columns"], json!(["row_key", "cf:a", "cf:z"]));
         assert_eq!(table["rows"][0], json!(["r1", null, "val_z"]));
         assert_eq!(table["rows"][1], json!(["r2", "val_a", null]));
+    }
+
+    #[test]
+    fn write_timeout_detection_handles_multi_statement_and_dialects() {
+        use omdb_core::models::connection::DatabaseType;
+        assert!(!sql_requires_write_timeout("SELECT 1", Some(DatabaseType::Mysql)));
+        assert!(!sql_requires_write_timeout(
+            "SELECT * FROM users WHERE id = 1",
+            Some(DatabaseType::Postgres)
+        ));
+        assert!(sql_requires_write_timeout(
+            "SELECT 1; UPDATE users SET name = 'x' WHERE id = 1",
+            Some(DatabaseType::Mysql)
+        ));
+        assert!(sql_requires_write_timeout(
+            "SELECT 1;\nDELETE FROM users WHERE id = 1",
+            Some(DatabaseType::Postgres)
+        ));
+        assert!(sql_requires_write_timeout(
+            "WITH x AS (SELECT 1) DELETE FROM users",
+            Some(DatabaseType::Mysql)
+        ));
+        assert!(sql_requires_write_timeout(
+            "ALTER TABLE users DROP COLUMN email",
+            Some(DatabaseType::Mysql)
+        ));
+        assert!(sql_requires_write_timeout(
+            "CREATE TABLE t (id int)",
+            Some(DatabaseType::Sqlite)
+        ));
+        assert!(!sql_requires_write_timeout(
+            "SELECT * FROM t",
+            Some(DatabaseType::Sqlite)
+        ));
+        // Unknown engine falls back to keyword scanning across statements.
+        assert!(!sql_requires_write_timeout("SELECT 1", None));
+        assert!(sql_requires_write_timeout("SELECT 1; DELETE FROM t", None));
+        assert!(sql_requires_write_timeout("SELECT 'UPDATE t SET x=1'", None) == false);
+    }
+
+    #[test]
+    fn query_history_entry_builder_records_sql_source_and_fields() {
+        let entry = build_query_history_entry(&json!({
+            "connectionId": "c1",
+            "connectionName": "prod",
+            "database": "shop",
+            "sql": "UPDATE orders SET paid = 1 WHERE id = 7",
+            "executedAt": "2026-12-20T08:15:42.123456Z",
+            "executionTimeMs": 35,
+            "success": false,
+            "error": "connection lost",
+            "affectedRows": 3
+        }))
+        .expect("entry");
+        assert_eq!(entry.source, "sql");
+        assert_eq!(entry.activity_kind, "query");
+        assert_eq!(entry.connection_id, "c1");
+        assert_eq!(entry.connection_name, "prod");
+        assert_eq!(entry.database, "shop");
+        assert_eq!(entry.sql, "UPDATE orders SET paid = 1 WHERE id = 7");
+        assert_eq!(entry.executed_at, "2026-12-20T08:15:42.123456Z");
+        assert_eq!(entry.execution_time_ms, 35);
+        assert!(!entry.success);
+        assert_eq!(entry.error.as_deref(), Some("connection lost"));
+        assert_eq!(entry.affected_rows, Some(3));
+
+        let successful = build_query_history_entry(&json!({
+            "sql": "SELECT 1",
+            "success": true,
+            "error": null,
+            "executedAt": "2026-12-20T08:16:00.000000Z"
+        }))
+        .expect("entry");
+        assert!(successful.success);
+        assert_eq!(successful.error, None);
+        assert_eq!(successful.affected_rows, None);
+        // Missing executedAt falls back to a non-empty RFC 3339 timestamp.
+        let stamped = build_query_history_entry(&json!({ "sql": "SELECT 2" })).expect("entry");
+        assert!(!stamped.executed_at.is_empty());
+    }
+
+    #[test]
+    fn sql_history_search_request_is_isolated_and_preserves_cursor() {
+        let mut params = std::collections::HashMap::new();
+        params.insert("search".to_string(), "orders".to_string());
+        params.insert("status".to_string(), "failed".to_string());
+        params.insert("connection_id".to_string(), "c1".to_string());
+        params.insert("connection_name".to_string(), "prod".to_string());
+        params.insert("limit".to_string(), "25".to_string());
+        params.insert(
+            "cursor_executed_at".to_string(),
+            "2026-12-20T08:15:42.123456Z".to_string(),
+        );
+        params.insert("cursor_id".to_string(), "row-9".to_string());
+        let request = build_sql_history_request(&params);
+        assert_eq!(request.source.as_deref(), Some("sql"));
+        assert_eq!(request.activity_kind, None);
+        assert_eq!(request.search_text, "orders");
+        assert_eq!(request.success, Some(false));
+        assert_eq!(request.limit, 25);
+        assert_eq!(
+            request.cursor,
+            Some(HistoryCursor {
+                executed_at: "2026-12-20T08:15:42.123456Z".to_string(),
+                id: "row-9".to_string(),
+            })
+        );
+        assert_eq!(request.connections.len(), 1);
+        assert_eq!(request.connections[0].connection_id, "c1");
+        assert_eq!(request.connections[0].connection_name, "prod");
+
+        let empty = build_sql_history_request(&std::collections::HashMap::new());
+        assert_eq!(empty.source.as_deref(), Some("sql"));
+        assert_eq!(empty.cursor, None);
+        assert!(empty.connections.is_empty());
+        assert_eq!(empty.limit, 50);
     }
 }

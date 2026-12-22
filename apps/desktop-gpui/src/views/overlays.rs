@@ -557,34 +557,46 @@ impl Omdb {
     pub(crate) fn open_confirm_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let app = cx.entity().downgrade();
         window.open_dialog(cx, move |dialog, _window, cx| {
-            let Some((title, message, footer)) = app
+            let Some((title, message, warning, footer)) = app
                 .update(cx, |this, cx| this.confirm_dialog_parts(cx))
                 .ok()
                 .flatten()
             else {
                 return dialog;
             };
+            let colors = cx.theme().colors;
+            let mut body = v_flex().gap(px(6.)).child(
+                div()
+                    .text_xs()
+                    .text_color(colors.muted_foreground)
+                    .child(tr("此操作会立即生效")),
+            );
+            if let Some(warning) = warning {
+                body = body.child(
+                    div()
+                        .w_full()
+                        .p_2()
+                        .rounded(px(ui::tokens::CONTROL_RADIUS))
+                        .border_1()
+                        .border_color(colors.danger.opacity(0.4))
+                        .bg(colors.danger.opacity(0.08))
+                        .text_xs()
+                        .line_height(px(18.))
+                        .text_color(colors.danger)
+                        .child(warning),
+                );
+            }
             dialog
                 .title(title)
                 .w(px(430.))
-                .child(
-                    v_flex()
-                        .gap(px(6.))
-                        .child(
-                            div()
-                                .text_xs()
-                                .text_color(cx.theme().colors.muted_foreground)
-                                .child(tr("此操作会立即生效")),
-                        )
-                        .child(
-                            div()
-                                .w_full()
-                                .text_sm()
-                                .line_height(px(20.))
-                                .text_color(cx.theme().colors.foreground)
-                                .child(message),
-                        ),
-                )
+                .child(body.child(
+                    div()
+                        .w_full()
+                        .text_sm()
+                        .line_height(px(20.))
+                        .text_color(colors.foreground)
+                        .child(message),
+                ))
                 .footer(footer)
         });
     }
@@ -592,10 +604,11 @@ impl Omdb {
     fn confirm_dialog_parts(
         &mut self,
         cx: &mut Context<Self>,
-    ) -> Option<(SharedString, SharedString, gpui_kit::AnyElement)> {
+    ) -> Option<(SharedString, SharedString, Option<SharedString>, gpui_kit::AnyElement)> {
         let dialog = self.confirm_dialog.as_ref()?;
         let title = dialog.title.clone();
         let message = dialog.message.clone();
+        let warning = dialog.warning.clone().map(SharedString::from);
         let label = dialog.confirm_label.clone();
         let ok = cx.entity().downgrade();
         let footer = DialogFooter::new()
@@ -617,6 +630,6 @@ impl Omdb {
                     }),
             )
             .into_any_element();
-        Some((title.into(), message.into(), footer))
+        Some((title.into(), message.into(), warning, footer))
     }
 }
