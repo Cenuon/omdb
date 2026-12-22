@@ -99,12 +99,14 @@ pub(crate) struct DataSyncView {
     include_insert: bool,
     include_update: bool,
     include_delete: bool,
+    ignore_foreign_key_checks: bool,
     comparing: bool,
     compare_completed: usize,
     compare_total: usize,
     compare_current: String,
     compare_cancel: Option<Arc<AtomicBool>>,
     compare_entries: HashMap<String, DataTableCompareEntry>,
+    compared_table_order: Vec<String>,
     target_db_type: Option<DatabaseType>,
     target_schema_eff: Option<String>,
     diff_plan: Option<DataCompareSyncPlan>,
@@ -122,6 +124,7 @@ pub(crate) struct DataSyncView {
     transfer_batch_size: usize,
     transfer_create_table: bool,
     transfer_sort_by_fk: bool,
+    transfer_ignore_fk: bool,
     transferring: bool,
     active_transfer_id: Option<String>,
     transfer_table_index: usize,
@@ -157,6 +160,8 @@ impl SyncHost for DataSyncView {
             self.selected_table = None;
         } else {
             self.target_table_names.clear();
+            self.target_db_type = None;
+            self.target_schema_eff = None;
         }
         self.clear_diff_results();
     }
@@ -197,12 +202,14 @@ impl DataSyncView {
             include_insert: true,
             include_update: true,
             include_delete: false,
+            ignore_foreign_key_checks: true,
             comparing: false,
             compare_completed: 0,
             compare_total: 0,
             compare_current: String::new(),
             compare_cancel: None,
             compare_entries: HashMap::new(),
+            compared_table_order: Vec::new(),
             target_db_type: None,
             target_schema_eff: None,
             diff_plan: None,
@@ -216,6 +223,7 @@ impl DataSyncView {
             transfer_batch_size: 1000,
             transfer_create_table: true,
             transfer_sort_by_fk: true,
+            transfer_ignore_fk: true,
             transferring: false,
             active_transfer_id: None,
             transfer_table_index: 0,
@@ -298,6 +306,7 @@ impl DataSyncView {
 
     fn clear_diff_results(&mut self) {
         self.compare_entries.clear();
+        self.compared_table_order.clear();
         self.diff_plan = None;
         self.pending_confirm = false;
         self.error = None;
@@ -314,8 +323,17 @@ impl DataSyncView {
         let Some(target_db) = self.target_db_type else {
             return;
         };
-        let entries: Vec<DataTableCompareEntry> = self
-            .source_tables
+        let target_driver_profile = find_connection(
+            &self.endpoints.connections,
+            &self.endpoints.target.connection_id,
+        )
+        .and_then(|c| c.driver_profile.as_deref());
+        let order = if self.compared_table_order.is_empty() {
+            &self.source_tables
+        } else {
+            &self.compared_table_order
+        };
+        let entries: Vec<DataTableCompareEntry> = order
             .iter()
             .filter_map(|t| self.compare_entries.get(t).cloned())
             .collect();
@@ -330,7 +348,9 @@ impl DataSyncView {
             self.include_update,
             self.include_delete,
             target_db,
+            target_driver_profile,
             self.target_schema_eff.as_deref(),
+            self.ignore_foreign_key_checks,
         ));
         self.pending_confirm = false;
     }
@@ -374,6 +394,7 @@ impl DataSyncView {
                 self.compare_current.clear();
                 self.compare_cancel = Some(cancel);
                 self.compare_entries.clear();
+                self.compared_table_order.clear();
                 self.diff_plan = None;
                 self.pending_confirm = false;
                 self.error = None;
@@ -397,6 +418,9 @@ impl DataSyncView {
                         if let Some(entry) = progress.entry {
                             if this.selected_table.is_none() {
                                 this.selected_table = Some(entry.table_name.clone());
+                            }
+                            if !this.compared_table_order.contains(&entry.table_name) {
+                                this.compared_table_order.push(entry.table_name.clone());
                             }
                             this.compare_entries.insert(entry.table_name.clone(), entry);
                         }
@@ -440,7 +464,10 @@ impl DataSyncView {
             cx.notify();
             return;
         }
-        let is_prod = target_conn.is_some_and(|c| c.is_production);
+        let target_database = self.endpoints.target.database.clone();
+        let is_prod = target_conn.is_some_and(|c| {
+            sync_backend::connection_item_is_production_database(c, &target_database)
+        });
 
         match self.mode {
             DataSyncMode::Diff => {
@@ -556,6 +583,7 @@ impl DataSyncView {
             mode: self.transfer_mode.clone(),
             create_table: self.transfer_create_table,
             sort_by_fk: self.transfer_sort_by_fk,
+            ignore_foreign_key_checks: self.transfer_ignore_fk,
             batch_size: self.transfer_batch_size,
         };
         let source = self.endpoints.source.to_endpoint();
@@ -1192,11 +1220,25 @@ impl Render for DataSyncView {
         let colors = cx.theme().colors;
         let mono = crate::fonts::active(cx).query_family;
         let busy = self.is_busy();
-        let target_is_readonly = find_connection(
+        let target_conn = find_connection(
             &self.endpoints.connections,
             &self.endpoints.target.connection_id,
-        )
-        .is_some_and(|c| c.read_only);
+        );
+        let target_is_readonly = target_conn.is_some_and(|c| c.read_only);
+        let active_target_db = target_conn.map(|c| c.db_type).or(self.target_db_type);
+        let active_target_profile = target_conn.and_then(|c| c.driver_profile.as_deref());
+        let diff_supports_fk_toggle = active_target_db.is_some_and(|db| {
+            omdb_core::data_compare::supports_data_sync_foreign_key_check_toggle(
+                db,
+                active_target_profile,
+            )
+        });
+        let transfer_supports_fk_toggle = active_target_db.is_some_and(|db| {
+            omdb_core::data_compare::supports_mysql_foreign_key_check_toggle(
+                db,
+                active_target_profile,
+            )
+        });
         let endpoints_ready = self.endpoints.source.to_endpoint().is_ready()
             && self.endpoints.target.to_endpoint().is_ready();
 
@@ -1332,6 +1374,7 @@ impl Render for DataSyncView {
                     .px_4()
                     .py_1p5()
                     .gap_4()
+                    .flex_wrap()
                     .items_center()
                     .border_b_1()
                     .border_color(colors.border)
@@ -1353,6 +1396,14 @@ impl Render for DataSyncView {
                         self.include_delete,
                         Box::new(|this, v| this.include_delete = v),
                     ))
+                    .when(diff_supports_fk_toggle, |this| {
+                        this.child(make_toggle(
+                            "data-diff-ignore-fk",
+                            tr("禁用外键检查"),
+                            self.ignore_foreign_key_checks,
+                            Box::new(|this, v| this.ignore_foreign_key_checks = v),
+                        ))
+                    })
             }
             DataSyncMode::Transfer => {
                 let cur_mode = self.transfer_mode.clone();
@@ -1416,11 +1467,13 @@ impl Render for DataSyncView {
 
                 let w_ct = weak.clone();
                 let w_fk = weak.clone();
+                let w_ignore_fk = weak.clone();
                 h_flex()
                     .w_full()
                     .px_4()
                     .py_1p5()
                     .gap_4()
+                    .flex_wrap()
                     .items_center()
                     .border_b_1()
                     .border_color(colors.border)
@@ -1490,6 +1543,29 @@ impl Render for DataSyncView {
                             )
                             .child(div().text_xs().child(tr("按外键依赖排序"))),
                     )
+                    .when(transfer_supports_fk_toggle, |this| {
+                        this.child(
+                            h_flex()
+                                .gap_1p5()
+                                .items_center()
+                                .child(
+                                    accent_switch(
+                                        "data-transfer-ignore-fk",
+                                        tr("禁用外键检查"),
+                                        self.transfer_ignore_fk,
+                                    )
+                                    .disabled(busy)
+                                    .on_click(move |v, _, cx| {
+                                        let v = *v;
+                                        let _ = w_ignore_fk.update(cx, |this, cx| {
+                                            this.transfer_ignore_fk = v;
+                                            cx.notify();
+                                        });
+                                    }),
+                                )
+                                .child(div().text_xs().child(tr("禁用外键检查"))),
+                        )
+                    })
             }
         };
 

@@ -449,7 +449,10 @@ impl SchemaSyncView {
             cx.notify();
             return;
         }
-        let needs_confirm = target_conn.is_some_and(|c| c.is_production) || sql_contains_drop(&sql);
+        let target_database = self.endpoints.target.database.clone();
+        let needs_confirm = target_conn.is_some_and(|c| {
+            sync_backend::connection_item_is_production_database(c, &target_database)
+        }) || sql_contains_drop(&sql);
         if needs_confirm && !self.pending_confirm {
             self.pending_confirm = true;
             self.active_pane = SchemaSyncPane::SyncSql;

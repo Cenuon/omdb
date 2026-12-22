@@ -9,9 +9,10 @@ use std::sync::Arc;
 
 use omdb_core::data_compare::{
     build_data_compare_sync_plan, prepare_data_compare_from_tables,
-    prepare_data_compare_missing_target, DataCompareFromTablesOptions,
-    DataCompareFromTablesPreparation, DataCompareMissingTargetOptions, DataCompareResult,
-    DataCompareSyncPlan, DataCompareSyncPlanOptions, DataCompareSyncPlanTableOptions,
+    prepare_data_compare_missing_target, wrap_data_sync_plan_with_foreign_key_checks,
+    DataCompareFromTablesOptions, DataCompareFromTablesPreparation,
+    DataCompareMissingTargetOptions, DataCompareResult, DataCompareSyncPlan,
+    DataCompareSyncPlanOptions, DataCompareSyncPlanTableOptions,
 };
 use omdb_core::data_grid_sql::DataGridColumnInfo;
 use omdb_core::db::{ColumnInfo, FunctionInfo, SequenceInfo, TableInfo};
@@ -46,10 +47,41 @@ pub(crate) struct SyncConnectionItem {
     pub id: String,
     pub name: String,
     pub db_type: DatabaseType,
+    pub driver_profile: Option<String>,
     pub default_database: Option<String>,
     pub default_schema: Option<String>,
     pub read_only: bool,
     pub is_production: bool,
+    pub production_databases: Vec<String>,
+}
+
+/// Canonical production check for a sync endpoint connection against the actual
+/// target database, using the shared core semantics via a minimal typed config.
+/// Falls back to the shared raw-flag matcher only if the typed config cannot be
+/// built.
+pub(crate) fn connection_item_is_production_database(
+    item: &SyncConnectionItem,
+    database: &str,
+) -> bool {
+    let config = serde_json::json!({
+        "id": item.id,
+        "name": item.name,
+        "db_type": item.db_type,
+        "host": "",
+        "port": 0,
+        "username": "",
+        "password": "",
+        "is_production": item.is_production,
+        "production_databases": item.production_databases,
+    });
+    match serde_json::from_value::<omdb_core::models::connection::ConnectionConfig>(config) {
+        Ok(config) => omdb_core::production_safety::is_production_database(&config, database),
+        Err(_) => crate::production_database_matches(
+            item.is_production,
+            &item.production_databases,
+            database,
+        ),
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -148,6 +180,7 @@ pub(crate) struct BulkTransferOptions {
     pub mode: TransferMode,
     pub create_table: bool,
     pub sort_by_fk: bool,
+    pub ignore_foreign_key_checks: bool,
     pub batch_size: usize,
 }
 
@@ -183,10 +216,12 @@ pub(crate) fn list_connections() -> Result<Vec<SyncConnectionItem>, String> {
                 id: c.id,
                 name: c.name,
                 db_type: c.db_type,
+                driver_profile: c.driver_profile,
                 default_database: c.database,
                 default_schema: c.default_schema,
                 read_only: c.read_only,
                 is_production: c.is_production,
+                production_databases: c.production_databases,
             })
             .collect())
     })
@@ -456,6 +491,28 @@ pub(crate) fn split_statements(sql: &str, db_type: DatabaseType) -> Vec<String> 
         .collect()
 }
 
+fn sqlite_foreign_keys_pragma_toggle(stmt: &str) -> Option<bool> {
+    let trimmed = stmt.trim().trim_end_matches(';').trim();
+    let (lhs, rhs) = trimmed.split_once('=')?;
+    let mut parts = lhs.split_whitespace();
+    let kw = parts.next()?;
+    let name = parts.next()?;
+    if parts.next().is_some()
+        || !kw.eq_ignore_ascii_case("PRAGMA")
+        || !name.eq_ignore_ascii_case("foreign_keys")
+    {
+        return None;
+    }
+    let value = rhs.trim();
+    if value.eq_ignore_ascii_case("OFF") || value == "0" {
+        Some(false)
+    } else if value.eq_ignore_ascii_case("ON") || value == "1" {
+        Some(true)
+    } else {
+        None
+    }
+}
+
 pub(crate) fn start_execute_sql_script(
     target: SyncEndpoint,
     target_db_type: DatabaseType,
@@ -487,6 +544,15 @@ pub(crate) fn start_execute_sql_script(
             return;
         }
 
+        let session_id = format!("sync-script-{}", uuid::Uuid::new_v4());
+        let pool_db = (!target.database.is_empty()).then_some(target.database.as_str());
+        let exec_options = QueryExecutionOptions {
+            client_session_id: Some(session_id.clone()),
+            ..Default::default()
+        };
+        let mut sqlite_fk_disabled_needs_restore = false;
+        let mut aborted_early = false;
+
         let total = statements.len();
         let schema_owned = target.schema_opt().map(ToOwned::to_owned);
         for (index, stmt) in statements.into_iter().enumerate() {
@@ -500,7 +566,8 @@ pub(crate) fn start_execute_sql_script(
                     finished: true,
                     cancelled: true,
                 });
-                return;
+                aborted_early = true;
+                break;
             }
             let res = execute_sql_statement_with_options_typed(
                 &app,
@@ -509,12 +576,17 @@ pub(crate) fn start_execute_sql_script(
                 &stmt,
                 schema_owned.as_deref(),
                 None,
-                QueryExecutionOptions::default(),
+                exec_options.clone(),
             )
             .await;
 
             match res {
                 Ok(_) => {
+                    if target_db_type == DatabaseType::Sqlite {
+                        if let Some(enabled) = sqlite_foreign_keys_pragma_toggle(&stmt) {
+                            sqlite_fk_disabled_needs_restore = !enabled;
+                        }
+                    }
                     let is_last = index + 1 == total;
                     let _ = tx.send(SqlExecEvent {
                         index,
@@ -536,9 +608,27 @@ pub(crate) fn start_execute_sql_script(
                         finished: true,
                         cancelled: false,
                     });
-                    return;
+                    aborted_early = true;
+                    break;
                 }
             }
+        }
+
+        let closed = app
+            .close_client_session_pool(&target.connection_id, pool_db, &session_id)
+            .await
+            .unwrap_or(false);
+        if !closed && aborted_early && sqlite_fk_disabled_needs_restore {
+            let _ = execute_sql_statement_with_options_typed(
+                &app,
+                &target.connection_id,
+                &target.database,
+                "PRAGMA foreign_keys = ON",
+                schema_owned.as_deref(),
+                None,
+                exec_options,
+            )
+            .await;
         }
     });
 
@@ -592,6 +682,31 @@ fn match_columns_for_diff(
     )
 }
 
+fn resolve_fk_ordered_tables(tables: &[String], raw_edges: &[(String, String)]) -> Vec<String> {
+    if tables.len() <= 1 || raw_edges.is_empty() {
+        return tables.to_vec();
+    }
+    let canonical_by_lower: HashMap<String, &str> = tables
+        .iter()
+        .map(|name| (name.to_ascii_lowercase(), name.as_str()))
+        .collect();
+    let normalized_edges: Vec<(String, String)> = raw_edges
+        .iter()
+        .filter_map(|(child, parent)| {
+            let child_name = canonical_by_lower.get(&child.to_ascii_lowercase())?;
+            let parent_name = canonical_by_lower.get(&parent.to_ascii_lowercase())?;
+            if child_name == parent_name {
+                return None;
+            }
+            Some(((*child_name).to_string(), (*parent_name).to_string()))
+        })
+        .collect();
+    if normalized_edges.is_empty() {
+        return tables.to_vec();
+    }
+    transfer::sort_table_names_by_dependencies(tables, &normalized_edges, true)
+}
+
 pub(crate) fn start_compare_tables_data(
     source: SyncEndpoint,
     target: SyncEndpoint,
@@ -639,8 +754,57 @@ pub(crate) fn start_compare_tables_data(
             .map(|name| (name.to_ascii_lowercase(), name.clone()))
             .collect();
 
-        let total = tables.len();
-        for (idx, table_name) in tables.into_iter().enumerate() {
+        let ordered_tables = if tables.len() > 1 {
+            let mut raw_edges = Vec::new();
+            for table_name in &tables {
+                if cancel.load(Ordering::Relaxed) {
+                    let _ = tx.send(DataCompareProgress {
+                        completed: 0,
+                        total: tables.len(),
+                        current_table: table_name.clone(),
+                        entry: None,
+                        target_db_type: Some(target_db_type),
+                        target_schema: target_schema_opt.clone(),
+                        finished: true,
+                        cancelled: true,
+                        error: None,
+                    });
+                    return;
+                }
+                let fks = if let Some(target_table) =
+                    target_lower_map.get(&table_name.to_ascii_lowercase())
+                {
+                    list_foreign_keys_core(
+                        &app,
+                        &target.connection_id,
+                        &target.database,
+                        &target_schema_eff,
+                        target_table,
+                    )
+                    .await
+                    .unwrap_or_default()
+                } else {
+                    list_foreign_keys_core(
+                        &app,
+                        &source.connection_id,
+                        &source.database,
+                        &source_schema,
+                        table_name,
+                    )
+                    .await
+                    .unwrap_or_default()
+                };
+                for fk in fks {
+                    raw_edges.push((table_name.clone(), fk.ref_table));
+                }
+            }
+            resolve_fk_ordered_tables(&tables, &raw_edges)
+        } else {
+            tables
+        };
+
+        let total = ordered_tables.len();
+        for (idx, table_name) in ordered_tables.into_iter().enumerate() {
             if cancel.load(Ordering::Relaxed) {
                 let _ = tx.send(DataCompareProgress {
                     completed: idx,
@@ -859,6 +1023,7 @@ pub(crate) fn start_compare_tables_data(
     Ok(rx)
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn rebuild_data_sync_plan(
     entries: &[DataTableCompareEntry],
     selected_tables: &HashSet<String>,
@@ -866,7 +1031,9 @@ pub(crate) fn rebuild_data_sync_plan(
     include_update: bool,
     include_delete: bool,
     target_db_type: DatabaseType,
+    target_driver_profile: Option<&str>,
     target_schema: Option<&str>,
+    ignore_foreign_key_checks: bool,
 ) -> DataCompareSyncPlan {
     let tables = entries
         .iter()
@@ -908,7 +1075,12 @@ pub(crate) fn rebuild_data_sync_plan(
         })
         .collect::<Vec<_>>();
 
-    build_data_compare_sync_plan(DataCompareSyncPlanOptions { tables })
+    let plan = build_data_compare_sync_plan(DataCompareSyncPlanOptions { tables });
+    if ignore_foreign_key_checks {
+        wrap_data_sync_plan_with_foreign_key_checks(plan, target_db_type, target_driver_profile)
+    } else {
+        plan
+    }
 }
 
 pub(crate) fn start_bulk_transfer(
@@ -1071,19 +1243,48 @@ pub(crate) fn start_bulk_transfer(
             return;
         }
 
+        let checks_disabled_pool = if options.ignore_foreign_key_checks {
+            let target_profile = {
+                let configs = app.configs.read().await;
+                configs
+                    .get(&target.connection_id)
+                    .and_then(|config| config.driver_profile.clone())
+            };
+            if omdb_core::data_compare::supports_mysql_foreign_key_check_toggle(
+                target_db_type,
+                target_profile.as_deref(),
+            ) {
+                match app.pool_handle(&target_pool_key).await {
+                    Some(omdb_core::connection::PoolKind::Mysql(pool, _))
+                        if !pool.is_stateless_http_tunnel() =>
+                    {
+                        Some(target_pool_key.clone())
+                    }
+                    _ => None,
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+
         let tx_progress = tx.clone();
-        let terminal = run_transfer(
-            app,
-            req,
-            source_db_type,
-            target_db_type,
-            source_pool_key,
-            target_pool_key,
-            None,
-            None,
-            move |progress| {
-                let _ = tx_progress.send(progress);
-            },
+        let terminal = transfer::with_transfer_target_foreign_key_checks_disabled(
+            checks_disabled_pool,
+            run_transfer(
+                app,
+                req,
+                source_db_type,
+                target_db_type,
+                source_pool_key,
+                target_pool_key,
+                None,
+                None,
+                move |progress| {
+                    let _ = tx_progress.send(progress);
+                },
+            ),
         )
         .await;
         let _ = tx.send(terminal);
@@ -1098,5 +1299,186 @@ pub(crate) fn cancel_bulk_transfer(transfer_id: String) {
         handle.spawn(async move {
             transfer::set_cancelled(&transfer_id).await;
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use omdb_core::data_compare::DataCompareRow;
+
+    fn sample_entry(table: &str, added_id: i64) -> DataTableCompareEntry {
+        let mut values = HashMap::new();
+        values.insert("id".to_string(), serde_json::json!(added_id));
+        let mut key_values = HashMap::new();
+        key_values.insert("id".to_string(), serde_json::json!(added_id));
+        let diff = DataCompareResult {
+            added: vec![DataCompareRow {
+                key: added_id.to_string(),
+                key_values,
+                values,
+            }],
+            removed: Vec::new(),
+            modified: Vec::new(),
+            ignored_only_count: 0,
+        };
+        DataTableCompareEntry {
+            table_name: table.to_string(),
+            target_table_name: table.to_string(),
+            target_exists: true,
+            columns: vec!["id".to_string()],
+            key_columns: vec!["id".to_string()],
+            column_info: Vec::new(),
+            preparation: Some(DataCompareFromTablesPreparation {
+                result: diff,
+                sync_statements: Vec::new(),
+                sync_sql: String::new(),
+                pre_sync_statements: Vec::new(),
+                source_row_count: 1,
+                target_row_count: 0,
+                source_truncated: false,
+                target_truncated: false,
+                row_budget: 100,
+                sync_eligible: true,
+                degradation_level: Some("full".to_string()),
+                sampling_rate: Some(1.0),
+                confidence_score: Some(1.0),
+                verification_method: Some("full_compare".to_string()),
+                source_checksums: None,
+                target_checksums: None,
+            }),
+            error: None,
+        }
+    }
+
+    #[test]
+    fn rebuild_data_sync_plan_wraps_mysql_and_sqlite_when_enabled() {
+        let entries = vec![sample_entry("manuscripts", 1)];
+        let selected: HashSet<String> = ["manuscripts".to_string()].into_iter().collect();
+
+        let mysql_wrapped = rebuild_data_sync_plan(
+            &entries,
+            &selected,
+            true,
+            true,
+            false,
+            DatabaseType::Mysql,
+            None,
+            Some("platform"),
+            true,
+        );
+        assert_eq!(mysql_wrapped.statement_count, 3);
+        assert_eq!(mysql_wrapped.sync_statements[0], "SET FOREIGN_KEY_CHECKS = 0;");
+        assert!(mysql_wrapped.sync_statements[1].starts_with("INSERT INTO `platform`.`manuscripts`"));
+        assert_eq!(mysql_wrapped.sync_statements[2], "SET FOREIGN_KEY_CHECKS = 1;");
+
+        let mysql_plain = rebuild_data_sync_plan(
+            &entries,
+            &selected,
+            true,
+            true,
+            false,
+            DatabaseType::Mysql,
+            None,
+            Some("platform"),
+            false,
+        );
+        assert_eq!(mysql_plain.statement_count, 1);
+
+        let sqlite_wrapped = rebuild_data_sync_plan(
+            &entries,
+            &selected,
+            true,
+            true,
+            false,
+            DatabaseType::Sqlite,
+            None,
+            None,
+            true,
+        );
+        assert_eq!(sqlite_wrapped.statement_count, 3);
+        assert_eq!(sqlite_wrapped.sync_statements[0], "PRAGMA foreign_keys = OFF;");
+        assert_eq!(sqlite_wrapped.sync_statements[2], "PRAGMA foreign_keys = ON;");
+
+        let doris_plan = rebuild_data_sync_plan(
+            &entries,
+            &selected,
+            true,
+            true,
+            false,
+            DatabaseType::Mysql,
+            Some("doris"),
+            Some("platform"),
+            true,
+        );
+        assert_eq!(doris_plan.statement_count, 1);
+
+        let pg_plan = rebuild_data_sync_plan(
+            &entries,
+            &selected,
+            true,
+            true,
+            false,
+            DatabaseType::Postgres,
+            None,
+            Some("public"),
+            true,
+        );
+        assert_eq!(pg_plan.statement_count, 1);
+
+        let empty_plan = rebuild_data_sync_plan(
+            &entries,
+            &selected,
+            false,
+            false,
+            false,
+            DatabaseType::Mysql,
+            None,
+            Some("platform"),
+            true,
+        );
+        assert_eq!(empty_plan.statement_count, 0);
+        assert!(empty_plan.sync_sql.is_empty());
+    }
+
+    #[test]
+    fn resolve_fk_ordered_tables_sorts_parents_first_and_skips_self_fks() {
+        let tables = vec!["manuscripts".to_string(), "users".to_string()];
+        let edges = vec![
+            ("MANUSCRIPTS".to_string(), "Users".to_string()),
+            ("users".to_string(), "users".to_string()),
+        ];
+        assert_eq!(
+            resolve_fk_ordered_tables(&tables, &edges),
+            vec!["users".to_string(), "manuscripts".to_string()]
+        );
+
+        let self_only = vec![("users".to_string(), "users".to_string())];
+        assert_eq!(resolve_fk_ordered_tables(&tables, &self_only), tables);
+    }
+
+    #[test]
+    fn sqlite_foreign_keys_pragma_toggle_parses_variants() {
+        assert_eq!(
+            sqlite_foreign_keys_pragma_toggle("PRAGMA foreign_keys = OFF;"),
+            Some(false)
+        );
+        assert_eq!(
+            sqlite_foreign_keys_pragma_toggle("  pragma   FOREIGN_KEYS=0 "),
+            Some(false)
+        );
+        assert_eq!(
+            sqlite_foreign_keys_pragma_toggle("PRAGMA foreign_keys = ON;"),
+            Some(true)
+        );
+        assert_eq!(
+            sqlite_foreign_keys_pragma_toggle("pragma foreign_keys = 1"),
+            Some(true)
+        );
+        assert_eq!(sqlite_foreign_keys_pragma_toggle("PRAGMA foreign_keys;"), None);
+        assert_eq!(
+            sqlite_foreign_keys_pragma_toggle("SELECT 'PRAGMA foreign_keys = OFF'"),
+            None
+        );
     }
 }
