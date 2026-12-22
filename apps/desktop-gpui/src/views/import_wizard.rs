@@ -187,6 +187,9 @@ pub(crate) struct ImportWizard {
     pub run_epoch: u64,
     pub mappings: Vec<ImportMapping>,
     pub mode: TableImportMode,
+    /// Explicit acknowledgment of the production / truncate risk. Cleared on
+    /// every reopen and whenever the user switches into Truncate mode.
+    pub acknowledged_risk: bool,
     pub busy: bool,
     pub result: Option<TableImportSummary>,
     pub error: Option<String>,
@@ -222,6 +225,7 @@ impl ImportWizard {
             run_epoch: 0,
             mappings: Vec::new(),
             mode: TableImportMode::Append,
+            acknowledged_risk: false,
             busy: false,
             result: None,
             error: None,
@@ -250,6 +254,88 @@ fn display_value(value: &serde_json::Value) -> String {
     }
 }
 
+/// Safety summary shown on the confirmation step and enforced by `start_import`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct ImportRiskPolicy {
+    is_production: bool,
+    is_truncate: bool,
+    requires_acknowledgment: bool,
+    can_start: bool,
+}
+
+/// Production targets and Truncate mode both require an explicit checkbox
+/// acknowledgment; nothing can start until it is checked.
+fn import_risk_policy(
+    is_production: bool,
+    is_truncate: bool,
+    acknowledged: bool,
+) -> ImportRiskPolicy {
+    let requires_acknowledgment = is_production || is_truncate;
+    ImportRiskPolicy {
+        is_production,
+        is_truncate,
+        requires_acknowledgment,
+        can_start: !requires_acknowledgment || acknowledged,
+    }
+}
+
+/// Choosing Truncate always clears the previous acknowledgment so the user must
+/// explicitly accept clearing the table.
+fn acknowledgment_after_mode_choice(mode: TableImportMode, acknowledged: bool) -> bool {
+    if matches!(mode, TableImportMode::Truncate) {
+        false
+    } else {
+        acknowledged
+    }
+}
+
+/// What an import completion must refresh (`active_reload`) and which cached
+/// table results must be dropped (`invalidate_keys`).
+///
+/// Identity matching includes `TabKind::Table` plus connection, database,
+/// schema and table. A successful import always refreshes/invalidates; a failed
+/// import only does so for Truncate mode, where rows may already have been
+/// cleared or partially written before the error. A non-mutating early failure
+/// in Append mode leaves the table and its cache untouched.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct ImportCompletionPlan {
+    active_reload: Option<usize>,
+    invalidate_keys: Vec<String>,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn import_completion_plan(
+    tabs: &[Tab],
+    active: Option<usize>,
+    show_query: bool,
+    connection_id: &str,
+    database: &str,
+    schema: &str,
+    table: &str,
+    succeeded: bool,
+    truncate: bool,
+) -> ImportCompletionPlan {
+    if !(succeeded || truncate) {
+        return ImportCompletionPlan::default();
+    }
+    let mut plan = ImportCompletionPlan::default();
+    for (index, tab) in tabs.iter().enumerate() {
+        if tab.kind != TabKind::Table
+            || tab.connection_id != connection_id
+            || tab.database != database
+            || tab.schema != schema
+            || tab.table != table
+        {
+            continue;
+        }
+        plan.invalidate_keys.push(tab.key.clone());
+        if !show_query && active == Some(index) {
+            plan.active_reload = Some(index);
+        }
+    }
+    plan
+}
+
 impl Omdb {
     pub(crate) fn open_import_wizard(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(tab) = self.active.and_then(|index| self.tabs.get(index)).cloned() else {
@@ -258,6 +344,15 @@ impl Omdb {
         };
         if tab.kind != TabKind::Table {
             self.show_notice(tr("先打开一张表"), cx);
+            return;
+        }
+        if self
+            .connections
+            .iter()
+            .find(|connection| connection.id == tab.connection_id)
+            .is_some_and(Connection::is_read_only)
+        {
+            self.read_only_notice(cx);
             return;
         }
         let main_window = window.window_handle().window_id();
@@ -287,6 +382,10 @@ impl Omdb {
         else {
             return;
         };
+        if connection.is_read_only() {
+            self.read_only_notice(cx);
+            return;
+        }
         let schema = self.database_schema(&connection, database);
         let active_matches = self
             .active
@@ -1135,8 +1234,19 @@ impl Omdb {
             .map(encoding_label);
         let mode_append = matches!(wizard.mode, TableImportMode::Append);
         let mode_truncate = matches!(wizard.mode, TableImportMode::Truncate);
+        let is_production = self
+            .connections
+            .iter()
+            .find(|connection| connection.id == wizard.target.connection_id)
+            .is_some_and(|connection| connection.is_production_database(&wizard.target.database));
+        let risk = import_risk_policy(
+            is_production,
+            mode_truncate,
+            wizard.acknowledged_risk,
+        );
         let append_weak = weak.clone();
         let truncate_weak = weak.clone();
+        let ack_weak = weak.clone();
         let summary_row = |label: &'static str, value: String| {
             h_flex()
                 .gap_4()
@@ -1152,7 +1262,67 @@ impl Omdb {
             .overflow_y_scroll()
             .child(summary_row(tr("文件"), file_name))
             .child(summary_row(tr("格式"), wizard.format.label().to_string()))
-            .child(summary_row(tr("目标表"), target_table))
+            .child(
+                h_flex()
+                    .gap_4()
+                    .py_1()
+                    .child(
+                        div()
+                            .w(px(120.))
+                            .flex_none()
+                            .text_xs()
+                            .text_color(colors.muted_foreground)
+                            .child(tr("目标表")),
+                    )
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .items_center()
+                            .min_w_0()
+                            .child(div().min_w_0().truncate().text_sm().child(target_table.clone()))
+                            .when(is_production, |this| {
+                                this.child(crate::ui::controls::status_tag(
+                                    "PROD",
+                                    colors.danger,
+                                    colors,
+                                ))
+                            }),
+                    ),
+            )
+            .when(mode_truncate, |this| {
+                this.child(
+                    div()
+                        .w_full()
+                        .p_2()
+                        .rounded(px(ui::tokens::CONTROL_RADIUS))
+                        .border_1()
+                        .border_color(colors.danger.opacity(0.4))
+                        .bg(colors.danger.opacity(0.08))
+                        .text_xs()
+                        .text_color(colors.danger)
+                        .child(trf(
+                            "警告：「清空后导入」会先删除表「{table}」中的所有现有行，再写入导入数据。",
+                            &[("table", target_table.clone())],
+                        )),
+                )
+            })
+            .when(is_production, |this| {
+                this.child(
+                    div()
+                        .w_full()
+                        .p_2()
+                        .rounded(px(ui::tokens::CONTROL_RADIUS))
+                        .border_1()
+                        .border_color(colors.danger.opacity(0.4))
+                        .bg(colors.danger.opacity(0.08))
+                        .text_xs()
+                        .text_color(colors.danger)
+                        .child(trf(
+                            "警告：目标表「{table}」位于生产环境，导入将修改生产数据，请确认后再继续。",
+                            &[("table", target_table.clone())],
+                        )),
+                )
+            })
             .child(summary_row(tr("行数"), rows.to_string()))
             .child(summary_row(tr("映射字段"), mapped_fields.to_string()))
             .when_some(detected_encoding, |this, encoding| {
@@ -1184,6 +1354,10 @@ impl Omdb {
                                         let _ = append_weak.update(cx, |this, cx| {
                                             if let Some(wizard) = this.import_wizard.as_mut() {
                                                 wizard.mode = TableImportMode::Append;
+                                                wizard.acknowledged_risk = acknowledgment_after_mode_choice(
+                                                    TableImportMode::Append,
+                                                    wizard.acknowledged_risk,
+                                                );
                                             }
                                             cx.notify();
                                         });
@@ -1200,6 +1374,10 @@ impl Omdb {
                                         let _ = truncate_weak.update(cx, |this, cx| {
                                             if let Some(wizard) = this.import_wizard.as_mut() {
                                                 wizard.mode = TableImportMode::Truncate;
+                                                wizard.acknowledged_risk = acknowledgment_after_mode_choice(
+                                                    TableImportMode::Truncate,
+                                                    wizard.acknowledged_risk,
+                                                );
                                             }
                                             cx.notify();
                                         });
@@ -1208,6 +1386,31 @@ impl Omdb {
                             ),
                     ),
             )
+            .when(risk.requires_acknowledgment, |this| {
+                this.child(
+                    v_flex()
+                        .gap_1()
+                        .p_2()
+                        .rounded(px(ui::tokens::CONTROL_RADIUS))
+                        .border_1()
+                        .border_color(colors.warning.opacity(0.4))
+                        .bg(colors.warning.opacity(0.08))
+                        .child(
+                            Checkbox::new("import-ack-risk")
+                                .checked(wizard.acknowledged_risk)
+                                .label(tr("我已了解上述风险，确认继续导入"))
+                                .on_click(move |checked, _, cx| {
+                                    let checked = *checked;
+                                    let _ = ack_weak.update(cx, |this, cx| {
+                                        if let Some(wizard) = this.import_wizard.as_mut() {
+                                            wizard.acknowledged_risk = checked;
+                                        }
+                                        cx.notify();
+                                    });
+                                }),
+                        ),
+                )
+            })
             .into_any_element()
     }
 
@@ -1347,7 +1550,19 @@ impl Omdb {
                     .iter()
                     .any(|mapping| !mapping.target.trim().is_empty()),
             ),
-            ImportStep::Confirm => (tr("开始导入"), true),
+            ImportStep::Confirm => {
+                let is_production = self
+                    .connections
+                    .iter()
+                    .find(|connection| connection.id == wizard.target.connection_id)
+                    .is_some_and(|connection| {
+                        connection.is_production_database(&wizard.target.database)
+                    });
+                let is_truncate = matches!(wizard.mode, TableImportMode::Truncate);
+                let risk =
+                    import_risk_policy(is_production, is_truncate, wizard.acknowledged_risk);
+                (tr("开始导入"), risk.can_start)
+            }
             ImportStep::Execute => (tr("关闭"), true),
         };
         let primary = !matches!(wizard.step, ImportStep::Execute);
@@ -1601,6 +1816,36 @@ impl Omdb {
             return;
         };
         let target = wizard.target.clone();
+        let Some(connection) = self
+            .connections
+            .iter()
+            .find(|connection| connection.id == target.connection_id)
+            .cloned()
+        else {
+            if let Some(wizard) = self.import_wizard.as_mut() {
+                wizard.error = Some(tr("连接不可用").to_string());
+            }
+            cx.notify();
+            return;
+        };
+        if connection.is_read_only() {
+            let message = tr("只读连接，禁止执行写操作").to_string();
+            if let Some(wizard) = self.import_wizard.as_mut() {
+                wizard.error = Some(message);
+            }
+            self.read_only_notice(cx);
+            cx.notify();
+            return;
+        }
+        let is_production = connection.is_production_database(&target.database);
+        let is_truncate = matches!(wizard.mode, TableImportMode::Truncate);
+        if !import_risk_policy(is_production, is_truncate, wizard.acknowledged_risk).can_start {
+            if let Some(wizard) = self.import_wizard.as_mut() {
+                wizard.error = Some(tr("请先勾选确认风险后再开始导入").to_string());
+            }
+            cx.notify();
+            return;
+        }
         let mappings: Vec<TableImportColumnMapping> = wizard
             .mappings
             .iter()
@@ -1661,23 +1906,37 @@ impl Omdb {
                     return;
                 }
                 wizard.busy = false;
+                let succeeded = result.is_ok();
+                let truncate = matches!(wizard.mode, TableImportMode::Truncate);
                 match result {
                     Ok(summary) => wizard.result = Some(summary),
                     Err(error) => wizard.error = Some(error),
                 }
                 let target = wizard.target.clone();
-                // The main window may have moved to another tab while the
-                // import window was open; reloading that tab would hide the
-                // result (and discard its own view state) for no reason.
-                let same_table = this
-                    .active
-                    .and_then(|index| this.tabs.get(index))
-                    .is_some_and(|tab| {
-                        tab.connection_id == target.connection_id
-                            && tab.database == target.database
-                            && tab.table == target.table
-                    });
-                if same_table {
+                // Identity is the full table-tab key (kind + connection +
+                // database + schema + table), not a display label or a bare
+                // database/table pair. A successful import refreshes/invalidates
+                // matching tabs; a failed Truncate import may already have
+                // changed rows, so it does too. An Append-mode early error
+                // leaves the table and its cache untouched.
+                let plan = import_completion_plan(
+                    &this.tabs,
+                    this.active,
+                    this.show_query,
+                    &target.connection_id,
+                    &target.database,
+                    &target.schema,
+                    &target.table,
+                    succeeded,
+                    truncate,
+                );
+                if !plan.invalidate_keys.is_empty() {
+                    let invalidate: std::collections::HashSet<String> =
+                        plan.invalidate_keys.into_iter().collect();
+                    this.table_results
+                        .retain(|key, _| !invalidate.contains(key));
+                }
+                if plan.active_reload.is_some() {
                     this.table_page = 1;
                     this.refresh_active(window, cx);
                 }
@@ -1825,5 +2084,131 @@ impl Render for ImportWindow {
                             .child(title),
                     ),
             )
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn table_tab(
+        key: &str,
+        connection_id: &str,
+        database: &str,
+        schema: &str,
+        table: &str,
+    ) -> Tab {
+        Tab {
+            kind: TabKind::Table,
+            key: key.to_string(),
+            title: table.to_string(),
+            connection_id: connection_id.to_string(),
+            database: database.to_string(),
+            schema: schema.to_string(),
+            table: table.to_string(),
+        }
+    }
+
+    #[test]
+    fn import_risk_policy_requires_ack_for_production_and_truncate() {
+        let plain = import_risk_policy(false, false, false);
+        assert!(!plain.requires_acknowledgment);
+        assert!(plain.can_start);
+
+        let production = import_risk_policy(true, false, false);
+        assert!(production.requires_acknowledgment);
+        assert!(!production.can_start);
+        assert!(import_risk_policy(true, false, true).can_start);
+
+        let truncate = import_risk_policy(false, true, false);
+        assert!(truncate.requires_acknowledgment);
+        assert!(!truncate.can_start);
+        assert!(import_risk_policy(false, true, true).can_start);
+
+        let both = import_risk_policy(true, true, true);
+        assert!(both.is_production && both.is_truncate && both.can_start);
+    }
+
+    #[test]
+    fn switching_into_truncate_clears_previous_acknowledgment() {
+        assert!(!acknowledgment_after_mode_choice(TableImportMode::Truncate, true));
+        assert!(acknowledgment_after_mode_choice(TableImportMode::Append, true));
+    }
+
+    #[test]
+    fn completion_plan_matches_full_table_identity_and_filters_failures() {
+        let tabs = vec![
+            table_tab("target", "conn", "db", "public", "users"),
+            table_tab("other-schema", "conn", "db", "other", "users"),
+            Tab {
+                kind: TabKind::Database,
+                key: "db-tab".into(),
+                title: "db".into(),
+                connection_id: "conn".into(),
+                database: "db".into(),
+                schema: "public".into(),
+                table: "users".into(),
+            },
+            table_tab("target-2", "conn", "db", "public", "users"),
+        ];
+
+        let ok = import_completion_plan(
+            &tabs,
+            Some(0),
+            false,
+            "conn",
+            "db",
+            "public",
+            "users",
+            true,
+            false,
+        );
+        assert_eq!(ok.active_reload, Some(0));
+        assert_eq!(ok.invalidate_keys, vec!["target".to_string(), "target-2".to_string()]);
+
+        // Append-mode failure: no refresh, no invalidation.
+        let append_err = import_completion_plan(
+            &tabs,
+            Some(0),
+            false,
+            "conn",
+            "db",
+            "public",
+            "users",
+            false,
+            false,
+        );
+        assert_eq!(append_err, ImportCompletionPlan::default());
+
+        // Truncate-mode failure: still refresh/invalidate because rows may have changed.
+        let truncate_err = import_completion_plan(
+            &tabs,
+            None,
+            false,
+            "conn",
+            "db",
+            "public",
+            "users",
+            false,
+            true,
+        );
+        assert_eq!(truncate_err.active_reload, None);
+        assert_eq!(truncate_err.invalidate_keys, vec!["target".to_string(), "target-2".to_string()]);
+
+        // A query tab in front never triggers an active table reload.
+        let query_active = import_completion_plan(
+            &tabs,
+            Some(1),
+            true,
+            "conn",
+            "db",
+            "public",
+            "users",
+            true,
+            false,
+        );
+        assert_eq!(query_active.active_reload, None);
+        assert_eq!(query_active.invalidate_keys.len(), 2);
     }
 }
