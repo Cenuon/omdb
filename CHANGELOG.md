@@ -6,6 +6,56 @@ entry corresponds to a `desktop-vX.Y.Z` GitHub tag and release.
 
 ## [Unreleased]
 
+### English
+
+#### Added
+
+- Dedicated **Table Export** dialog (`views/export_dialog.rs`) with target/format/scope configuration isolated from active-tab switches.
+- **SQL Query History** tab (`Query → Query History`, `views/query_history.rs`) recording user-initiated SQL runs (`source: "sql"`) with connection/status/keyword filters, cursor pagination, and **Open in New Query** without auto-execution.
+- Multi-line & JSON **Cell Viewer / Editor** dialog (`views/cell_editor.rs`) always available for inspection (including read-only, non-PK, and pending-delete rows), separating `Set NULL`, `Set Empty String`, and literal text editing with client-side `NOT NULL` metadata validation.
+- **Multi-statement SQL execution** (`/api/query/execute-multi`) with a per-statement result-set switcher, execution result metadata cards (`affected_rows`, `truncated`, `QueryMessage` severity/code/detail/hint), and refusal of multi-statement `EXPLAIN`.
+- Cross-connection **Quick-Open Palette** (`Cmd+P`, `views/quick_palette.rs`) indexing local in-memory connections, databases, tables, and workspace actions with explicit unloaded-tree load triggers, `PROD` / read-only badges, and workspace focus restoration so `Cmd+W` remains reliable after `Escape`.
+- **SQL file workflow & shortcut refinements**: SQL file dirty tracking, context-aware `Cmd+S` (`Save`) and `Shift+Cmd+S` (`Save As`), and conflict-free bindings (`Ctrl+Tab` / `Ctrl+Shift+Tab`, `Cmd+.`, `Alt+Cmd+F`, `Cmd+P`).
+- **Redis browser diagnostics & bulk pattern actions**: lazy visible-row `TYPE`/`TTL` metadata loading with Name/Type/TTL sorting, plus bounded, cancellable bulk Set TTL / Persist / Delete by pattern with preflight count caps (`5,000`), cluster/drift/no-rollback notices, production acknowledgment, live progress, and partial-failure reporting. (Key size / collection length diagnostics remain deferred pending core API support.)
+
+#### Changed
+
+- Unified canonical production protection (`is_production` / `production_databases`) backed by `omdb_core::production_safety` across connection form validation (requiring at least one database when selected-scope is active), scope-aware `PROD` and read-only badges, SQL/grid/designer/destructive confirmations, user administration, schema/data sync, import wizard, and Redis browser & console.
+- Multi-statement inline grid saves now execute atomically inside a transaction (`/api/query/execute-transaction`) and fail closed on engines without transaction support.
+- Expanded multi-dialect table operations (`dialect_ops.rs`) for Copy Table, Maintain Table, Privileges, and raw-JSON SQL dump with `DUMP_ROW_LIMIT` truncation warnings, alongside Table Designer DDL fixes for Oracle `ADD (...)`, MySQL `ON UPDATE CURRENT_TIMESTAMP`, and SQL Server `sp_rename`.
+
+#### Fixed
+
+- Fixed SQL `NULL` vs literal string `"NULL"` conflation by introducing an explicit `CellValue` representation across result tables, grid rendering, caches, pending edits, single/composite PK predicates, copy helpers, cell editor, and all export formats (JSON, SQL, CSV with configurable null marker, Markdown, HTML, TXT, XLSX), while keeping untouched new-row defaults distinct from explicit empty strings.
+- Fixed Clear Table and Truncate Table running without confirmation or leaving active table tabs empty and columnless, and enforced fail-closed read-only guards across SQL, table menu, table designer, import wizard, and all Redis bridge mutations (including preventing `skip_safety_check` from overriding read-only connections).
+- Fixed background/bulk tab closes and reloads silently discarding unsaved grid edits, SQL file edits, or Table Designer changes, and tightened Import Wizard post-import refresh/invalidation to match full table identity.
+- Fixed Redis console `Up` / `Down` history navigation to preserve and restore the in-progress draft.
+
+### 中文
+
+#### 新增
+
+- 新增独立 **表数据导出弹窗**（`views/export_dialog.rs`），支持独立配置导出目标、格式与范围，避免切换标签页导致的竞态错导。
+- 新增 **SQL 查询历史** 标签页（`查询 → 查询历史`，`views/query_history.rs`），记录用户发起的 SQL 执行（`source: "sql"`），支持按连接/状态/关键字检索、游标分页加载，以及「在新查询中打开」（仅填充不自动执行）。
+- 新增多行与 JSON **单元格查看 / 编辑器**（`views/cell_editor.rs`），任意单元格（含只读连接、无主键结果集、待删除行）均可查看；严格区分「设为 NULL」「设为空字符串」与字面量文本编辑，并结合列元数据提供已知 `NOT NULL` 客户端校验。
+- 新增 **多语句 SQL 执行**（`/api/query/execute-multi`）与多结果集切换栏，保留 `affected_rows`、`truncated` 与 `QueryMessage`（级别/错误码/详情/提示）执行卡片，并对多语句 `EXPLAIN` 显式拒绝提示。
+- 新增跨连接 **快速打开面板**（`Cmd+P`，`views/quick_palette.rs`），仅索引本地内存已加载的连接、数据库、表与工作区动作（输入过程零网络请求），为未加载连接/库提供显式加载入口、展示 `PROD` / `只读` 徽标，并在 `Esc` 关闭后恢复工作区焦点以保证 `Cmd+W` 正常响应。
+- 完善 **SQL 文件与快捷键体验**：支持 SQL 文件脏状态追踪、上下文感知的 `Cmd+S` 保存与 `Shift+Cmd+S` 另存为，以及无冲突快捷键（`Ctrl+Tab` / `Ctrl+Shift+Tab`、`Cmd+.`、`Alt+Cmd+F`、`Cmd+P`）。
+- 增强 **Redis 浏览器诊断与批量模式操作**：对可见行分批懒加载 `TYPE` / `TTL` 元数据并支持按名称/类型/TTL 排序；新增按当前 Pattern 的有界、可取消批量「设置 TTL / PERSIST / 删除」（上限 `5,000` 个 Key），提供预检计数、Cluster 逐 Key 路由与预检漂移/不可回滚提示、生产库强制勾选确认、实时进度取消与部分失败汇总。（大 Key 体积/集合长度诊断待核心安全 API 支持后补齐。）
+
+#### 优化
+
+- 统一基于 `omdb_core::production_safety` 的生产保护契约（`is_production` / `production_databases`），贯通连接表单校验（按库保护未选库时阻止保存）、按作用域展示的 `PROD` 与 `只读` 徽标、SQL/网格/表设计器/高危操作确认、用户权限管理、结构/数据同步、导入向导及 Redis 浏览器与控制台。
+- 网格多语句批量保存改为通过事务接口（`/api/query/execute-transaction`）原子提交，对不支持事务的引擎 fail-closed 拒执行并给出明确提示。
+- 抽取多方言表操作层（`dialect_ops.rs`），完善复制表、维护表、权限查询及原始 JSON SQL 转储（含 `DUMP_ROW_LIMIT` 截断提示），并修复表设计器中 Oracle `ADD (...)`、MySQL `ON UPDATE CURRENT_TIMESTAMP` 及 SQL Server `sp_rename` 的 DDL 生成。
+
+#### 修复
+
+- 修复 SQL `NULL` 与字面量字符串 `"NULL"` 混淆问题：引入显式 `CellValue` 类型贯通结果集、网格渲染、缓存、暂存编辑、单/联合主键谓词、复制、单元格编辑器及全部导出格式（JSON/SQL/CSV/Markdown/HTML/TXT/XLSX），同时区分新增行未编辑默认列与显式空字符串。
+- 修复「清空表」「截断表」缺少二次确认及清空后活动表标签页空白无列的问题，并在 SQL、表菜单、表设计器、导入向导及全部 Redis 桥接写入口强制落库只读拦截（禁止 `skip_safety_check` 绕过只读策略）。
+- 修复后台标签页/批量关闭及重载静默丢弃未保存网格编辑、SQL 文件或表设计器修改的问题，并修正导入向导完成后的精确表身份刷新与缓存失效逻辑。
+- 修复 Redis 控制台 `↑`/`↓` 历史翻阅，保留并在返回底部时恢复当前未提交草稿。
+
 ## [0.1.22] - 2026-12-21
 
 ### English
