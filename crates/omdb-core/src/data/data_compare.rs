@@ -713,26 +713,90 @@ struct DataCompareSyncPlanTableRef<'a> {
     pre_sync_statements: &'a [String],
 }
 
+pub fn supports_mysql_foreign_key_check_toggle(database_type: DatabaseType, driver_profile: Option<&str>) -> bool {
+    match database_type {
+        DatabaseType::Mysql => !driver_profile
+            .map(|profile| profile.trim().to_ascii_lowercase())
+            .is_some_and(|profile| matches!(profile.as_str(), "doris" | "starrocks" | "manticoresearch" | "selectdb")),
+        DatabaseType::Goldendb => true,
+        _ => false,
+    }
+}
+
+pub fn data_sync_foreign_key_check_statements(
+    database_type: DatabaseType,
+    driver_profile: Option<&str>,
+) -> Option<(&'static str, &'static str)> {
+    if supports_mysql_foreign_key_check_toggle(database_type, driver_profile) {
+        Some(("SET FOREIGN_KEY_CHECKS = 0;", "SET FOREIGN_KEY_CHECKS = 1;"))
+    } else if database_type == DatabaseType::Sqlite {
+        Some(("PRAGMA foreign_keys = OFF;", "PRAGMA foreign_keys = ON;"))
+    } else {
+        None
+    }
+}
+
+pub fn supports_data_sync_foreign_key_check_toggle(
+    database_type: DatabaseType,
+    driver_profile: Option<&str>,
+) -> bool {
+    data_sync_foreign_key_check_statements(database_type, driver_profile).is_some()
+}
+
+pub fn wrap_data_sync_plan_with_foreign_key_checks(
+    mut plan: DataCompareSyncPlan,
+    database_type: DatabaseType,
+    driver_profile: Option<&str>,
+) -> DataCompareSyncPlan {
+    if plan.sync_statements.is_empty() {
+        return plan;
+    }
+    if let Some((disable, enable)) = data_sync_foreign_key_check_statements(database_type, driver_profile) {
+        plan.sync_statements.insert(0, disable.to_string());
+        plan.sync_statements.push(enable.to_string());
+        plan.statement_count = plan.sync_statements.len();
+        plan.sync_sql = plan.sync_statements.join("\n");
+    }
+    plan
+}
+
 fn build_data_compare_sync_plan_from_refs(tables: &[DataCompareSyncPlanTableRef<'_>]) -> DataCompareSyncPlan {
     let mut sync_statements = Vec::new();
     let mut insert_count = 0;
     let mut update_count = 0;
     let mut delete_count = 0;
 
+    let mut prepared = Vec::with_capacity(tables.len());
     for table in tables {
         insert_count += table.diff.added.len();
         update_count += table.diff.modified.iter().filter(|row| has_writable_changes(row, table.column_info)).count();
         delete_count += table.diff.removed.len();
-        sync_statements.extend(table.pre_sync_statements.iter().cloned());
-        sync_statements.extend(generate_data_sync_statements(&GenerateDataSyncSqlOptions {
-            table_name: table.table_name,
-            schema: table.schema,
+        let options = GenerateDataSyncSqlOptions {
             columns: table.columns,
             key_columns: table.key_columns,
-            column_info: table.column_info,
             diff: table.diff,
             database_type: table.database_type,
-        }));
+        };
+        let qualified = qualified_table_name(table.database_type, table.schema, table.table_name);
+        prepared.push((table, options, qualified));
+    }
+
+    // Phase 1 (parents first): pre-sync DDL (CREATE TABLE, comments, etc.).
+    for (table, _, _) in &prepared {
+        sync_statements.extend(table.pre_sync_statements.iter().cloned());
+    }
+    // Phase 2 (parents first): INSERTs and sequence resets.
+    for (table, options, qualified) in &prepared {
+        sync_statements.extend(generate_insert_sync_statements(options, qualified, table.column_info));
+        sync_statements.extend(generate_sequence_reset_statements(options, qualified, table.column_info));
+    }
+    // Phase 3 (parents first): UPDATEs.
+    for (table, options, qualified) in &prepared {
+        sync_statements.extend(generate_update_sync_statements(options, qualified, table.column_info));
+    }
+    // Phase 4 (children first): DELETEs.
+    for (table, options, qualified) in prepared.iter().rev() {
+        sync_statements.extend(generate_delete_sync_statements(options, qualified, table.column_info));
     }
 
     let statement_count = sync_statements.len();
@@ -912,11 +976,8 @@ fn duplicate_key_error(label: &str, key_columns: &[String], key: &str) -> String
 
 #[derive(Debug, Clone, Copy)]
 struct GenerateDataSyncSqlOptions<'a> {
-    table_name: &'a str,
-    schema: Option<&'a str>,
     columns: &'a [String],
     key_columns: &'a [String],
-    column_info: &'a [DataGridColumnInfo],
     diff: &'a DataCompareResult,
     database_type: Option<DatabaseType>,
 }
@@ -991,22 +1052,6 @@ fn normalize_row_len(mut row: Vec<Value>, column_len: usize) -> Vec<Value> {
 
 fn json_stringify(value: &Value) -> String {
     serde_json::to_string(value).unwrap_or_else(|_| "null".to_string())
-}
-
-fn generate_data_sync_statements(options: &GenerateDataSyncSqlOptions<'_>) -> Vec<String> {
-    let table = qualified_table_name(options.database_type, options.schema, options.table_name);
-    let column_info = options.column_info;
-    let added = generate_insert_sync_statements(options, &table, column_info);
-    let sequence_resets = generate_sequence_reset_statements(options, &table, column_info);
-    let modified = generate_update_sync_statements(options, &table, column_info);
-    let removed = generate_delete_sync_statements(options, &table, column_info);
-
-    let mut statements = Vec::with_capacity(added.len() + sequence_resets.len() + modified.len() + removed.len());
-    statements.extend(added);
-    statements.extend(sequence_resets);
-    statements.extend(modified);
-    statements.extend(removed);
-    statements
 }
 
 /// Rows that share one `INSERT … VALUES (…), (…), …` statement.
@@ -4247,5 +4292,114 @@ mod tests {
 
         let unknown = aligned_source_key_columns(&columns, &source_columns, &["missing".to_string()]);
         assert_eq!(unknown, vec!["missing".to_string()]);
+    }
+
+    #[test]
+    fn multi_table_sync_plan_phases_parents_first_and_deletes_children_first() {
+        let make_table = |name: &str| DataCompareSyncPlanTableOptions {
+            table_name: name.to_string(),
+            schema: Some("platform".to_string()),
+            columns: vec!["id".to_string(), "name".to_string()],
+            key_columns: vec!["id".to_string()],
+            column_info: Vec::new(),
+            diff: DataCompareResult {
+                ignored_only_count: 0,
+                added: vec![DataCompareRow {
+                    key: "1".to_string(),
+                    key_values: HashMap::from([(String::from("id"), json!(1))]),
+                    values: HashMap::from([(String::from("id"), json!(1)), (String::from("name"), json!("a"))]),
+                }],
+                modified: vec![DataCompareModifiedRow {
+                    key: "2".to_string(),
+                    key_values: HashMap::from([(String::from("id"), json!(2))]),
+                    source_values: HashMap::from([(String::from("id"), json!(2)), (String::from("name"), json!("b"))]),
+                    target_values: HashMap::from([(String::from("id"), json!(2)), (String::from("name"), json!("c"))]),
+                    changes: vec![DataCompareChangedCell {
+                        column: "name".to_string(),
+                        source: json!("b"),
+                        target: json!("c"),
+                    }],
+                }],
+                removed: vec![DataCompareRow {
+                    key: "3".to_string(),
+                    key_values: HashMap::from([(String::from("id"), json!(3))]),
+                    values: HashMap::from([(String::from("id"), json!(3)), (String::from("name"), json!("d"))]),
+                }],
+            },
+            database_type: Some(DatabaseType::Mysql),
+            pre_sync_statements: vec![format!("CREATE TABLE `{name}` (`id` INT);")],
+            sync_eligible: true,
+        };
+
+        let plan = build_data_compare_sync_plan(DataCompareSyncPlanOptions {
+            tables: vec![make_table("users"), make_table("manuscripts")],
+        });
+
+        assert_eq!(plan.insert_count, 2);
+        assert_eq!(plan.update_count, 2);
+        assert_eq!(plan.delete_count, 2);
+        assert_eq!(plan.statement_count, 8);
+        assert!(plan.sync_statements[0].starts_with("CREATE TABLE `users`"));
+        assert!(plan.sync_statements[1].starts_with("CREATE TABLE `manuscripts`"));
+        assert!(plan.sync_statements[2].starts_with("INSERT INTO `platform`.`users`"));
+        assert!(plan.sync_statements[3].starts_with("INSERT INTO `platform`.`manuscripts`"));
+        assert!(plan.sync_statements[4].starts_with("UPDATE `platform`.`users`"));
+        assert!(plan.sync_statements[5].starts_with("UPDATE `platform`.`manuscripts`"));
+        assert!(plan.sync_statements[6].starts_with("DELETE FROM `platform`.`manuscripts`"));
+        assert!(plan.sync_statements[7].starts_with("DELETE FROM `platform`.`users`"));
+    }
+
+    #[test]
+    fn wrap_data_sync_plan_handles_mysql_family_sqlite_and_empty_plans() {
+        let base_plan = DataCompareSyncPlan {
+            insert_count: 1,
+            update_count: 0,
+            delete_count: 0,
+            statement_count: 1,
+            sync_statements: vec!["INSERT INTO `manuscripts` (`id`) VALUES (1);".to_string()],
+            sync_sql: "INSERT INTO `manuscripts` (`id`) VALUES (1);".to_string(),
+        };
+
+        for (db_type, profile) in [
+            (DatabaseType::Mysql, None),
+            (DatabaseType::Mysql, Some("mariadb")),
+            (DatabaseType::Mysql, Some("tidb")),
+            (DatabaseType::Goldendb, None),
+        ] {
+            let wrapped = wrap_data_sync_plan_with_foreign_key_checks(base_plan.clone(), db_type, profile);
+            assert_eq!(wrapped.statement_count, 3);
+            assert_eq!(wrapped.insert_count, 1);
+            assert_eq!(wrapped.sync_statements[0], "SET FOREIGN_KEY_CHECKS = 0;");
+            assert_eq!(wrapped.sync_statements[2], "SET FOREIGN_KEY_CHECKS = 1;");
+            assert_eq!(wrapped.sync_sql, wrapped.sync_statements.join("\n"));
+        }
+
+        let sqlite = wrap_data_sync_plan_with_foreign_key_checks(base_plan.clone(), DatabaseType::Sqlite, None);
+        assert_eq!(sqlite.statement_count, 3);
+        assert_eq!(sqlite.sync_statements[0], "PRAGMA foreign_keys = OFF;");
+        assert_eq!(sqlite.sync_statements[2], "PRAGMA foreign_keys = ON;");
+
+        for (db_type, profile) in [
+            (DatabaseType::Mysql, Some("doris")),
+            (DatabaseType::Mysql, Some("StarRocks")),
+            (DatabaseType::Postgres, None),
+        ] {
+            let untouched = wrap_data_sync_plan_with_foreign_key_checks(base_plan.clone(), db_type, profile);
+            assert_eq!(untouched.statement_count, 1);
+            assert_eq!(untouched.sync_statements, base_plan.sync_statements);
+        }
+
+        let empty = DataCompareSyncPlan {
+            insert_count: 0,
+            update_count: 0,
+            delete_count: 0,
+            statement_count: 0,
+            sync_statements: Vec::new(),
+            sync_sql: String::new(),
+        };
+        let empty_wrapped = wrap_data_sync_plan_with_foreign_key_checks(empty, DatabaseType::Mysql, None);
+        assert_eq!(empty_wrapped.statement_count, 0);
+        assert!(empty_wrapped.sync_statements.is_empty());
+        assert!(empty_wrapped.sync_sql.is_empty());
     }
 }

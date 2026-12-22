@@ -12448,7 +12448,7 @@ fn native_postgres_dependency_pool(pool_kind: Option<&PoolKind>) -> Option<deadp
     }
 }
 
-pub(crate) fn sort_table_names_by_dependencies(
+pub fn sort_table_names_by_dependencies(
     tables: &[String],
     dependencies: &[(String, String)],
     parents_first: bool,
