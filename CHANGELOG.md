@@ -6,6 +6,8 @@ entry corresponds to a `desktop-vX.Y.Z` GitHub tag and release.
 
 ## [Unreleased]
 
+## [0.1.23] - 2026-12-22
+
 ### English
 
 #### Added
