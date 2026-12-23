@@ -6,6 +6,28 @@ entry corresponds to a `desktop-vX.Y.Z` GitHub tag and release.
 
 ## [Unreleased]
 
+## [0.1.24] - 2026-12-23
+
+### English
+
+#### Fixed
+
+- Fixed empty horizontal grid lines and zebra stripes filling the unused
+  space below the last data row when a table or query result has fewer rows
+  than the viewport height: `DataTable` now renders real rows only,
+  `GridDelegate::render_tr` applies the subtle alternating row tint
+  (`table_even`) exclusively to real odd rows, and toggling zebra striping
+  in Settings updates both active and cached tab grids.
+
+### 中文
+
+#### 修复
+
+- 修复表格或查询结果数据不足一屏（如仅有一条数据）时，下方空白区域仍绘制多余
+  水平表格线与占位斑马纹的问题：关闭组件内置占位行渲染，改为仅对真实奇数数据行
+  应用柔和的隔行底色（`table_even`），并在切换设置时同步刷新当前与后台缓存的
+  表格视图。
+
 ## [0.1.23] - 2026-12-22
 
 ### English
