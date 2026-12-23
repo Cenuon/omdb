@@ -6,8 +6,31 @@
 
 use std::path::PathBuf;
 
+#[cfg(test)]
+thread_local! {
+    static TEST_APP_DIR: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+pub(crate) fn set_test_app_dir(dir: Option<PathBuf>) {
+    TEST_APP_DIR.with(|slot| *slot.borrow_mut() = dir);
+}
+
 /// `.../Omdb` under the platform's per-user data directory.
 pub(crate) fn app_dir() -> Option<PathBuf> {
+    #[cfg(test)]
+    if let Some(dir) = TEST_APP_DIR.with(|slot| slot.borrow().clone()) {
+        return Some(dir);
+    }
+    if let Some(dir) = std::env::var_os("OMDB_CONFIG_DIR") {
+        return Some(PathBuf::from(dir));
+    }
+    // Keep existing #[gpui::test] tests that only set OMDB_DATA_DIR from
+    // overwriting the real user settings.json.
+    #[cfg(test)]
+    if let Some(dir) = std::env::var_os("OMDB_DATA_DIR") {
+        return Some(PathBuf::from(dir));
+    }
     dirs::data_dir().map(|directory| directory.join("Omdb"))
 }
 

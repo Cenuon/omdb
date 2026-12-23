@@ -190,9 +190,8 @@ impl Omdb {
             import_window: None,
             pending_initial: None,
             detached: false,
-            last_window_size: (0., 0.),
-            last_window_save: std::time::Instant::now()
-                - std::time::Duration::from_secs(5),
+            last_window_size: crate::window_persist_size(window).unwrap_or((0., 0.)),
+            window_save_task: None,
             schemas: HashMap::new(),
             result_tab: ResultTab::Results,
             query_info: None,
@@ -309,29 +308,30 @@ impl Omdb {
             order_suppress_open: false,
             order_selected: 0,
         };
-        // Persist the shell size while the user resizes. The close handler
-        // records the exact final size; this observer keeps a quit without a
-        // close request from losing the last drag. Writes are throttled.
-        cx.observe_window_bounds(window, |this, window, _cx| {
-            if this.detached {
+        // Persist the shell size with a trailing debounce so rapid drag
+        // frames coalesce and always flush the final dimensions. The close and
+        // quit handlers also flush synchronously via persist_main_window_size.
+        cx.observe_window_bounds(window, |this, window, cx| {
+            if this.detached || window.is_fullscreen() || window.is_simple_fullscreen() {
                 return;
             }
-            let bounds = window.bounds();
-            let size = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+            let Some(size) = crate::window_persist_size(window) else {
+                return;
+            };
             if (size.0 - this.last_window_size.0).abs() < 0.5
                 && (size.1 - this.last_window_size.1).abs() < 0.5
             {
                 return;
             }
             this.last_window_size = size;
-            let now = std::time::Instant::now();
-            if now.saturating_duration_since(this.last_window_save)
-                < std::time::Duration::from_millis(500)
-            {
-                return;
-            }
-            crate::save_window_size(size.0, size.1);
-            this.last_window_save = now;
+            crate::record_main_window_size(size, cx);
+            let executor = cx.background_executor().clone();
+            this.window_save_task = Some(cx.spawn(async move |_, _| {
+                executor
+                    .timer(std::time::Duration::from_millis(250))
+                    .await;
+                crate::save_window_size(size.0, size.1);
+            }));
         })
         .detach();
         this.startup(cx);

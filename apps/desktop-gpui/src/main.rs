@@ -627,7 +627,7 @@ fn save_global_timeouts(connect_timeout_secs: u64, query_timeout_secs: u64) {
 /// Resize and close handlers call this, so it updates the existing JSON in
 /// place instead of writing a full settings document.
 pub(crate) fn save_window_size(width: f32, height: f32) {
-    if !width.is_finite() || !height.is_finite() || width < 1.0 || height < 1.0 {
+    if valid_window_size(width, height).is_none() {
         return;
     }
     let Some(path) = settings_path() else {
@@ -5056,10 +5056,10 @@ struct Omdb {
     /// A window created by "move tab to new window" shows the tab's page
     /// alone, without the sidebar, the tab strip or the window rails.
     detached: bool,
-    /// Last size seen by the resize observer and when it was persisted, so
-    /// live resizing writes settings at most twice a second.
+    /// Last main-window size observed during resize and the trailing debounce
+    /// task that flushes it without dropping the final frame of a drag.
     last_window_size: (f32, f32),
-    last_window_save: std::time::Instant,
+    window_save_task: Option<gpui_kit::Task<()>>,
     schemas: HashMap<String, Vec<String>>,
     result_tab: ResultTab,
     query_info: Option<QueryInfo>,
@@ -5921,6 +5921,7 @@ impl Render for Omdb {
 #[derive(Default)]
 struct MainWindowState {
     handle: Option<gpui_kit::AnyWindowHandle>,
+    last_size: Option<(f32, f32)>,
     quitting: bool,
 }
 
@@ -5931,6 +5932,46 @@ fn main_window_state(cx: &mut App) -> &mut MainWindowState {
         cx.set_global(MainWindowState::default());
     }
     cx.global_mut::<MainWindowState>()
+}
+
+fn valid_window_size(width: f32, height: f32) -> Option<(f32, f32)> {
+    (width.is_finite() && height.is_finite() && width >= 200.0 && height >= 200.0)
+        .then_some((width, height))
+}
+
+pub(crate) fn window_persist_size(window: &Window) -> Option<(f32, f32)> {
+    if window.is_fullscreen() || window.is_simple_fullscreen() {
+        let size = window.window_bounds().get_bounds().size;
+        return valid_window_size(f32::from(size.width), f32::from(size.height));
+    }
+    // Prefer content viewport_size: it matches MacWindow::open's content rect
+    // and avoids macOS falling back to DEFAULT_WINDOW_SIZE when screen() is None.
+    let viewport = window.viewport_size();
+    if let Some(size) = valid_window_size(f32::from(viewport.width), f32::from(viewport.height)) {
+        return Some(size);
+    }
+    let bounds = window.bounds().size;
+    valid_window_size(f32::from(bounds.width), f32::from(bounds.height))
+}
+
+pub(crate) fn record_main_window_size(size: (f32, f32), cx: &mut App) {
+    if let Some(valid) = valid_window_size(size.0, size.1) {
+        main_window_state(cx).last_size = Some(valid);
+    }
+}
+
+pub(crate) fn persist_main_window_size(cx: &mut App) {
+    let tracked = cx.try_global::<MainWindowState>().and_then(|s| s.handle);
+    if let Some(handle) = tracked {
+        if cx.windows().contains(&handle) {
+            if let Ok(Some(size)) = handle.update(cx, |_, window, _| window_persist_size(window)) {
+                record_main_window_size(size, cx);
+            }
+        }
+    }
+    if let Some((width, height)) = cx.try_global::<MainWindowState>().and_then(|s| s.last_size) {
+        save_window_size(width, height);
+    }
 }
 
 fn should_hide_main_window_on_close(is_macos: bool, quitting: bool) -> bool {
@@ -5979,7 +6020,7 @@ pub(crate) fn open_shell_window(
     let (window_width, window_height) = match detached {
         true => (default_window_width(), default_window_height()),
         false => (
-            settings.window_width.clamp(980., 4096.),
+            settings.window_width.clamp(980., 8192.),
             settings.window_height.clamp(620., 4096.),
         ),
     };
@@ -6035,22 +6076,26 @@ pub(crate) fn open_shell_window(
             if !detached {
                 let main_handle = window.window_handle();
                 main_window_state(cx).handle = Some(main_handle);
+                main_window_state(cx).last_size = window_persist_size(window);
                 cx.on_window_closed(move |cx, closed| {
                     if closed == main_handle.window_id() {
                         let state = main_window_state(cx);
                         if state.handle == Some(main_handle) {
+                            let last_size = state.last_size;
                             state.handle = None;
+                            if let Some((width, height)) = last_size {
+                                save_window_size(width, height);
+                            }
                         }
                     }
                 })
                 .detach();
                 window.on_window_should_close(cx, move |window, cx| {
-                    if !window.is_fullscreen() {
-                        let bounds = window.bounds();
-                        save_window_size(
-                            f32::from(bounds.size.width),
-                            f32::from(bounds.size.height),
-                        );
+                    if !window.is_fullscreen() && !window.is_simple_fullscreen() {
+                        if let Some(size) = window_persist_size(window) {
+                            record_main_window_size(size, cx);
+                            save_window_size(size.0, size.1);
+                        }
                     }
                     let quitting = cx
                         .try_global::<MainWindowState>()
@@ -6132,6 +6177,7 @@ fn install_app_icon() {
 }
 
 fn quit(_: &Quit, cx: &mut App) {
+    persist_main_window_size(cx);
     main_window_state(cx).quitting = true;
     cx.quit();
 }
@@ -6224,6 +6270,7 @@ fn main() {
             eprintln!("omdb MCP service startup failed: {error}");
         }
         cx.on_app_quit(|cx| {
+            persist_main_window_size(cx);
             main_window_state(cx).quitting = true;
             mcp::shutdown();
             backend::shutdown();
@@ -8131,6 +8178,86 @@ mod export_tests {
         assert!(!visual_cx.read_entity(&active_grid, |g, _| g.delegate().stripe));
         assert!(!visual_cx.read_entity(&cached_grid, |g, _| g.delegate().stripe));
 
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn save_window_size_ignores_degenerate_and_non_finite_dimensions() {
+        let dir = std::env::temp_dir().join(format!("omdb-window-size-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        paths::set_test_app_dir(Some(dir.clone()));
+
+        save_window_size(1720.0, 1020.0);
+        for (w, h) in [
+            (0.0, 0.0),
+            (150.0, 900.0),
+            (1720.0, 199.0),
+            (f32::NAN, 900.0),
+            (1720.0, f32::INFINITY),
+        ] {
+            save_window_size(w, h);
+        }
+        let saved = load_settings();
+        assert_eq!(saved.window_width, 1720.0);
+        assert_eq!(saved.window_height, 1020.0);
+
+        paths::set_test_app_dir(None);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[gpui::test]
+    fn window_size_persists_rapid_resize_on_quit_and_ignores_detached_windows(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        let dir = std::env::temp_dir().join(format!("omdb-window-quit-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        paths::set_test_app_dir(Some(dir.clone()));
+
+        cx.update(|cx| {
+            cx.text_system()
+                .add_fonts(
+                    guic_gpui_assets::BUNDLED_FONTS
+                        .iter()
+                        .map(|font| Cow::Borrowed(*font))
+                        .collect(),
+                )
+                .expect("bundled fonts must load");
+            gpui_kit::init(cx);
+            keymap::install(cx);
+            theme::apply(theme::ThemeChoice::GlassLight, true, cx);
+        });
+
+        let opened = cx.update(|cx| open_shell_window(cx, None, false));
+        assert!(opened, "open_shell_window should succeed");
+        cx.run_until_parked();
+
+        let main_handle = cx.windows()[0];
+        let mut main_cx = gpui::VisualTestContext::from_window(main_handle, cx);
+        for (w, h) in [(1445.0, 905.0), (1680.0, 1020.0), (1760.0, 1040.0)] {
+            main_cx.simulate_resize(gpui_kit::size(px(w), px(h)));
+        }
+        // Flush immediately before the 250ms debounce fires, matching Cmd+Q / on_app_quit.
+        main_cx.update(|_, cx| persist_main_window_size(cx));
+        let after_main = load_settings();
+        assert_eq!(after_main.window_width, 1760.0);
+        assert_eq!(after_main.window_height, 1040.0);
+
+        let detached_opened = main_cx.update(|_, cx| open_shell_window(cx, None, true));
+        assert!(detached_opened, "detached open_shell_window should succeed");
+        main_cx.run_until_parked();
+        let detached_handle = cx
+            .windows()
+            .into_iter()
+            .find(|handle| *handle != main_handle)
+            .expect("detached window handle");
+        let mut detached_cx = gpui::VisualTestContext::from_window(detached_handle, cx);
+        detached_cx.simulate_resize(gpui_kit::size(px(800.0), px(520.0)));
+        detached_cx.update(|_, cx| persist_main_window_size(cx));
+        let after_detached = load_settings();
+        assert_eq!(after_detached.window_width, 1760.0);
+        assert_eq!(after_detached.window_height, 1040.0);
+
+        paths::set_test_app_dir(None);
         std::fs::remove_dir_all(&dir).ok();
     }
 }
