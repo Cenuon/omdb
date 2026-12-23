@@ -6,6 +6,31 @@ entry corresponds to a `desktop-vX.Y.Z` GitHub tag and release.
 
 ## [Unreleased]
 
+## [0.1.25] - 2026-12-23
+
+### English
+
+#### Fixed
+
+- Fixed manually resized main window dimensions being reset after fully
+  quitting and relaunching the app: `observe_window_bounds` now uses a
+  250ms trailing debounce instead of dropping the final drag frames,
+  `quit` / `on_app_quit` / `on_window_should_close` / `on_window_closed`
+  synchronously flush the tracked main window size (using `viewport_size`
+  while skipping fullscreen and detached windows), ultrawide displays up to
+  8192px are preserved, and `cargo test` isolates `settings.json` from the
+  real user profile.
+
+### 中文
+
+#### 修复
+
+- 修复完全退出应用后重新启动时手动调整的窗口大小被重置的问题：将窗口缩放监听从
+  会丢弃尾帧的 500ms 节流改为 250ms 尾沿防抖，在 `quit`、`on_app_quit`、
+  `on_window_should_close` 与 `on_window_closed` 均同步落盘主窗口有效内容区尺寸
+  （跳过全屏与独立子窗口，避免隐藏态回落到默认尺寸），放宽超宽屏宽度上限至
+  8192px，并在测试环境下隔离 `settings.json` 避免覆盖真实用户配置。
+
 ## [0.1.24] - 2026-12-23
 
 ### English
