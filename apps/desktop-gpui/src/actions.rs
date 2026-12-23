@@ -551,14 +551,47 @@ impl Omdb {
         self.confirm_dangerous_sql = settings.confirm_dangerous_sql;
         self.preview_sql_before_save = settings.preview_sql_before_save;
         self.query_run_mode = settings.query_run_mode.clone();
+        let mut grids = Vec::new();
         if let Some(grid) = self.grid.clone() {
-            let show_types = self.grid_show_types;
-            let show_comments = self.show_comments;
-            let null_display_text = self.null_display_text.clone();
+            grids.push(grid);
+        }
+        for state in self.table_results.values() {
+            if let Some(grid) = state.grid.clone() {
+                grids.push(grid);
+            }
+        }
+        for statement in &self.query_results {
+            if let Some(grid) = statement.grid.clone() {
+                grids.push(grid);
+            }
+        }
+        for tab in &self.queries {
+            if let Some(result) = &tab.result {
+                if let Some(grid) = result.grid.clone() {
+                    grids.push(grid);
+                }
+                for statement in &result.results {
+                    if let Some(grid) = statement.grid.clone() {
+                        grids.push(grid);
+                    }
+                }
+            }
+        }
+        let show_types = self.grid_show_types;
+        let show_comments = self.show_comments;
+        let stripe = self.grid_stripe;
+        let null_display_text = self.null_display_text.clone();
+        let mut seen = HashSet::new();
+        for grid in grids {
+            if !seen.insert(grid.entity_id()) {
+                continue;
+            }
+            let null_display_text = null_display_text.clone();
             grid.update(cx, |state, cx| {
                 let delegate = state.delegate_mut();
                 delegate.show_types = show_types;
                 delegate.show_comments = show_comments;
+                delegate.stripe = stripe;
                 delegate.null_display_text = null_display_text;
                 state.refresh(cx);
             });
@@ -5628,6 +5661,7 @@ impl Omdb {
                             meta,
                             show_comments: this.show_comments,
                             show_types: this.grid_show_types,
+                            stripe: this.grid_stripe,
                             zoom: this.grid_zoom,
                             null_display_text: this.null_display_text.clone(),
                             hidden: HashSet::new(),
@@ -9488,6 +9522,7 @@ impl Omdb {
                             meta,
                             show_comments: this.show_comments,
                             show_types: this.grid_show_types,
+                            stripe: this.grid_stripe,
                             zoom: this.grid_zoom,
                             null_display_text: this.null_display_text.clone(),
                             hidden: HashSet::new(),
@@ -9578,6 +9613,7 @@ impl Omdb {
                                     meta: meta.clone(),
                                     show_comments: this.show_comments,
                                     show_types: this.grid_show_types,
+                                    stripe: this.grid_stripe,
                                     zoom: this.grid_zoom,
                                     null_display_text: this.null_display_text.clone(),
                                     hidden: HashSet::new(),

@@ -162,6 +162,7 @@ pub(crate) struct GridDelegate {
     pub(crate) meta: Vec<ColumnMeta>,
     pub(crate) show_comments: bool,
     pub(crate) show_types: bool,
+    pub(crate) stripe: bool,
     pub(crate) zoom: f32,
     pub(crate) null_display_text: String,
     /// Data-column indexes hidden from the grid.
@@ -468,6 +469,11 @@ impl GridDelegate {
             .sum();
         (viewport - self.row_header_width() - data_width - 1.).max(0.)
     }
+
+    /// Whether `row_ix` is a real odd row that should take the zebra stripe.
+    pub(crate) fn should_stripe_row(&self, row_ix: usize) -> bool {
+        self.stripe && row_ix < self.rows.len() && row_ix % 2 != 0
+    }
 }
 
 impl TableDelegate for GridDelegate {
@@ -578,8 +584,7 @@ impl TableDelegate for GridDelegate {
         _window: &mut Window,
         cx: &mut Context<TableState<Self>>,
     ) -> gpui_kit::Stateful<gpui_kit::Div> {
-        // Stripe only real rows; the component's own stripe option also paints
-        // the filler rows below the last record.
+        let is_stripe_row = self.should_stripe_row(row_ix);
         let is_new = self.new_rows.contains(&row_ix);
         let is_deleted = self.deleted_rows.contains(&row_ix);
         let row_selected = if self.selection.has_selection(self.rows.len()) {
@@ -605,6 +610,9 @@ impl TableDelegate for GridDelegate {
             .id(("row", row_ix))
             .relative()
             .max_w(px(self.content_width(cx)))
+            .when(is_stripe_row, |this| {
+                this.bg(cx.theme().tokens.table_even)
+            })
             .children(wash.map(|ink| {
                 div()
                     .absolute()
@@ -2487,6 +2495,7 @@ mod selection_tests {
             ],
             show_comments: false,
             show_types: false,
+            stripe: false,
             zoom: 1.0,
             null_display_text: "NULL".into(),
             hidden: HashSet::new(),
@@ -2660,5 +2669,29 @@ mod selection_tests {
         assert!(update_rows.contains("`note` = NULL WHERE `id` = 1;"));
         assert!(update_rows.contains("`note` = 'NULL' WHERE `id` = 2;"));
         assert!(update_rows.contains("`note` = '' WHERE `id` = 3;"));
+    }
+
+    #[test]
+    fn should_stripe_row_only_marks_real_odd_rows() {
+        let mut delegate = test_delegate();
+        delegate.rows = vec![
+            vec![CellValue::text("1"), CellValue::text("a"), CellValue::Null],
+            vec![CellValue::text("2"), CellValue::text("b"), CellValue::Null],
+            vec![CellValue::text("3"), CellValue::text("c"), CellValue::Null],
+        ];
+        assert!(!delegate.should_stripe_row(0));
+        assert!(!delegate.should_stripe_row(1));
+        assert!(!delegate.should_stripe_row(2));
+        assert!(!delegate.should_stripe_row(3));
+
+        delegate.stripe = true;
+        assert!(!delegate.should_stripe_row(0));
+        assert!(delegate.should_stripe_row(1));
+        assert!(!delegate.should_stripe_row(2));
+        assert!(!delegate.should_stripe_row(3));
+
+        delegate.rows.truncate(1);
+        assert!(!delegate.should_stripe_row(0));
+        assert!(!delegate.should_stripe_row(1));
     }
 }

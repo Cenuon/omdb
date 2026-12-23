@@ -322,7 +322,10 @@ impl Omdb {
                         .child(
                             DataTable::new(grid)
                                 .bordered(false)
-                                .stripe(self.grid_stripe)
+                                // Keep component striping off so gpui-component does not paint
+                                // bordered filler rows below the last record; GridDelegate::render_tr
+                                // stripes real rows only, leaving unused space blank.
+                                .stripe(false)
                                 .with_size(gpui_kit::component::Size::Size(px(self
                                     .grid_row_height
                                     * crate::grid_density_multiplier(&self.grid_row_density)

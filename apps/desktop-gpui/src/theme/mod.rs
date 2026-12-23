@@ -634,7 +634,9 @@ pub(crate) fn apply_theme(theme: Theme, cx: &mut App) {
         set!(table_active, p.selection);
         set!(table_active_border, p.accent);
         set!(table_hover, hover);
-        set!(table_even, with_alpha(hover, 0.0));
+        // Half the hover wash: visible as a band on every other row, but
+        // quiet enough that hover and selection still stand out over it.
+        set!(table_even, with_alpha(hover, hover.a * 0.5));
         set!(table_foot, p.raised());
         set!(table_foot_foreground, p.text_muted);
 

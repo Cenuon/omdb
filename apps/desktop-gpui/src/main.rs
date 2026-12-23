@@ -7571,6 +7571,7 @@ mod export_tests {
                 }],
                 show_comments: false,
                 show_types: false,
+                stripe: false,
                 zoom: 1.0,
                 null_display_text: "NULL".into(),
                 hidden: HashSet::new(),
@@ -7773,6 +7774,7 @@ mod export_tests {
                     }],
                     show_comments: false,
                     show_types: false,
+                    stripe: false,
                     zoom: 1.0,
                     null_display_text: "NULL".into(),
                     hidden: HashSet::new(),
@@ -7988,6 +7990,146 @@ mod export_tests {
             visual_cx.read_entity(&app, |this, _| this.tabs.is_empty()),
             "Cmd+W after clicking already-active tab should close users"
         );
+
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[gpui::test]
+    fn apply_preferences_propagates_grid_stripe_to_active_and_cached_grids(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        let dir = std::env::temp_dir().join(format!("omdb-gpui-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::env::set_var("OMDB_DATA_DIR", &dir);
+
+        cx.update(|cx| {
+            cx.text_system()
+                .add_fonts(
+                    guic_gpui_assets::BUNDLED_FONTS
+                        .iter()
+                        .map(|font| Cow::Borrowed(*font))
+                        .collect(),
+                )
+                .expect("bundled fonts must load");
+            gpui_kit::init(cx);
+            keymap::install(cx);
+            theme::apply(theme::ThemeChoice::GlassLight, true, cx);
+        });
+        let initial_settings = load_settings();
+        save_settings(
+            &initial_settings.language,
+            theme::ThemeChoice::GlassLight,
+            None,
+            &initial_settings.fonts(),
+            initial_settings.grid_show_types,
+            initial_settings.show_comments,
+            initial_settings.grid_zoom,
+        );
+
+        let opened = cx.update(|cx| open_shell_window(cx, None, false));
+        assert!(opened, "open_shell_window should succeed");
+        cx.run_until_parked();
+
+        let win_handle = cx.windows()[0];
+        let mut visual_cx = gpui::VisualTestContext::from_window(win_handle, cx);
+        let app: Entity<Omdb> = visual_cx
+            .update(|window, cx| {
+                window
+                    .root::<gpui_kit::component::Root>()
+                    .flatten()
+                    .and_then(|r| r.read(cx).view().clone().downcast::<Omdb>().ok())
+            })
+            .expect("main window Root should wrap Omdb entity");
+
+        let make_grid =
+            |app_weak: gpui_kit::WeakEntity<Omdb>, window: &mut Window, cx: &mut gpui::App| {
+                let delegate = GridDelegate {
+                    columns: vec!["id".into()],
+                    rows: vec![vec![CellValue::text("1")]],
+                    meta: vec![ColumnMeta {
+                        name: "id".into(),
+                        data_type: "int".into(),
+                        is_nullable: Some(false),
+                        is_primary_key: true,
+                        comment: String::new(),
+                        column_default: None,
+                        extra: None,
+                    }],
+                    show_comments: false,
+                    show_types: false,
+                    stripe: false,
+                    zoom: 1.0,
+                    null_display_text: "NULL".into(),
+                    hidden: HashSet::new(),
+                    widths: Rc::new(RefCell::new(HashMap::new())),
+                    viewport: Rc::new(Cell::new(600.0)),
+                    order: vec![0],
+                    frozen: 0,
+                    row_offset: 0,
+                    selected: 0,
+                    selection: crate::grid::GridSelection::default(),
+                    editing: None,
+                    dirty: HashSet::new(),
+                    new_rows: HashSet::new(),
+                    deleted_rows: HashSet::new(),
+                    weak: Some(app_weak.clone()),
+                    app: app_weak,
+                    connection: None,
+                    table_name: None,
+                    editable: false,
+                    sort_keys: Vec::new(),
+                    fit_widths: RefCell::new(HashMap::new()),
+                };
+                cx.new(|cx| TableState::new(delegate, window, cx))
+            };
+
+        let (active_grid, cached_grid) = visual_cx.update(|window, cx| {
+            app.update(cx, |this, cx| {
+                let active_grid = make_grid(cx.entity().downgrade(), window, cx);
+                let cached_grid = make_grid(cx.entity().downgrade(), window, cx);
+                this.grid = Some(active_grid.clone());
+                this.table_results.insert(
+                    "conn-mysql|app|cached".into(),
+                    TableResultState {
+                        grid: Some(cached_grid.clone()),
+                        columns: vec!["id".into()],
+                        column_meta: Vec::new(),
+                        rows: vec![vec![CellValue::text("1")]],
+                        table_has_more: false,
+                        table_page: 1,
+                        table_total_rows: Some(1),
+                        selected_row: 0,
+                        selected_column: 0,
+                        where_value: String::new(),
+                        order_value: String::new(),
+                        filters_visible: false,
+                        query_ms: None,
+                        pending_edits: HashMap::new(),
+                        new_rows: HashSet::new(),
+                        new_row_staged: HashSet::new(),
+                        pending_deletes: HashMap::new(),
+                    },
+                );
+                let mut settings = load_settings();
+                settings.grid_stripe = true;
+                this.apply_preferences(&settings, cx);
+                (active_grid, cached_grid)
+            })
+        });
+
+        assert!(visual_cx.read_entity(&active_grid, |g, _| g.delegate().stripe));
+        assert!(visual_cx.read_entity(&cached_grid, |g, _| g.delegate().stripe));
+
+        visual_cx.update(|_, cx| {
+            app.update(cx, |this, cx| {
+                let mut settings = load_settings();
+                settings.grid_stripe = false;
+                this.apply_preferences(&settings, cx);
+            });
+        });
+
+        assert!(!visual_cx.read_entity(&active_grid, |g, _| g.delegate().stripe));
+        assert!(!visual_cx.read_entity(&cached_grid, |g, _| g.delegate().stripe));
 
         std::fs::remove_dir_all(&dir).ok();
     }
