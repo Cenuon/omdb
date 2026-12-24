@@ -2,7 +2,7 @@ export type Lang = "zh-CN" | "en";
 export type SiteTheme = "light" | "dark";
 export type ClientOS = "macos-arm64" | "macos-x64" | "windows-x64" | "linux-x64";
 
-export const DEFAULT_VERSION = "0.1.20";
+export const DEFAULT_VERSION = "0.1.25";
 
 export type ShotId =
   | "theme-05"
@@ -110,8 +110,8 @@ export const FAQ_ITEMS: FaqItem[] = [
   },
   {
     value: "designer",
-    zhQ: "v0.1.20 新增的表设计器支持哪些操作？",
-    enQ: "What does the new Table Designer in v0.1.20 support?",
+    zhQ: "表设计器支持哪些操作？",
+    enQ: "What does the Table Designer support?",
     zhA: "右键数据库节点可直接选择“新建表”，右键已有表可进入“设计表”。两者都会打开独立的标签页，参考 Navicat 交互方式直观新增/修改字段、类型、主键、空值、默认值与索引，并实时生成 DDL。",
     enA: "Right-click any database to create a table, or right-click an existing table to design it. Both open a dedicated Navicat-style tab for editing columns, types, primary keys, defaults, and indexes with live SQL DDL preview.",
   },
@@ -240,7 +240,7 @@ export const COPY = {
       panels: {
         grid: [
           {
-            tag: "v0.1.20 全新升级",
+            tag: "Navicat 风格表设计器",
             isNew: true,
             title: "Navicat 风格新建表与表设计器标签页",
             desc: "右键数据库一键新建表，右键已有表进入设计表，均以独立工作区标签页打开。支持可视化新增/修改字段、数据类型、主键、空值约束、默认值与索引管理，实时生成可执行 DDL。",
@@ -453,7 +453,7 @@ export const COPY = {
       panels: {
         grid: [
           {
-            tag: "New in v0.1.20",
+            tag: "Navicat-Style Designer",
             isNew: true,
             title: "Navicat-Style Create & Design Table Tabs",
             desc: "Right-click a database to create a table, or right-click an existing table to design it—both open dedicated tabs to edit columns, types, primary keys, nullability, defaults, and indexes with live DDL preview.",

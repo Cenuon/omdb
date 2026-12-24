@@ -15,7 +15,7 @@ Connect → schema tree → table browsing & editing → SQL editor → Redis br
 <img alt="Rust" src="https://img.shields.io/badge/Rust-1.100.1-orange">
 <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
 
-[Download](https://github.com/Cenuon/omdb/releases) · [Issues](https://github.com/Cenuon/omdb/issues) · [Architecture](crates/ARCHITECTURE.md)
+[Website](https://cenuon.github.io/omdb) · [Download](https://github.com/Cenuon/omdb/releases) · [Issues](https://github.com/Cenuon/omdb/issues) · [Architecture](crates/ARCHITECTURE.md)
 
 </div>
 

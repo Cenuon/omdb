@@ -15,7 +15,7 @@
 <img alt="Rust" src="https://img.shields.io/badge/Rust-1.100.1-orange">
 <a href="../LICENSE"><img alt="라이선스" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
 
-[다운로드](https://github.com/Cenuon/omdb/releases) · [이슈 제보](https://github.com/Cenuon/omdb/issues) · [아키텍처](../crates/ARCHITECTURE.md)
+[웹사이트](https://cenuon.github.io/omdb) · [다운로드](https://github.com/Cenuon/omdb/releases) · [이슈 제보](https://github.com/Cenuon/omdb/issues) · [아키텍처](../crates/ARCHITECTURE.md)
 
 </div>
 

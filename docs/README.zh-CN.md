@@ -15,7 +15,7 @@
 <img alt="Rust" src="https://img.shields.io/badge/Rust-1.100.1-orange">
 <a href="../LICENSE"><img alt="许可证" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
 
-[下载安装包](https://github.com/Cenuon/omdb/releases) · [问题反馈](https://github.com/Cenuon/omdb/issues) · [架构说明](../crates/ARCHITECTURE.md)
+[官网介绍](https://cenuon.github.io/omdb) · [下载安装包](https://github.com/Cenuon/omdb/releases) · [问题反馈](https://github.com/Cenuon/omdb/issues) · [架构说明](../crates/ARCHITECTURE.md)
 
 </div>
 
